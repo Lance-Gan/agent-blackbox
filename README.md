@@ -8,6 +8,8 @@
 
 ![运行中的退款工作流。订单、支付、策略、隔离模拟和人工审批均有可检查的事件](docs/images/overview.png)
 
+**[观看 47 秒实录](docs/demo/blackbox.mp4)** · [逐步核对同一订单的事件和账本](docs/demo/README.md) · [中文字幕](docs/demo/blackbox.zh-CN.srt)
+
 ## 快速启动
 
 需要 Docker 和 Docker Compose v2.24+。首次构建需要下载镜像与锁定的依赖，无需商户账户或模型密钥。

@@ -2,6 +2,12 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。下列链接指向私有项目，查看日志与下载产物需要仓库权限。
 
+## 2026-12-13 · 可复核的控制台实录
+
+[提交 810e6ca](https://github.com/Lance-Gan/agent-blackbox/commit/810e6ca2b10f7a563c45dd7d5557a7abe328e12c) 的 [Actions 运行 49028925314](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028925314) 四项作业通过。[运行时](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028925314/job/150807992205) 在两种数据库各通过 358 项测试。[控制台和 SDK](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028925314/job/150807992203) 通过 21 项浏览器验收，新增桌面与手机界面自动可访问性检查和键盘交互测试。
+
+同一提交的本地 ARM64 离线镜像用于[录制完整退款演示](demo/README.md)。验证人可在没有服务和数据库的情况下复算这次演示的事件、核对独立账本快照，再与实际操作画面比较。
+
 ## 2026-12-13 · 独立离线审计签名
 
 [提交 0a9dad1](https://github.com/Lance-Gan/agent-blackbox/commit/0a9dad149bf5a1f86bd6bb4190e1da37e3d0200b) 的 [Actions 运行 49028117083](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028117083) 四项作业通过。[运行时](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028117083/job/150805395788) 在 SQLite 和 PostgreSQL 上各执行同一套 358 项测试，SQLite 下 Python 后端行覆盖率 91%。[客户端验收](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028117083/job/150805395958)安装 wheel 后停止 HTTP 服务，以一次性 Ed25519 密钥在平台外签名。CLI 不带服务令牌成功复核归档，将同一公钥列入撤销清单后验签失败。

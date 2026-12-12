@@ -6,6 +6,8 @@ A self-hosted control plane and durable runtime for business operations proposed
 
 ![A refund awaiting independent review in the Chinese-language console](docs/images/overview.png)
 
+[Watch a 47-second recorded run](docs/demo/blackbox.mp4) · [Check its 43 events against the demo ledger](docs/demo/README.md)
+
 ## Run locally
 
 With Docker and Compose v2.24+ installed, run the following command from the repository root.
