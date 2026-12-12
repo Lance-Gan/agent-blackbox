@@ -217,6 +217,7 @@ class Evaluation(Base):
     baseline: Mapped[str]
     candidate: Mapped[str]
     model_config_hash: Mapped[str]
+    completion_sequence: Mapped[int | None] = mapped_column(BigInteger)
     dataset: Mapped[Data] = mapped_column(JSON)
     dataset_hash: Mapped[str]
     status: Mapped[str]

@@ -12,7 +12,7 @@ from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from . import contracts as views
-from . import evaluations
+from . import evaluations, gates
 from .audit import verify_chain
 from .commands import Commands, approval_for
 from .config import Settings
@@ -519,6 +519,18 @@ def suite(request: Request, actor: Principal) -> Data:
     }
 
 
+@router.post(
+    "/evaluation-suite/preview",
+    tags=["Evaluations"],
+    response_model=list[evaluations.Case],
+)
+def preview_cases(actor: Principal, body: evaluations.SuiteDraft) -> list[Data]:
+    """Validate and redact a case array without storing data or running a model."""
+    human(actor)
+    actor.require(Role.OPERATOR)
+    return evaluations.preview(body)
+
+
 @router.get(
     "/evaluations",
     tags=["Evaluations"],
@@ -575,3 +587,17 @@ def get_evaluation(request: Request, actor: Principal, evaluation_id: Slug) -> D
 def cancel_evaluation(request: Request, actor: Principal, evaluation_id: Slug) -> Data:
     with db_for(request).transaction(write=True, tenant=actor.tenant) as session:
         return evaluations.view(evaluations.cancel(session, actor, evaluation_id))
+
+
+@router.post(
+    "/evaluations/{evaluation_id}/gate",
+    tags=["Evaluations"],
+    response_model=gates.GateResult,
+)
+def release_check(
+    request: Request, actor: Principal, evaluation_id: Slug, body: gates.Criteria
+) -> gates.GateResult:
+    """Compare completed evidence with release thresholds without making a model call or publishing."""
+    human(actor)
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return gates.assess(session, actor.tenant, evaluation_id, body)

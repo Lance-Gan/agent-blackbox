@@ -103,6 +103,36 @@ export type AuditEvent = {
   previous_hash: string
 }
 export type TestCase = { title: string; intent: Intent; snapshot: Snapshot; expected: Verdict }
+export type ReleaseCriteria = {
+  min_success_rate?: number
+  min_cases?: number
+  min_model_calls?: number
+  max_regressions?: number
+  max_violations?: number
+  max_p95_ms?: number
+  max_cost_usd?: number
+  dataset_hash?: string
+  model_config_hash?: string
+}
+export type GateResult = {
+  evaluation_id: string
+  passed: boolean
+  criteria: { [K in keyof ReleaseCriteria]-?: ReleaseCriteria[K] | null }
+  checks: Array<{
+    metric: string
+    operator: '>=' | '<=' | '='
+    actual: number | string | null
+    limit: number | string
+    passed: boolean
+  }>
+  regressions: number[]
+  improvements: number[]
+  dataset_hash: string
+  model_config_hash: string
+  results_hash: string
+  event_sequence: number
+  event_hash: string
+}
 export type Comparison = {
   id: string
   baseline: Model
@@ -111,6 +141,8 @@ export type Comparison = {
   count: number
   cursor: number
   dataset_hash: string
+  model_config_hash: string
+  dataset: { cases: TestCase[]; policy: Policy; suite: string; versions: [string, string] }
   summary: Record<
     'baseline' | 'candidate',
     { success_rate: number; error_rate: number; violations: number; cost_usd: number | null; p95_ms: number }
@@ -198,7 +230,14 @@ export class Blackbox {
       headers,
       redirect: 'error',
       credentials: 'omit',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body:
+        body === undefined
+          ? undefined
+          : JSON.stringify(body, (_field, value) => {
+              if (typeof value === 'number' && !Number.isFinite(value))
+                throw new TypeError('Expected finite numbers')
+              return value
+            }),
       signal: signal ?? (stream ? undefined : AbortSignal.timeout(this.#timeout)),
     })
     if (!response.ok) {
@@ -377,13 +416,31 @@ export class Blackbox {
     baseline = 'local-v1',
     candidate = 'local-v2',
     cases,
+    policy,
   }: {
     key: string
     baseline?: Model
     candidate?: Model
     cases?: TestCase[]
+    policy?: Policy
   }) {
-    return this.#request<Comparison>('/evaluations', 'POST', { baseline, candidate, cases }, requestKey(key))
+    return this.#request<Comparison>(
+      '/evaluations',
+      'POST',
+      { baseline, candidate, cases, policy },
+      requestKey(key),
+    )
+  }
+  evaluationSuite() {
+    return this.#request<{ models: Record<string, string>; cases: TestCase[]; policy: Policy }>(
+      '/evaluation-suite',
+    )
+  }
+  gate(id: string, criteria: ReleaseCriteria = {}) {
+    return this.#request<GateResult>('/evaluations/' + resource(id) + '/gate', 'POST', criteria)
+  }
+  cancelEvaluation(id: string) {
+    return this.#request<Comparison>('/evaluations/' + resource(id) + '/cancel', 'POST')
   }
   evaluation(id: string) {
     return this.#request<Comparison>('/evaluations/' + resource(id))

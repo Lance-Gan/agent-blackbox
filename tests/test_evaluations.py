@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 
 from blackbox.domain import Actor, Problem, Role
 from blackbox.evaluations import Experiment, Lab, cancel, examples, lookup, queue, view
+from blackbox.gates import Criteria, assess
 from blackbox.ports import Transient
 from blackbox.schema import Evaluation, LedgerEntry, Order
 
@@ -88,6 +89,12 @@ def test_comparison_records_cost_unknown_on_provider_errors(platform):
         assert summary["baseline"]["provider_errors"] == 1
         assert summary["baseline"]["cost_usd"] is None
         assert summary["candidate"]["success_rate"] == 0
+        gate = assess(session, "alpha", job.id, Criteria(min_success_rate=0, max_cost_usd=999))
+        assert not gate.passed
+        assert {c.metric: c.actual for c in gate.checks if not c.passed} == {
+            "provider_errors": 2,
+            "cost_usd": None,
+        }
 
 
 def test_custom_dataset_redaction_and_changed_model_guard(platform):

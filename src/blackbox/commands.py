@@ -126,7 +126,9 @@ class Commands:
                 oid = "ORD-" + uid("sample")[-8:].upper()
                 session.add(Order(tenant=actor.tenant, id=oid, paid_cents=850_000))
                 intent = intent.model_copy(update={"order_id": oid})
-            intent = intent.model_copy(update={"reason": scrub(intent.reason) or "[redacted]"})
+            intent = intent.model_copy(
+                update={"reason": scrub(intent.reason)[:300] or "[redacted]"}
+            )
             now = now_ms()
             run = Run(
                 id=uid("run"),
@@ -200,7 +202,7 @@ class Commands:
             approval.state = "approved" if approved else "rejected"
             approval.reviewer = actor.subject
             approval.reviewer_credential = actor.credential
-            approval.comment = scrub(choice.comment)
+            approval.comment = scrub(choice.comment)[:300]
             approval.decided_at = now
             if approved:
                 run.step = Step.EXECUTE

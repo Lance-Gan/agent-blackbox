@@ -186,7 +186,7 @@ class Worker:
             start = time.perf_counter()
             proposal, usage = planner.plan(intent, Snapshot.model_validate(run.snapshot))
             obs.proposal = proposal.model_copy(
-                update={"rationale": scrub(proposal.rationale) or "[redacted]"}
+                update={"rationale": scrub(proposal.rationale)[:250] or "[redacted]"}
             )
             obs.usage = {**usage, "latency_ms": round((time.perf_counter() - start) * 1000, 3)}
         elif run.step == Step.VERIFY and external:

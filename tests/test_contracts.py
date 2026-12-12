@@ -92,6 +92,14 @@ def test_audit_and_evaluation_hashes_match_serialized_responses(database):
             assert current == digest(event)
             previous = current
         assert events[-1]["data"]["results_hash"] == digest(report["results"])
+        check = api.post("/v1/evaluations/" + report_id + "/gate", json={"min_cases": 16})
+        assert check.raise_for_status().json()["passed"]
+        assert check.json()["event_hash"] == previous
+        assert check.json()["results_hash"] == digest(report["results"])
+        assert (
+            api.post("/v1/evaluations/" + report_id + "/gate", json={"no_cost": 1}).status_code
+            == 422
+        )
         assert previous == api.get("/v1/audit/verify").json()["hash"]
         assert "reviewer_credential" not in json.dumps(api.get("/v1/overview").json())
 

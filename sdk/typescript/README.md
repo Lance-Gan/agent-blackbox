@@ -20,3 +20,15 @@ console.log(result.status, result.approval_id)
 ```
 
 自托管使用 `token` 替换 `demo`。令牌只从受信任的服务端环境注入。金额单位为分，重试相同业务请求时保留 `key`。收到待审批或待核对状态后等待独立处理。订阅事件时使用 `for await (const item of client.stream({after, signal}))`，断线后用最后收到的 sequence 恢复。
+
+## 评估与发布检查
+
+可使用 `evaluationSuite()` 读取用例，`evaluate({ key, cases, policy })` 提交隔离评估，`evaluation(id)` 轮询，`cancelEvaluation(id)` 停止后续调用。对已完成的报告执行[发布检查](../../docs/evaluations.md#在-ci-中设置发布条件)。
+
+```ts
+const gate = await client.gate(evaluationId, { min_success_rate: 0.95, max_regressions: 0 })
+if (!gate.passed) {
+  console.error(gate.checks.filter(check => !check.passed))
+  process.exitCode = 3
+}
+```

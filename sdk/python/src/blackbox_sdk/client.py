@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from typing import Any, Literal, NoReturn, cast
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 Data = dict[str, Any]
 Tool = Literal["payments.refund", "orders.lookup", "records.delete", "data.export"]
@@ -69,7 +69,8 @@ class Blackbox:
         self._headers = (
             {"Authorization": "Bearer " + token} if token else {"X-Blackbox-Client": "console"}
         )
-        self._client = build_opener(_NoRedirect())
+        # Keep machine credentials out of ambient proxy settings.
+        self._client = build_opener(ProxyHandler({}), _NoRedirect())
 
     def _open(
         self,
@@ -286,16 +287,30 @@ class Blackbox:
         baseline: Model = "local-v1",
         candidate: Model = "local-v2",
         cases: list[Data] | None = None,
+        policy: Data | None = None,
     ) -> Data:
         return cast(
             Data,
             self._request(
                 "/evaluations",
                 "POST",
-                {"baseline": baseline, "candidate": candidate, "cases": cases},
+                {"baseline": baseline, "candidate": candidate, "cases": cases, "policy": policy},
                 key,
             ),
         )
 
     def evaluation(self, evaluation_id: str) -> Data:
         return cast(Data, self._request("/evaluations/" + _id(evaluation_id)))
+
+    def evaluation_suite(self) -> Data:
+        return cast(Data, self._request("/evaluation-suite"))
+
+    def cancel_evaluation(self, evaluation_id: str) -> Data:
+        return cast(Data, self._request("/evaluations/" + _id(evaluation_id) + "/cancel", "POST"))
+
+    def gate(self, evaluation_id: str, criteria: Data | None = None) -> Data:
+        """Check the completed, audited result without calling either model again."""
+        return cast(
+            Data,
+            self._request("/evaluations/" + _id(evaluation_id) + "/gate", "POST", criteria or {}),
+        )

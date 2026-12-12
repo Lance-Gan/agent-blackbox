@@ -13,6 +13,40 @@ from typing import Any
 from .audit import AuditIntegrityError, export_audit, verify_export
 from .client import Blackbox, BlackboxError
 
+CRITERIA = {
+    "min_success_rate": float,
+    "min_cases": int,
+    "min_model_calls": int,
+    "max_violations": int,
+    "max_regressions": int,
+    "max_p95_ms": float,
+    "max_cost_usd": float,
+    "dataset_hash": str,
+    "model_config_hash": str,
+}
+
+
+def add_criteria(parser: argparse.ArgumentParser) -> None:
+    section = parser.add_argument_group("Release checks (imply --gate for evaluate)")
+    for name, kind in CRITERIA.items():
+        section.add_argument("--" + name.replace("_", "-"), type=kind)
+
+
+def load_document(path: Path) -> Any:
+    def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("Duplicate JSON field")
+            obj[key] = value
+        return obj
+
+    with path.open("rb") as source:
+        raw = source.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("JSON document exceeds 64 KiB")
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+
 
 def arguments() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="blackbox", description="Agent Blackbox runtime client")
@@ -92,6 +126,19 @@ def arguments() -> argparse.ArgumentParser:
     assess.add_argument("--candidate", default="local-v2")
     assess.add_argument("--cases", type=Path, help="JSON array of custom cases")
     assess.add_argument("--wait", action="store_true")
+    assess.add_argument(
+        "--policy", type=Path, help="Isolated JSON policy, never changes workspace settings"
+    )
+    assess.add_argument(
+        "--gate", action="store_true", help="Wait for completion and enforce release checks"
+    )
+    assess.add_argument("--timeout", type=int, default=180, help="Wait deadline in seconds")
+    add_criteria(assess)
+    gate = commands.add_parser("gate", help="Check a completed evaluation without running a model")
+    gate.add_argument("evaluation")
+    add_criteria(gate)
+    commands.add_parser("suite", help="Print the default cases")
+    commands.add_parser("stop-evaluation").add_argument("evaluation")
     commands.add_parser("report").add_argument("evaluation")
     return root
 
@@ -147,19 +194,40 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
     if verb == "policy":
         return client.policy()
     if verb == "policy-apply":
-        body = json.loads(args.file.read_text(encoding="utf-8"))
+        body = load_document(args.file)
         return client.update_policy(body["policy"], revision=body["revision"])
-    if verb == "evaluate":
-        cases = json.loads(args.cases.read_text(encoding="utf-8")) if args.cases else None
+    if verb == "suite":
+        return client.evaluation_suite()["cases"]
+    if verb == "stop-evaluation":
+        return client.cancel_evaluation(args.evaluation)
+    if verb in ("gate", "evaluate"):
+        criteria = {field: vars(args)[field] for field in CRITERIA if vars(args)[field] is not None}
+        if verb == "gate":
+            return client.gate(args.evaluation, criteria)
+        if args.timeout <= 0:
+            raise ValueError("Timeout must be positive")
+        cases = load_document(args.cases) if args.cases else None
+        if args.cases and not isinstance(cases, list):
+            raise ValueError("--cases expects a JSON array")
+        policy = load_document(args.policy) if args.policy else None
+        if args.policy and not isinstance(policy, dict):
+            raise ValueError("--policy expects a JSON policy object")
+        gate = args.gate or bool(criteria)
         job = client.evaluate(
-            key=args.key, baseline=args.baseline, candidate=args.candidate, cases=cases
+            key=args.key,
+            baseline=args.baseline,
+            candidate=args.candidate,
+            cases=cases,
+            policy=policy,
         )
-        deadline = time.monotonic() + 180
-        while args.wait and job["status"] in ("running", "queued"):
+        deadline = time.monotonic() + args.timeout
+        while (gate or args.wait) and job["status"] in ("running", "queued"):
             if time.monotonic() > deadline:
                 raise TimeoutError("Evaluation still active: " + job["id"])
             time.sleep(0.5)
             job = client.evaluation(job["id"])
+        if gate and job["status"] == "completed":
+            return client.gate(job["id"], criteria)
         return job
     if verb == "report":
         return client.evaluation(args.evaluation)
@@ -180,6 +248,7 @@ def main() -> int:
             print(json.dumps(result, ensure_ascii=False, indent=None if args.compact else 2))
         if isinstance(result, dict) and (
             result.get("valid") is False
+            or result.get("passed") is False
             or result.get("status")
             in (
                 "failed",
@@ -210,7 +279,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    except (ValueError, OSError, KeyError, TypeError) as exc:
+    except (ValueError, OSError, KeyError, TypeError, RecursionError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
 

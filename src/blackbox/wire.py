@@ -33,8 +33,8 @@ def _finite(value: str) -> float:
     return number
 
 
-def decode_object(body: str | bytes | bytearray) -> Data:
-    """Require UTF-8 objects without duplicate fields, NaN or database-invalid strings."""
+def decode_document(body: str | bytes | bytearray) -> Any:
+    """Require UTF-8 JSON without duplicate fields, NaN or database-invalid strings."""
     try:
         data = json.loads(
             body if isinstance(body, str) else body.decode("utf-8"),
@@ -42,8 +42,6 @@ def decode_object(body: str | bytes | bytearray) -> Data:
             parse_constant=_finite,
             parse_float=_finite,
         )
-        if not isinstance(data, dict):
-            raise DocumentError("provider.invalid_response")
         # Both isolated surrogates and NUL can otherwise fail later at the SQL/audit boundary.
         _validate_strings(data)
         return data
@@ -51,6 +49,13 @@ def decode_object(body: str | bytes | bytearray) -> Data:
         raise
     except (ValueError, TypeError, RecursionError, AttributeError) as exc:
         raise DocumentError("provider.invalid_response") from exc
+
+
+def decode_object(body: str | bytes | bytearray) -> Data:
+    data = decode_document(body)
+    if not isinstance(data, dict):
+        raise DocumentError("provider.invalid_response")
+    return data
 
 
 def _validate_strings(item: Any, depth: int = 0) -> None:

@@ -85,3 +85,21 @@ test('decodes a split SSE response and respects resume cursor', async () => {
   for await (const item of client.stream({ after: 11 })) items.push(item)
   assert.deepEqual(items, [{ sequence: 12 }])
 })
+
+test('checks an existing report without submitting an experiment or dropping invalid limits', async () => {
+  const client = new Blackbox({
+    baseUrl,
+    demo: true,
+    fetch: async (url, opt) => {
+      assert.equal(url, baseUrl + '/v1/evaluations/eval_1/gate')
+      assert.equal(opt.method, 'POST')
+      assert.deepEqual(JSON.parse(opt.body), { max_cost_usd: 0, min_success_rate: 0.99 })
+      return Response.json({ passed: false, regressions: [2] })
+    },
+  })
+  const result = await client.gate('eval_1', { max_cost_usd: 0, min_success_rate: 0.99 })
+  assert.equal(result.passed, false)
+  assert.deepEqual(result.regressions, [2])
+  await assert.rejects(client.gate('eval_1', { max_cost_usd: NaN }), TypeError)
+  assert.throws(() => client.gate('../other'), TypeError)
+})

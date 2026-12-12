@@ -84,6 +84,43 @@ def check(directory: Path, python: Path, node: Path) -> None:
         report = cli("evaluate", "--key", "sdk:experiment", "--wait")
         assert report["status"] == "completed" and report["summary"]["candidate"]["count"] == 16
         print("PASS · wheel + npm tarball + CLI observed one approved and verified write")
+        env["BB_EVAL"] = report["id"]
+        result = cli("gate", report["id"], "--min-cases", "16", "--max-cost-usd", "0")
+        assert result["passed"] and not result["regressions"] and len(result["improvements"]) == 4
+        js_gate = js(
+            "console.log(JSON.stringify(await bb.gate(process.env.BB_EVAL, {min_cases:16,max_cost_usd:0})))"
+        )
+        py_gate = py(
+            "print(json.dumps(bb.gate(os.environ['BB_EVAL'], {'min_cases':16,'max_cost_usd':0})))"
+        )
+        assert result == js_gate == py_gate
+        # A CI system must receive a nonzero exit and parseable JSON for a failed release.
+        negative = subprocess.run(
+            [
+                str(python / "bin/blackbox"),
+                "--demo",
+                "--compact",
+                "evaluate",
+                "--key",
+                "sdk:negative",
+                "--baseline",
+                "local-v2",
+                "--candidate",
+                "local-v1",
+                "--gate",
+                "--dataset-hash",
+                report["dataset_hash"],
+            ],
+            cwd=directory,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=45,
+        )
+        assert negative.returncode == 3, negative.stderr
+        denied = json.loads(negative.stdout)
+        assert not denied["passed"] and denied["regressions"] == result["improvements"]
+        print("PASS · release gate agrees across SDKs, negative control correctly exits 3")
 
     # The HTTP server has stopped and no credential is passed to the verifier.
     checked = run(

@@ -24,9 +24,12 @@ blackbox --demo wait "$RUN_ID"
 blackbox --demo trace "$RUN_ID"
 blackbox --demo replay "$RUN_ID" --key ticket-42:retry --fault timeout_once --wait
 blackbox --demo evaluate --key exp-42 --wait
+blackbox --demo evaluate --key build-43 --gate --min-cases 16 --max-regressions 0
+blackbox --demo gate "$EVALUATION_ID" --min-success-rate 0.95
+blackbox --demo suite
 blackbox --demo verify
 blackbox --demo audit-export history.ndjson --checkpoint head.json
 blackbox audit-check history.ndjson --checkpoint head.json
 ```
 
-CLI 通过 `BB_URL`、`BB_TOKEN` 读取连接和凭据。显式 `--demo` 忽略环境中的令牌。常规输出为 JSON，`trace --follow --after 123` 输出 JSON Lines。`audit-check` 无需服务连接或令牌，详见[离线审计](../../docs/audit.md)。退出码 1 表示 API 失败，2 表示参数、传输读取或等待错误，3 表示工作流被拦截、失败、待核对或哈希校验未通过。
+CLI 通过 `BB_URL`、`BB_TOKEN` 读取连接和凭据。显式 `--demo` 忽略环境中的令牌。常规输出为 JSON，`trace --follow --after 123` 输出 JSON Lines。`audit-check` 无需服务连接或令牌，详见[离线审计](../../docs/audit.md)。退出码 1 表示 API 失败，2 表示参数、传输读取或等待错误，3 表示工作流被拦截、失败、待核对、哈希校验或[发布检查](../../docs/evaluations.md#在-ci-中设置发布条件)未通过。Python 可通过 `client.gate(evaluation_id, {"max_regressions": 0})["passed"]` 判断结果。
