@@ -6,17 +6,18 @@ Python 3.10+，核心 SDK 与 CLI 在运行时只依赖标准库。可选 [MCP s
 from blackbox_sdk import Blackbox
 
 client = Blackbox("http://127.0.0.1:8787", demo=True)
-run = client.refund("ORD-7829", 500_000, key="ticket-42:refund")
+run = client.refund("ORD-7829", 500_000, key="ticket-42:refund", refund_reference="RET-42")
 result = client.wait(run["id"])
 print(result["status"], result["approval_id"])
 ```
 
-`wait` 在待审批、待核对与终态返回。高额退款要由独立审核人在控制台或使用审核人凭据批准。自托管传入 `token=os.environ["BB_TOKEN"]`，省略 `demo`。外部域名使用 HTTPS。不要为同一笔业务重试生成新键。
+`wait` 在待审批、待核对与终态返回。高额退款要由独立审核人在控制台或使用审核人凭据批准。自托管传入 `token=os.environ["BB_TOKEN"]`，省略 `demo`。外部域名使用 HTTPS。不要为同一笔业务重试生成新键。交接后用 `client.resolve_refund("RET-42")` 按[工作区退款业务号](../../docs/refund-references.md)查询。
 
 ```sh
 blackbox --demo whoami
 blackbox --demo lookup ORD-7829 --key ticket-42:read --wait
-blackbox --demo refund ORD-7829 --amount-cents 500000 --key ticket-42:refund --wait
+blackbox --demo refund ORD-7829 --amount-cents 500000 --key ticket-42:refund --reference RET-42 --wait
+blackbox --demo resolve-refund RET-42
 blackbox --demo search ORD-7829 --no-sandbox --limit 10
 blackbox --demo approvals
 blackbox --demo evidence "$APPROVAL_ID"

@@ -36,7 +36,7 @@ docker compose up -d --build --wait
 | **按 Agent 设置只读权限和退款额度** | **比较版本的可靠性、违规、延迟与成本** |
 | [![策略管理](docs/images/policies.png)](docs/images/policies.png) | [![评估报告](docs/images/evaluation.png)](docs/images/evaluation.png) |
 
-[策略影响预览](docs/policy-preview.md) · [跨订单预算与预占](docs/refund-budgets.md) · [手机端审批预览](docs/images/mobile.png) · [重新生成截图](CONTRIBUTING.md#生成界面截图)
+[策略影响预览](docs/policy-preview.md) · [跨提交人退款去重](docs/refund-references.md) · [跨订单预算与预占](docs/refund-budgets.md) · [手机端审批预览](docs/images/mobile.png) · [重新生成截图](CONTRIBUTING.md#生成界面截图)
 
 ## 接入一个 Agent
 
@@ -46,12 +46,12 @@ docker compose up -d --build --wait
 from blackbox_sdk import Blackbox
 
 runtime = Blackbox("http://127.0.0.1:8787", demo=True)
-run = runtime.refund("ORD-7829", 500_000, key="support-case-42:refund")
+run = runtime.refund("ORD-7829", 500_000, key="ticket-42:refund", refund_reference="RET-42")
 state = runtime.wait(run["id"])
 print(state["status"], state["approval_id"])
 ```
 
-`wait` 在等待审批、需要人工核对或终态返回。由另一位审核人在控制台完成审批，再用 `runtime.get_run(run["id"])` 读取最终回执。重试同一业务请求时必须保留原提交身份和幂等键。
+`wait` 在等待审批、需要人工核对或终态返回。由另一位审核人在控制台完成审批，再用 `runtime.get_run(run["id"])` 读取最终回执。重试同一业务请求时必须保留原提交身份、请求内容和幂等键。交接给其他操作员时，用 `runtime.resolve_refund("RET-42")` 查询原任务。
 
 | 接入方式 | 适用场景 |
 | --- | --- |

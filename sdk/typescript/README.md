@@ -14,12 +14,12 @@ npm pack
 import { Blackbox } from '@agent-blackbox/sdk'
 
 const client = new Blackbox({ baseUrl: 'http://127.0.0.1:8787', demo: true })
-const job = await client.refund('ORD-7829', 500_000, { key: 'ticket-42:refund' })
+const job = await client.refund('ORD-7829', 500_000, { key: 'ticket-42:refund', refundReference: 'RET-42' })
 const result = await client.wait(job.id)
 console.log(result.status, result.approval_id)
 ```
 
-自托管使用 `token` 替换 `demo`。令牌只从受信任的服务端环境注入。金额单位为分，重试相同业务请求时保留 `key`。收到待审批或待核对状态后等待独立处理。订阅事件时使用 `for await (const item of client.stream({after, signal}))`，断线后用最后收到的 sequence 恢复。
+自托管使用 `token` 替换 `demo`。令牌只从受信任的服务端环境注入。金额单位为分，重试相同业务请求时保留 `key` 和原请求。交接后用 `await client.resolveRefund('RET-42')` 按[工作区退款业务号](../../docs/refund-references.md)查询。收到待审批或待核对状态后等待独立处理。订阅事件时使用 `for await (const item of client.stream({after, signal}))`，断线后用最后收到的 sequence 恢复。
 
 管理员可用 `const {policy, revision} = await client.policy()` 获取当前版本。修改草稿后，`const report = await client.previewPolicy(policy, revision, 50)` 可查看[策略影响](../../docs/policy-preview.md)。核对后通过 `await client.updatePolicy(policy, revision, report.proposed_hash)` 发布。
 

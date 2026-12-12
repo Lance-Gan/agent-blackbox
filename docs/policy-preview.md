@@ -29,7 +29,7 @@
 
 ## 通过 API 和 CLI 复核
 
-仅管理员用户身份可用 `POST /v1/policy/preview`。请求体包含 `GET /v1/policy` 返回的 `revision`、拟发布的完整 `policy`，以及可选 `limit`。预览与发布都检查当前策略版本和原有授权、预算字段的保留。清空预算应传 `refund_budget: null`，清空单独授权应显式传 `agent_grants: {}`。
+仅管理员用户身份可用 `POST /v1/policy/preview`。请求体包含 `GET /v1/policy` 返回的 `revision`、拟发布的完整 `policy`，以及可选 `limit`。预览与发布都检查当前策略版本和原有授权、预算字段的保留。清空预算应传 `refund_budget: null`，清空单独授权应显式传 `agent_grants: {}`。若已要求[退款业务号](refund-references.md)，必须保留 `require_refund_reference: true` 或明确传 false。`without_reference` 从 0 变为 1 表示放开无号申请。
 
 以下命令针对本机演示，修改演示上限后只预览。若需在团队环境使用，请将 `--demo` 替换为提供受控的 `BB_TOKEN`、`BB_URL` 环境变量。
 

@@ -29,7 +29,7 @@ curl --fail-with-body -sS "$base/v1/runs" \
   -d '{"intent":{"order_id":"ORD-7829","amount_cents":500000,"tool":"payments.refund","agent":"refund-assistant","reason":"退货已签收，申请原路退款"}}'
 ```
 
-响应中保存 `id`。按工作区、提交主体和幂等键去重。首次受理返回 201，重复且内容一致返回 200，键相同但请求不同返回 409。评估任务初次受理返回 202。运营方应将稳定的业务流水号映射到幂等键，避免两名操作员通过不同身份重复提交同一笔业务。服务不允许传入工具地址或指定租户。
+响应中保存 `id`。按工作区、提交主体和幂等键去重。首次受理返回 201，重复且内容一致返回 200，键相同但请求不同返回 409。评估任务初次受理返回 202。幂等键只在同一提交人内生效。退款请求可在 `intent` 同级传入 `refund_reference`，换人处理时调用 `POST /v1/refunds/resolve` 查回原任务。详见[跨提交人的退款去重](refund-references.md)。服务不允许传入工具地址或指定租户。
 
 - `GET /v1/runs/{id}` 查询任务，`GET /v1/runs?limit=50&offset=0` 分页列出近期运行。
 - `POST /v1/runs/search` 在可见历史中检索。示例请求 `{"q":"ORD-7829","sandbox":false,"tool":"payments.refund","status":"succeeded","limit":25}`。所有字段可省略，单页最多 200 条。`q` 在运行 ID、订单号、Agent、工具、提交人和已脱敏的原因中做字面匹配，最长 128 个字符。`%` 和 `_` 没有通配符含义。客户端把搜索词放进 JSON，避免写入 URL。代理和网关应关闭请求正文日志。

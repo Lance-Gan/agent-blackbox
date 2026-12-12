@@ -39,6 +39,7 @@ python -m venv .venv-bridge
 | `blackbox_request_refund` | `{"order_id":"ORD-7829","case_id":"ticket-42","amount_cents":500000,"reason":"退货已签收"}` | 选择性开启。提交一笔 ¥5,000 的真实操作请求。金额以整数分表示，小额可能自动执行 |
 
 - 用可信业务流水号作为 `case_id`，仅限字母、数字、点、下划线或连字符，首位为字母或数字，最长 64 字符。宿主需要为重试保留相同的 case_id、金额和原因。查询与退款使用各自的键前缀。相同退款键换金额会得到 `key_conflict`。
+- 退款会将 `case_id` 同时作为工作区内的 `refund_reference` 和明文请求键后缀。交接时请沿用原号。旧版已提交的无业务号请求按原任务 ID 查询，升级后重提会改变请求内容。见[去重与迁移](refund-references.md)。
 - 通过 `blackbox_run` 检查进度。`awaiting_approval` 时把任务交给独立审批人。平台会在审批后继续执行。`needs_reconciliation` 时停止提交，交由审核人核对原始回执。退款只有在 `status=succeeded`、`verified=true`、`sandbox=false` 时才确认实际执行。
 - 工具结果包含 JSON 文本和结构化数据。参数或授权错误返回 `isError`，请求成功但业务被拒绝时查看 `status`、`error` 和 `rule`。服务端重新校验身份。撤销令牌后已建立的 stdio 会话也不能继续读取业务数据。
 - 不接受租户、角色、工具地址、Agent 身份、模型名或审批标记。不会把用户原因、模型自由文本、审批指纹、凭据或原始异常交给下游模型。处理小额自动操作的宿主仍需做好业务意图确认和重复工单控制。

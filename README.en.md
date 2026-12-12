@@ -26,12 +26,12 @@ Install the [Python client and CLI](sdk/python/README.md) with `python -m pip in
 from blackbox_sdk import Blackbox
 
 client = Blackbox("http://127.0.0.1:8787", demo=True)
-run = client.refund("ORD-7829", 500_000, key="ticket-42:refund")
+run = client.refund("ORD-7829", 500_000, key="ticket-42:refund", refund_reference="RET-42")
 review = client.wait(run["id"])
 print(review["status"], review["approval_id"])
 ```
 
-Amounts are integer CNY cents. Reuse the same actor, body and idempotency key for a retry. A second principal must review high-risk actions. Only treat a non-sandbox refund as complete after a successful terminal state and a verified receipt.
+Amounts are integer CNY cents. Reuse the same actor, body and idempotency key for a retry. To hand over a case, look up `client.resolve_refund("RET-42")`. The [refund reference](docs/refund-references.md) is unique across submitters within the workspace. A second principal must review high-risk actions. Only treat a non-sandbox refund as complete after a successful terminal state and a verified receipt.
 
 ## Reliability and scope
 
