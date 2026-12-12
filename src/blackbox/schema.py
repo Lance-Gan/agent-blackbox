@@ -88,6 +88,7 @@ class Run(Base):
     intent: Mapped[Data] = mapped_column(JSON)
     target: Mapped[str]
     model: Mapped[str]
+    planner_target: Mapped[str | None] = mapped_column(String(64))
     sandbox: Mapped[bool]
     source_run: Mapped[str | None]
     fault: Mapped[str]

@@ -23,6 +23,8 @@ uv run --locked python scripts/connector_drill.py
 
 设置 `BB_CONNECTOR=http`、`BB_CONNECTOR_URL=https://merchant.example/v1` 和 `BB_CONNECTOR_TOKEN`。请求使用 Bearer 认证。服务端固定目标、方法与路径。连接器拒绝重定向，不跟随系统代理。目标应在网络出口白名单内。金额始终使用 CNY 分。
 
+业务、模型和 OIDC 客户端要求服务端支持 `Accept-Encoding: identity`。单次 JSON 或 MCP 事件流读取上限为 256 KiB，按接收的字节计数。读取期间逐块检查 20 秒预算，底层套接字另有超时。分片中文和跨分片 CRLF 在同一预算内解析。重复字段、非法 UTF-8、非有限数字，以及缺少完整帧的事件流会被拒绝。
+
 | 方法 | HTTP 路径 | MCP 工具 | 结果 |
 | --- | --- | --- | --- |
 | GET | /orders/{order_id} | orders.lookup | 当前订单与支付快照 |
@@ -57,6 +59,8 @@ uv run --locked python scripts/connector_drill.py
 
 设置 `BB_MODEL_URL` 为兼容 Responses 的完整端点、`BB_MODEL_KEY` 和 `BB_MODEL_NAME`。提交时指定 `"model":"remote"`。模型只接收请求与订单快照，返回一个 [严格模式函数调用](https://developers.openai.com/api/docs/guides/function-calling)。平台检查工具、订单 ID、整数分金额是否与最初请求一致。拒绝多次调用或无效返回。记录简短的业务说明，不记录私有推理过程。
 
+迁移 `0006` 后，平台在排队时冻结租户、端点和模型名的摘要。读取订单及请求模型前，worker 检查摘要是否一致。路由变化或旧版未绑定的排队请求会以 `model.changed` 停止。核对目标后可使用新幂等键重新提交。仅轮换密钥不会改变摘要。已生成的提议不会在恢复时再次调用模型。
+
 若开启远程模型，订单 ID、金额及清洗后的原因会发送给模型服务商。上线前评估数据处理条款与脱敏规则。默认沙箱复测只使用本地规划器。模型服务不接收业务连接器凭据，不直接执行写入。
 
 ## Webhook
@@ -77,4 +81,4 @@ def verify(headers, body, secret, now):
     return hmac.compare_digest(expected, headers["X-Blackbox-Signature"])
 ```
 
-失败后指数退避，连续六次失败后进入死信。管理员用 `GET /v1/deliveries` 查询，用 `POST /v1/deliveries/{id}/retry` 重新入队。修改 URL 不会把积压消息发送到新目标。按事件序号处理乱序投递。
+失败后指数退避，六次机会耗尽后进入死信。发送进程崩溃、租约到期也会消耗一次机会。管理员用 `GET /v1/deliveries` 查询，用 `POST /v1/deliveries/{id}/retry` 重新入队。修改 URL 不会把积压消息发送到新目标。按事件序号处理乱序投递。

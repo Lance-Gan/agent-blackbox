@@ -106,6 +106,10 @@ const rules: Record<string, string> = {
   'approval.credential_inactive': '审批人的授权已失效，需重新提交',
   'approval.invalid': '审批与当前操作不匹配',
   'provider.timeout': '外部服务连接超时',
+  'model.changed': '模型或服务地址已变更，请核对后重新提交',
+  'connector.changed': '业务系统连接配置已变更，已停止访问',
+  'provider.limit': '外部服务响应超时或数据量超限',
+  'provider.encoding': '外部服务响应编码不受支持',
   'model.invalid_call': '模型未生成有效的工具提议',
 }
 export function explain(rule?: string | null) {

@@ -1,7 +1,5 @@
 """Operator-configured, bounded egress. No user-controlled URLs, headers or tool discovery."""
 
-import json
-import time
 from contextlib import suppress
 
 import httpx
@@ -10,42 +8,9 @@ from pydantic import ValidationError
 from .config import Settings
 from .domain import Data, Intent, Proposal, Receipt, Snapshot, Tool, canonical, uid
 from .ports import Refused, Transient, Uncertain
+from .wire import DocumentError, bounded_object, decode_object
 
-MAX_RESPONSE = 262_144
 PROTOCOL = "2025-11-25"
-
-
-def _bounded(response: httpx.Response, *, sse_id: str | None = None) -> Data:
-    """Read one JSON result, or the matching response on an MCP event stream."""
-    started = time.monotonic()
-    total = 0
-    chunks = []
-    if (
-        sse_id
-        and response.headers.get("content-type", "").split(";")[0].strip() == "text/event-stream"
-    ):
-        lines: list[str] = []
-        for line in response.iter_lines():
-            total += len(line) + 1
-            if total > MAX_RESPONSE or time.monotonic() - started > 20:
-                raise Refused("provider.limit")
-            if line.startswith("data:"):
-                lines.append(line[5:].lstrip())
-            if not line and lines:
-                payload = json.loads("\n".join(lines))
-                if isinstance(payload, dict) and payload.get("id") == sse_id:
-                    return payload
-                lines = []
-        raise Refused("provider.incomplete_stream")
-    for chunk in response.iter_bytes():
-        total += len(chunk)
-        if total > MAX_RESPONSE or time.monotonic() - started > 20:
-            raise Refused("provider.limit")
-        chunks.append(chunk)
-    data = json.loads(b"".join(chunks))
-    if not isinstance(data, dict):
-        raise Refused("provider.invalid_response")
-    return data
 
 
 class Outbound:
@@ -86,7 +51,9 @@ class Outbound:
                     raise Refused("provider.rejected")
                 if notification:
                     return {}, response.headers
-                return _bounded(response, sse_id=sse_id), response.headers
+                return bounded_object(response, sse_id=sse_id), response.headers
+        except DocumentError as exc:
+            raise Refused(str(exc)) from exc
         except httpx.TransportError as exc:
             raise Transient("provider.timeout") from exc
         except (ValueError, TypeError, httpx.HTTPError, RecursionError) as exc:
@@ -215,7 +182,7 @@ class McpConnector(HttpConnector):
                 ):
                     raise Refused("mcp.invalid_output")
                 try:
-                    data = json.loads(content[0]["text"])
+                    data = decode_object(content[0]["text"])
                 except (TypeError, KeyError, ValueError, RecursionError) as exc:
                     raise Refused("mcp.invalid_output") from exc
             if not isinstance(data, dict):
@@ -287,7 +254,7 @@ class ResponsesPlanner(Outbound):
                 or calls[0]["name"] != "propose_operation"
             ):
                 raise Refused("model.invalid_call")
-            proposal = Proposal.model_validate_json(calls[0]["arguments"])
+            proposal = Proposal.model_validate(decode_object(calls[0]["arguments"]))
             usage = result.get("usage") or {}
             tokens = (usage.get("input_tokens"), usage.get("output_tokens"))
             if not all(type(n) is int and 0 <= n <= 100_000_000 for n in tokens):

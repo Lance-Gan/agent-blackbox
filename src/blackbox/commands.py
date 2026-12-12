@@ -77,12 +77,8 @@ class Commands:
             raise Problem("sandbox_required", "Replay and faults require sandbox", 422)
         if fresh_demo_order and (self.config.mode != "demo" or actor.tenant != "demo" or sandbox):
             raise Problem("demo_only", "Sample orders are restricted to demo mode", 403)
-        if model != "local-v2" and not (
-            model == "remote"
-            and self.config.model_url
-            and self.config.integration_tenant == actor.tenant
-            and not sandbox
-        ):
+        binding = self.config.planner_target(actor.tenant) if model == "remote" else None
+        if model != "local-v2" and not (model == "remote" and binding and not sandbox):
             raise Problem("unknown_model", "Planner is unavailable for this workspace", 422)
         request_hash = digest(
             {
@@ -145,6 +141,7 @@ class Commands:
                 source_run=source_run,
                 snapshot=snapshot,
                 model=model,
+                planner_target=binding,
                 fault=fault,
                 status=Status.QUEUED,
                 step=Step.OBSERVE,
@@ -165,6 +162,7 @@ class Commands:
                     "sandbox": sandbox,
                     "target": target,
                     "model": model,
+                    "planner_target": binding,
                     "fault": fault,
                 },
                 run=run,

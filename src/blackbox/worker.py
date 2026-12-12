@@ -43,6 +43,10 @@ from .telemetry import heartbeat
 log = logging.getLogger(__name__)
 
 
+class LeaseLost(Exception):
+    """Roll back a stale checkpoint. Another lease can safely resume from disk."""
+
+
 @dataclass
 class Observation:
     snapshot: Snapshot | None = None
@@ -136,6 +140,15 @@ class Worker:
             return "credential.inactive"
         if not run.sandbox and self.config.target(run.tenant) != run.target:
             return "connector.changed"
+        if (
+            run.model == "remote"
+            and run.step in (Step.OBSERVE, Step.PLAN)
+            and (
+                not run.planner_target
+                or run.planner_target != self.config.planner_target(run.tenant)
+            )
+        ):
+            return "model.changed"
         return preflight(Intent.model_validate(run.intent), Policy.model_validate(workspace.policy))
 
     def _prepare(self, run: Run) -> Observation:
@@ -143,11 +156,16 @@ class Worker:
         intent = Intent.model_validate(run.intent)
         external = run.target not in ("ledger", "sandbox")
         # Even if new actions are suspended, we must still be able to verify prior writes.
-        if run.step != Step.VERIFY:
+        if run.step != Step.VERIFY or external:
             with self.db.transaction() as session:
-                workspace = tenant_for(session, run.tenant)
-                if self._check_access(session, run, workspace, lock=False):
-                    return obs
+                if (external or run.model == "remote") and not self._owns(
+                    run_for(session, run.tenant, run.id), run
+                ):
+                    raise LeaseLost
+                if run.step != Step.VERIFY:
+                    workspace = tenant_for(session, run.tenant)
+                    if self._check_access(session, run, workspace, lock=False):
+                        return obs
         if (
             run.step == Step.OBSERVE
             and run.sandbox
@@ -207,6 +225,8 @@ class Worker:
         if not claim.lease:
             return
         try:
+            if claim.lease_until <= now_ms():
+                return
             if claim.attempt > self.config.max_attempts:
                 self._fail(claim, "lease.exhausted", retry=False)
                 return
@@ -224,9 +244,17 @@ class Worker:
                     finish(run, Status.BLOCKED, violation)
                     self._event(session, run, "policy.blocked", rule=violation)
                     return
+                if not self._owns(run, claim):
+                    return
                 dispatch = self._apply(session, run, workspace, obs)
+                # The order, reviewer or audit lock may have blocked past the lease.
+                # Roll back all writes including the event and local ledger entry.
+                if claim.lease_until <= now_ms():
+                    raise LeaseLost
             if dispatch:
                 self._dispatch(run)
+        except LeaseLost:
+            return
         except Transient as exc:
             self._fail(claim, str(exc), retry=True)
         except Refused as exc:
@@ -396,6 +424,16 @@ class Worker:
         return False
 
     def _dispatch(self, run: Run) -> None:
+        # The durable marker is already committed. If ownership was lost in between,
+        # leave the run in VERIFY. Only the receipt reader may resolve the outcome.
+        with self.db.transaction() as session:
+            stored = run_for(session, run.tenant, run.id)
+            if (
+                not self._owns(stored, run)
+                or stored.step != Step.VERIFY
+                or not stored.dispatched_at
+            ):
+                return
         receipt = None
         # A lost response must never cause a second write.
         with suppress(Uncertain, Refused, Transient):

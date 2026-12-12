@@ -99,8 +99,14 @@ class Settings(BaseSettings):
             )
         if not self.secure and not loopback:
             raise ValueError("Use HTTPS outside localhost")
+        issuer = urlsplit(self.oidc_issuer or "")
         if self.oidc_issuer and (
-            not self.oidc_issuer.startswith("https://")
+            issuer.scheme != "https"
+            or not issuer.hostname
+            or issuer.username is not None
+            or issuer.password is not None
+            or issuer.query
+            or issuer.fragment
             or not self.secure
             or not self.oidc_tenant
             or not self.oidc_client_id
@@ -142,6 +148,12 @@ class Settings(BaseSettings):
         if self.connector == "ledger" or self.integration_tenant != tenant:
             return "ledger"
         return self.connector + ":" + digest(self.connector_url)[:24]
+
+    def planner_target(self, tenant: str) -> str | None:
+        if not self.model_url or not self.model_name or self.integration_tenant != tenant:
+            return None
+        # Secrets can rotate without silently rerouting already queued order data.
+        return digest({"tenant": tenant, "endpoint": self.model_url, "model": self.model_name})
 
     def webhook(self, tenant: str) -> str | None:
         return self.webhook_url if self.integration_tenant == tenant else None

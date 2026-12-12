@@ -293,3 +293,62 @@ def test_receipt_must_explicitly_attest_settlement(missing):
         pytest.raises(Refused, match=r"receipt\.incomplete"),
     ):
         HttpConnector("https://payments.example", "test", client).receipt("run_123")
+
+
+@pytest.mark.parametrize("change", ["model_url", "model_name", "missing_binding"])
+@pytest.mark.parametrize("step", ["observe", "plan"])
+def test_inflight_order_cannot_be_sent_to_a_different_model(platform, change, step):
+    from blackbox.schema import Run
+
+    config = configured(
+        connector="http",
+        connector_url="https://business.example/v1",
+        connector_token="merchant",
+        model_url="https://provider.example/v1/responses",
+        model_key="model-test",
+        model_name="tested",
+    )
+    calls = []
+
+    def provider(request):
+        calls.append(request.url.host)
+        return httpx.Response(200, json=ORDER)
+
+    with httpx.Client(transport=httpx.MockTransport(provider)) as client:
+        adapter = HttpConnector(config.connector_url, "merchant", client)
+        remote(platform, config, adapter, ResponsesPlanner(config, client))
+        run = platform.submit(10_000, model="remote")
+        assert run.planner_target and len(run.planner_target) == 64
+        if step == "plan":
+            assert platform.worker.tick() and calls == ["business.example"]
+            calls.clear()
+        new = config.model_copy()
+        if change == "missing_binding":
+            with platform.db.transaction(write=True) as session:
+                session.get(Run, run.id).planner_target = None
+        else:
+            setattr(new, change, "https://changed.example" if change == "model_url" else "other")
+        platform.worker = Worker(
+            platform.db, new, connector=adapter, planner=ResponsesPlanner(new, client)
+        )
+        result = platform.drain(run)
+        assert result.status == Status.BLOCKED and result.error == "model.changed"
+        assert not calls and not result.receipt
+
+
+def test_webhook_worker_crash_consumes_final_attempt(platform):
+    config = configured(webhook_url="https://events.example/post", webhook_secret="s" * 32)
+    remote(platform, config)
+    platform.submit()
+    with platform.db.transaction(write=True) as session:
+        item = session.scalar(select(Delivery))
+        item.attempts, item.due_at, item.lease, item.state = 6, 0, "expired", "sending"
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda req: pytest.fail("seventh attempt"))
+    ) as client:
+        dispatcher = Dispatcher(platform.db, config, client)
+        assert dispatcher.tick() and not dispatcher.tick()
+    with platform.db.transaction() as session:
+        failed = session.get(Delivery, item.id)
+        assert failed.state == "dead" and failed.error == "webhook.lease_exhausted"
+        assert failed.attempts == 6 and not failed.lease

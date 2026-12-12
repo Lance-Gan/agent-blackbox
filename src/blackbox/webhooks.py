@@ -13,6 +13,8 @@ from .db import Database
 from .domain import Actor, Data, Problem, Role, canonical, digest, now_ms, uid
 from .schema import Delivery, Event
 
+MAX_ATTEMPTS = 6
+
 
 def describe_delivery(row: Delivery) -> Data:
     return {
@@ -32,6 +34,7 @@ def redeliver(session: Session, actor: Actor, delivery_id: str) -> Data:
         raise Problem("delivery_not_found", "Delivery not found", 404)
     if item.state != "dead":
         raise Problem("delivery_active", "Only dead letters can be requeued")
+    item.lease = None
     item.state, item.due_at, item.attempts, item.error = "pending", now_ms(), 0, None
     record(session, actor.tenant, "webhook.requeued", actor.subject, {"delivery_id": item.id})
     return describe_delivery(item)
@@ -64,9 +67,13 @@ class Dispatcher:
             )
             if not item:
                 return False
+            if item.attempts >= MAX_ATTEMPTS:
+                # The last process may have died after transmitting the payload.
+                item.state, item.error, item.lease = "dead", "webhook.lease_exhausted", None
+                return True
             event = session.get(Event, (item.tenant, item.sequence))
             if not event or item.destination != digest(self.config.webhook_url):
-                item.state, item.error = "dead", "webhook.destination_changed"
+                item.state, item.error, item.lease = "dead", "webhook.destination_changed", None
                 return True
             item.state, item.lease = "sending", uid("outbox")
             item.due_at = now + 60_000
@@ -101,7 +108,7 @@ class Dispatcher:
             current.lease, current.error = None, error
             if error:
                 current.due_at = now_ms() + min(300_000, 2000 * 2 ** (item.attempts - 1))
-                current.state = "dead" if item.attempts >= 6 else "pending"
+                current.state = "dead" if item.attempts >= MAX_ATTEMPTS else "pending"
             else:
                 current.state = "delivered"
                 current.due_at = now_ms()

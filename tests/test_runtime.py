@@ -327,3 +327,67 @@ def test_individual_agent_ceilings_and_read_only_at_write(platform):
     assert p.drain(lookup).output["refunded_cents"] == 1000
     p.cmd.update_policy(p.admin, Policy(agent_grants={}), 3)
     assert p.drain(p.submit(1, "reset")).status == Status.SUCCEEDED
+
+
+def test_expiry_during_the_ledger_checkpoint_rolls_back_every_write(platform, monkeypatch):
+    import blackbox.worker as worker
+
+    p = platform
+    run = p.submit(10_000)
+    for _ in range(4):
+        assert p.worker.tick()
+    claim = p.worker.claim()
+    assert claim.step == Step.EXECUTE
+    original = p.worker._apply
+
+    def delayed(*args):
+        result = original(*args)
+        # The ledger, event and order are now staged but not committed.
+        patch.setattr(worker, "now_ms", lambda: claim.lease_until + 1)
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(p.worker, "_apply", delayed)
+        p.worker.process(claim)
+        assert balance(p) == 0
+        with p.db.transaction(write=True) as session:
+            assert not session.scalar(select(LedgerEntry))
+            assert not session.scalar(select(Event).where(Event.kind == "gateway.executed"))
+            locked = session.get(Run, run.id)
+            assert locked.step == Step.EXECUTE and locked.lease == claim.lease
+            locked.lease_until = 0
+    result = p.drain(run)
+    assert result.status == Status.SUCCEEDED and balance(p) == 10_000
+    with p.db.transaction() as session:
+        assert session.scalar(select(func.count()).select_from(LedgerEntry)) == 1
+        assert verify_chain(session, "alpha")["valid"]
+
+
+def test_expired_remote_dispatch_skips_network_and_only_reconciles(platform, monkeypatch):
+    p = platform
+    merchant = LostResponse()
+    settings = p.settings.model_copy(
+        update={
+            "mode": "self-hosted",
+            "connector": "http",
+            "connector_url": "https://business.example",
+            "integration_tenant": "alpha",
+        }
+    )
+    p.bind_credentials()
+    p.cmd.config = settings
+    p.worker = Worker(p.db, settings, connector=merchant)
+    dispatch = p.worker._dispatch
+
+    def lose_lease(run):
+        with p.db.transaction(write=True) as session:
+            row = session.get(Run, run.id)
+            assert row.step == Step.VERIFY and row.dispatched_at
+            row.lease_until = 0
+        dispatch(run)
+
+    monkeypatch.setattr(p.worker, "_dispatch", lose_lease)
+    result = p.drain(p.submit(10_000))
+    assert result.status == Status.REVIEW and merchant.writes == 0
+    p.cmd.reconcile(p.reviewer, result.id)
+    assert p.drain(result).status == Status.REVIEW and merchant.writes == 0

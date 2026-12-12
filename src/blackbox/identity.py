@@ -82,16 +82,17 @@ def active_role(
     lock: bool = False,
 ) -> bool:
     """Recheck a persisted principal, including its live role and agent binding."""
-    statement = select(Credential.id).where(
+    statement = select(Credential.id, Credential.expires_at).where(
         Credential.id == credential_id,
         Credential.tenant == tenant,
         Credential.subject == subject,
         Credential.role.in_((role, Role.ADMIN)),
         Credential.agent.is_(None) | (Credential.agent == agent),
         Credential.revoked_at.is_(None),
-        Credential.expires_at.is_(None) | (Credential.expires_at > now_ms()),
     )
-    return bool(session.scalar(statement.with_for_update(read=True) if lock else statement))
+    row = session.execute(statement.with_for_update(read=True) if lock else statement).one_or_none()
+    # A blocked SELECT may acquire the lock after the credential expires.
+    return bool(row and (row.expires_at is None or row.expires_at > now_ms()))
 
 
 def resolve(db: Database, raw: str, kind: str) -> Actor:

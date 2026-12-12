@@ -26,6 +26,7 @@ from .routes import router
 from .schema import Tenant
 from .service import serve_worker
 from .telemetry import prometheus
+from .wire import DocumentError, decode_object
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +60,20 @@ class HttpBoundary:
                     headers["Cache-Control"] = "no-store"
             await send(message)
 
+        # Prevent proxies and application code from choosing different identities or keys.
+        critical = {b"authorization", b"origin", b"host", b"content-type", b"idempotency-key"}
+        names = [key.lower() for key, _ in scope["headers"] if key.lower() in critical]
+        if len(set(names)) != len(names):
+            await JSONResponse(
+                {
+                    "code": "duplicate_header",
+                    "message": "Ambiguous headers",
+                    "request_id": request_id,
+                },
+                400,
+            )(scope, receive, send_response)
+            return
+
         if scope["method"] not in {"POST", "PUT", "PATCH", "DELETE"}:
             await self.app(scope, receive, send_response)
             return
@@ -81,6 +96,19 @@ class HttpBoundary:
                 return
             if not chunk.get("more_body"):
                 break
+        if body:
+            try:
+                decode_object(body)
+            except DocumentError:
+                await JSONResponse(
+                    {
+                        "code": "validation",
+                        "message": "Expected one unambiguous JSON object",
+                        "request_id": request_id,
+                    },
+                    422,
+                )(scope, receive, send_response)
+                return
         sent = False
 
         async def read() -> Message:

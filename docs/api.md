@@ -2,6 +2,8 @@
 
 服务运行后可下载 [OpenAPI JSON](http://127.0.0.1:8787/openapi.json)。本地运行 `make openapi` 或 `uv run --locked python scripts/export_openapi.py` 也会生成 `dist/openapi.json`。GitHub Actions 的 `blackbox-sdk-<commit>` 构建产物包含同一文件、两个 SDK 安装包和 SHA-256 清单。
 
+请求体使用 UTF-8 JSON 对象，最大 64 KiB。重复字段、不可表示的字符、非有限数字或超过 64 层的嵌套会返回 422。重复的身份、来源、内容类型或幂等键请求头会返回 400。
+
 ## 1. 确认身份
 
 `GET /auth/config` 返回演示模式与 SSO 开关。自托管请求使用 `Authorization: Bearer <token>`，浏览器会话依赖 HttpOnly Cookie。使用 Cookie 或演示身份进行写入时需带 `X-Blackbox-Client: console`，浏览器的 Origin 必须与部署地址一致。不要在 URL、浏览器持久化存储或日志中保存令牌。

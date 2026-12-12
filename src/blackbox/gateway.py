@@ -103,9 +103,6 @@ def authorize(
             or approval.reviewer == run.submitter
         ):
             return Gate(decision, snap, "deny")
-        if approval.expires_at <= now_ms():
-            invalidate(session, run, "expired")
-            return Gate(decision, snap, "expired")
         key = approval.reviewer_credential
         if (require_credential and not key) or (
             key
@@ -120,6 +117,9 @@ def authorize(
         ):
             invalidate(session, run)
             return Gate(decision, snap, "reviewer_inactive")
+        if approval.expires_at <= now_ms():
+            invalidate(session, run, "expired")
+            return Gate(decision, snap, "expired")
     if intent.tool != Tool.REFUND:
         return Gate(decision, snap, "deny")
     return Gate(decision, snap, "dispatch" if observed else "ledger")
