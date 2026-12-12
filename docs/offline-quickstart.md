@@ -1,0 +1,46 @@
+# Agent Blackbox 离线启动
+
+本包包含原生 Linux Docker 镜像、Compose 文件、当前提交的源代码快照、接口契约和两种 SDK。只应在获得授权的主机上导入。平台会自动生成数据库密码，包内没有现有业务数据和密钥。
+
+## 检查与导入
+
+解压前先从可信渠道独立核对外层压缩包的 SHA-256。随包校验文件可检测传输损坏，无法证明来源。打开解压目录，在有 Docker Engine、Compose、Python 3.10+ 的主机上执行以下操作。Docker API 至少需 1.49，并支持按平台查看镜像。Docker 守护进程须与 `release.json` 中的架构一致。
+
+```sh
+python3 offline.py check
+python3 offline.py load
+```
+
+第二条命令校验所有文件，检查平台和已有标签，导入本地镜像并复核文件层、入口命令与执行配置。若报告同名镜像冲突，停止导入并核对本地安装清单。无需安装 Python 第三方依赖。
+
+## 启动一次独立演示
+
+以下命令只在回环地址启动。首次进入控制台会启动 ¥5,000 退款审批演示。不要对外开放演示身份。
+
+```sh
+docker compose -f compose.yaml -p blackbox-offline-demo up -d --no-build --pull never --wait
+```
+
+打开 [本机控制台](http://127.0.0.1:8787)。若端口已占用，提前设置 `BB_PORT` 和对应的 `BB_PUBLIC_URL`。停止时用 `docker compose -f compose.yaml -p blackbox-offline-demo down`，默认保留数据卷。
+
+## 自托管
+
+示例使用另一个项目名与端口。请保存好首次输出的短期管理员凭据。
+
+```sh
+export BB_MODE=self-hosted BB_PORT=8788 BB_PUBLIC_URL=http://127.0.0.1:8788
+export BB_STEP_DELAY_MS=0
+docker compose -f compose.yaml -p blackbox-offline-team up -d --no-build --pull never --wait
+docker compose -f compose.yaml -p blackbox-offline-team exec -T api python -m blackbox bootstrap team --name "Team"
+```
+
+后续更新或重启务必沿用项目名和部署配置。修改部署前备份数据库。可将 `source.tar.gz` 解压到新目录，查看其中的 `docs/deployment.md` 和 `SECURITY.md`。离线场景默认使用本地分类器和本地订单账本，外部模型、SSO 与业务系统需要单独授权和配置网络。
+
+## 离线安装客户端
+
+```sh
+python3 -m pip install --no-index --no-deps ./agent_blackbox_sdk-*.whl
+npm install --offline --ignore-scripts --no-audit --no-fund ./agent-blackbox-sdk-*.tgz
+```
+
+在各自的客户端项目环境中安装。Python CLI 与 TypeScript SDK 本身无运行时第三方依赖。可选的 MCP stdio 扩展需要另行准备依赖。`openapi.json` 为随包 REST 接口契约。
