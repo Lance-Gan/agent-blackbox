@@ -31,12 +31,21 @@ from .domain import (
     Slug,
     Snapshot,
     Status,
+    Tool,
     canonical,
     now_ms,
 )
 from .gateway import snapshot_of
 from .identity import DEMO_AGENT, authenticate, describe_key, human, issue, revoke
-from .readside import board, describe_approval, describe_run, fetch_events, runs_query, visible_run
+from .readside import (
+    audit_sequence,
+    board,
+    describe_approval,
+    describe_run,
+    fetch_events,
+    runs_query,
+    visible_run,
+)
 from .schema import Approval, Credential, Delivery, Evaluation, Order, Run
 from .webhooks import describe_delivery, redeliver
 
@@ -74,6 +83,17 @@ class RunRequest(Contract):
     sandbox: bool = False
     fault: Fault = Fault.NONE
     model: Literal["local-v2", "remote"] = "local-v2"
+
+
+class RunSearch(Contract):
+    q: str | None = Field(
+        default=None, min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$"
+    )
+    status: Status | None = None
+    sandbox: bool | None = Field(default=None, strict=True)
+    tool: Tool | None = None
+    limit: int = Field(default=50, ge=1, le=200, strict=True)
+    before: views.RunCursor | None = None
 
 
 class ReplayRequest(Contract):
@@ -212,6 +232,47 @@ def runs(
         query = query.where(Run.sandbox == sandbox)
     with db_for(request).transaction(tenant=actor.tenant) as session:
         return [describe_run(run) for run in session.scalars(query.limit(limit).offset(offset))]
+
+
+@router.post(
+    "/runs/search",
+    tags=["Execution"],
+    response_model=views.RunPage,
+    response_model_exclude_unset=True,
+)
+def search_runs(request: Request, actor: Principal, body: RunSearch) -> Data:
+    """Seek through visible runs. Keep order IDs and other search text out of access URLs."""
+    query = runs_query(actor)
+    if body.status:
+        query = query.where(Run.status == body.status)
+    if body.sandbox is not None:
+        query = query.where(Run.sandbox == body.sandbox)
+    if body.tool:
+        query = query.where(Run.intent["tool"].as_string() == body.tool)
+    if body.q:
+        text = body.q
+        fields = (
+            Run.id,
+            Run.submitter,
+            *(Run.intent[key].as_string() for key in ("order_id", "agent", "tool", "reason")),
+        )
+        query = query.where(or_(*(column.icontains(text, autoescape=True) for column in fields)))
+    if body.before:
+        cursor = body.before
+        query = query.where(
+            or_(
+                Run.created_at < cursor.created_at,
+                (Run.created_at == cursor.created_at) & (Run.id < cursor.id),
+            )
+        )
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        rows = session.scalars(query.limit(body.limit + 1)).all()
+        items = [describe_run(run) for run in rows[: body.limit]]
+        next_cursor = None
+        if len(rows) > body.limit:
+            last = rows[body.limit - 1]
+            next_cursor = {"id": last.id, "created_at": last.created_at}
+        return {"items": items, "next_cursor": next_cursor}
 
 
 @router.get(
@@ -397,7 +458,7 @@ def events(
     tags=["Audit"],
     responses={
         200: {
-            "description": "SSE stream. Resume with Last-Event-ID or after. Events are audit or revoked.",
+            "description": "SSE stream. Resume with Last-Event-ID or after. Events are audit (default), cursor (user accounts) or revoked.",
             "content": {"text/event-stream": {"schema": {"type": "string"}}},
         }
     },
@@ -407,8 +468,16 @@ async def stream(
     actor: Principal,
     after: int = Query(0, ge=0, le=9_223_372_036_854_775_807),
     last_event_id: Annotated[str | None, Header()] = None,
+    mode: Literal["audit", "cursor"] = "audit",
 ) -> StreamingResponse:
-    if last_event_id and (not last_event_id.isdecimal() or len(last_event_id) > 18):
+    if mode == "cursor":
+        human(actor)
+    if last_event_id and (
+        not last_event_id.isascii()
+        or not last_event_id.isdecimal()
+        or len(last_event_id) > 19
+        or int(last_event_id) > 2**63 - 1
+    ):
         raise Problem("invalid_cursor", "Invalid event cursor", 400)
     cursor = max(after, int(last_event_id or 0))
     db = db_for(request)
@@ -425,15 +494,22 @@ async def stream(
             except Problem:
                 yield "event: revoked\ndata: {}\n\n"
                 return
-            batch = await run_in_threadpool(fetch_events, db, actor, cursor, 100)
-            for event in batch:
-                cursor = event["sequence"]
-                yield f"id: {cursor}\nevent: audit\ndata: {canonical(event)}\n\n"
-            if len(batch) < 100:
-                idle += 1
-                if idle % 20 == 0:
-                    yield ": keepalive\n\n"
-                await asyncio.sleep(0.5)
+            if mode == "cursor":
+                latest = await run_in_threadpool(audit_sequence, db, actor)
+                if latest > cursor:
+                    cursor = latest
+                    yield f"id: {cursor}\nevent: cursor\ndata: {{}}\n\n"
+            else:
+                batch = await run_in_threadpool(fetch_events, db, actor, cursor, 100)
+                for event in batch:
+                    cursor = event["sequence"]
+                    yield f"id: {cursor}\nevent: audit\ndata: {canonical(event)}\n\n"
+                if len(batch) == 100:
+                    continue
+            idle += 1
+            if idle % 20 == 0:
+                yield ": keepalive\n\n"
+            await asyncio.sleep(0.5)
 
     return StreamingResponse(
         generate(),

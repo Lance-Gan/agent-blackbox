@@ -2,6 +2,8 @@
 
 from typing import Any, Literal
 
+from pydantic import Field
+
 from .domain import (
     Contract,
     Data,
@@ -125,6 +127,16 @@ class RunView(Contract):
     created_at: int
     updated_at: int
     finished_at: int | None
+
+
+class RunCursor(Contract):
+    created_at: int = Field(ge=0, le=2**63 - 1, strict=True)
+    id: Slug
+
+
+class RunPage(Contract):
+    items: list[RunView]
+    next_cursor: RunCursor | None
 
 
 class Evidence(Contract):

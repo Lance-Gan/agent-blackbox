@@ -75,6 +75,14 @@ def runs_query(actor: Actor) -> Select[tuple[Run]]:
     return query.order_by(Run.created_at.desc(), Run.id.desc())
 
 
+def audit_sequence(db: Database, actor: Actor) -> int:
+    """Read a single tenant head for the console without loading audit payloads."""
+    with db.transaction(tenant=actor.tenant) as session:
+        return (
+            session.scalar(select(AuditHead.sequence).where(AuditHead.tenant == actor.tenant)) or 0
+        )
+
+
 def fetch_events(
     db: Database,
     actor: Actor,

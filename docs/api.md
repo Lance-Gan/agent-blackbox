@@ -30,8 +30,10 @@ curl --fail-with-body -sS "$base/v1/runs" \
 响应中保存 `id`。按工作区、提交主体和幂等键去重。首次受理返回 201，重复且内容一致返回 200，键相同但请求不同返回 409。评估任务初次受理返回 202。运营方应将稳定的业务流水号映射到幂等键，避免两名操作员通过不同身份重复提交同一笔业务。服务不允许传入工具地址或指定租户。
 
 - `GET /v1/runs/{id}` 查询任务，`GET /v1/runs?limit=50&offset=0` 分页列出近期运行。
+- `POST /v1/runs/search` 在可见历史中检索。示例请求 `{"q":"ORD-7829","sandbox":false,"tool":"payments.refund","status":"succeeded","limit":25}`。所有字段可省略，单页最多 200 条。`q` 在运行 ID、订单号、Agent、工具、提交人和已脱敏的原因中做字面匹配，最长 128 个字符。`%` 和 `_` 没有通配符含义。客户端把搜索词放进 JSON，避免写入 URL。代理和网关应关闭请求正文日志。
+- 服务按 `created_at` 和 `id` 降序返回 `items`。把 `next_cursor` 对象原样放进下一次请求的 `before`，保留原筛选条件，直到游标为 `null`。追加较新的任务不会推移已经读过的页面。状态和权限按查询时刻判断，跨页读取不提供一致性快照。模糊查询可能扫描当前租户的历史，超大数据集应结合时间分区和独立容量测试。
 - `GET /v1/events?run_id={id}&after=0&limit=200` 按工作区序号升序读取。记录消费成功的最后一个 `sequence`，下一页传入 `after`。单任务流的序号可以不连续。`through` 可指定包含在内的上限。查看旧事件时使用 `descending=true`，下一页将 `through` 设为本页最小序号减一。`q` 搜索事件类型、主体、运行 ID、哈希或精确序号，`kind` 可重复指定事件类型。提供两者时满足任一条件即匹配，始终受已有工作区和 Agent 范围约束。
-- `GET /v1/events/stream` 返回 SSE。使用 `Last-Event-ID` 或 `after` 续传。客户端以租户和序号去重。收到 `revoked` 或 401 时重新认证。代理应关闭流式响应缓冲。
+- `GET /v1/events/stream` 返回 SSE。使用 `Last-Event-ID` 或 `after` 续传。客户端以租户和序号去重。收到 `revoked` 或 401 时重新认证。代理应关闭流式响应缓冲。控制台使用 `?mode=cursor` 合并多次更新，仅收到最新的 `id` 和 `event: cursor`，正文为 `{}`。仅用户身份能订阅此模式，绑定 Agent 的令牌仍可读其授权范围内的默认 `audit` 流。完整归档应使用事件分页或默认流。
 - `POST /v1/runs/{id}/cancel` 仅在跨越写入边界之前有效。
 
 ## 3. 处理审批和结果

@@ -79,6 +79,14 @@ def exercise(url):
                         break
             else:
                 raise AssertionError("No server-sent events returned")
+        with client.stream("GET", "/v1/events/stream?mode=cursor&after=0") as stream:
+            stream.raise_for_status()
+            frames = stream.iter_lines()
+            assert next(frames) == "retry: 2000" and next(frames) == ""
+            seq = next(frames)
+            assert seq.startswith("id: ") and int(seq[4:]) > cursor
+            assert next(frames) == "event: cursor"
+            assert next(frames) == "data: {}" and next(frames) == ""
         path = "/v1/runs/" + run["id"]
         waiting = wait_for(client, path, "status", "awaiting_approval")
         assert waiting["simulation"]["writes"] == 0

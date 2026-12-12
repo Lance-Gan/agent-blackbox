@@ -108,8 +108,17 @@ def test_bearer_role_and_scope_isolation(database, client):
     )
     for actor in [other, external]:
         assert not client.get(path, headers=actor).json()
+        assert client.post(path + "/search", headers=actor, json={"q": run["id"]}).json() == {
+            "items": [],
+            "next_cursor": None,
+        }
         assert client.get(path + "/" + run["id"], headers=actor).status_code == 404
         assert client.get("/v1/events?run_id=" + run["id"], headers=actor).status_code == 404
+    assert client.post(path + "/search", headers=operator, json={"q": "ord-7829"}).json() == {
+        "items": [run],
+        "next_cursor": None,
+    }
+    assert client.get("/v1/events/stream?mode=cursor", headers=operator).status_code == 403
     assert len(client.get("/v1/events", headers=operator).json()) == 1
     assert client.get("/v1/approvals", headers=operator).status_code == 403
     assert client.get("/v1/tokens", headers=viewer).status_code == 403
@@ -417,3 +426,102 @@ def test_admin_can_find_and_end_sessions_without_disclosing_secrets(database, cl
     assert len(revoked) == 1 and revoked[0]["id"] == pairs[1][0]
     events = client.get("/v1/events", headers=admin).json()
     assert events[-1]["kind"] == "session.revoked" and events[-1]["data"] == {"id": pairs[1][0]}
+
+
+def test_run_search_orders_millisecond_ties_and_survives_newer_inserts(platform, client):
+    from blackbox.schema import Run
+
+    _, viewer = token(platform.db, Role.VIEWER, "analyst")
+    source = platform.submit()
+    values = {c.key: getattr(source, c.key) for c in Run.__table__.columns}
+    with platform.db.transaction(write=True) as session:
+        for index in range(210):
+            session.add(
+                Run(
+                    **{
+                        **values,
+                        "id": f"r{index:03d}",
+                        "request_key": f"key-{index}",
+                        "created_at": source.created_at + 1,
+                        "intent": {
+                            **source.intent,
+                            "order_id": f"TEST-{index}",
+                            "reason": "交易复核_10%",
+                        },
+                        "sandbox": True,
+                    }
+                )
+            )
+
+    def page(**kwargs):
+        return client.post("/v1/runs/search", headers=viewer, json=kwargs).raise_for_status().json()
+
+    assert page(q="ORD-7829")["items"][0]["id"] == source.id
+    assert page(q="交易复核_10%", limit=1)["items"][0]["id"] == "r209"
+    assert page(q="_10%")["items"][0]["id"] == "r209"
+    assert not page(q="交易复核%")["items"]
+    assert not page(q="1_0%")["items"]
+    assert not page(q="test", sandbox=False)["items"]
+    assert not page(q="test", status="failed")["items"]
+    assert not page(q="test", tool="data.export")["items"]
+    first = page(q=" REFUND-assistant ", limit=200, tool="payments.refund", status="queued")
+    assert len(first["items"]) == 200
+    cursor = first["next_cursor"]
+    assert cursor == {"id": "r010", "created_at": source.created_at + 1}
+    platform.submit(key="newer")
+    second = page(q="refund-assistant", before=cursor)
+    assert [r["id"] for r in second["items"]] == [f"r{i:03d}" for i in range(9, -1, -1)] + [
+        source.id
+    ]
+    assert second["next_cursor"] is None
+    assert page(q="cs-agent", before=cursor, sandbox=True)["items"][0]["id"] == "r009"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"limit": 201},
+        {"sandbox": "false"},
+        {"before": {"created_at": 1}},
+        {"before": {"created_at": 2**63, "id": "valid"}},
+        {"q": "A" * 129},
+        {"q": "  "},
+        {"tenant": "beta"},
+        {"q": "private\ttext"},
+    ],
+)
+def test_invalid_search_never_echoes_the_query(platform, client, body):
+    _, viewer = token(platform.db, Role.VIEWER, "analyst")
+    res = client.post("/v1/runs/search", headers=viewer, json=body)
+    assert res.status_code == 422 and "private" not in res.text
+
+
+@pytest.mark.parametrize("cursor", ["9223372036854775808", "-1", "1e8", "0" * 20])
+def test_invalid_sse_cursor_does_not_open_the_stream(database, client, cursor):
+    _, viewer = token(database, Role.VIEWER, "analyst")
+    res = client.get("/v1/events/stream", headers={**viewer, "Last-Event-ID": cursor})
+    assert res.status_code == 400 and res.json()["code"] == "invalid_cursor"
+
+
+def test_run_search_only_sees_stored_scrubbed_reasons(database, client):
+    _, operator = token(database, Role.OPERATOR, "support-bot", agent="refund-assistant")
+    request = {"intent": {**PAYLOAD["intent"], "reason": "工单 contact@example.org 1797106921359"}}
+    result = (
+        client.post("/v1/runs", headers={**operator, "Idempotency-Key": "scrubbed"}, json=request)
+        .raise_for_status()
+        .json()
+    )
+    assert result["intent"]["reason"] == "工单 [email] [number]"
+    for query in ("1797106921359", "contact@example.org"):
+        page = (
+            client.post("/v1/runs/search", headers=operator, json={"q": query})
+            .raise_for_status()
+            .json()
+        )
+        assert page["items"] == []
+    page = (
+        client.post("/v1/runs/search", headers=operator, json={"q": "工单"})
+        .raise_for_status()
+        .json()
+    )
+    assert page["items"] == [result]
