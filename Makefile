@@ -1,0 +1,37 @@
+UV ?= uv
+NODE ?= npm
+
+.PHONY: setup build demo test smoke check clients browser compose
+setup:
+	$(UV) sync --locked
+	$(NODE) ci --prefix web
+	$(NODE) ci --prefix sdk/typescript
+
+build:
+	$(NODE) run build --prefix web
+	$(NODE) run build --prefix sdk/typescript
+
+demo: build
+	$(UV) run --locked python -m blackbox demo
+
+check:
+	$(UV) run --locked ruff format --check src tests scripts sdk/python
+	$(UV) run --locked ruff check src scripts tests sdk/python migrations
+	$(UV) run --locked mypy src/blackbox sdk/python/src
+	$(NODE) run check --prefix web
+
+test:
+	$(UV) run --locked pytest -q
+	$(NODE) test --prefix sdk/typescript
+
+smoke:
+	$(UV) run --locked python scripts/smoke.py
+
+clients:
+	$(UV) run --locked python scripts/check_clients.py
+
+browser: build
+	$(NODE) test --prefix web
+
+compose:
+	docker compose up --build -d --wait

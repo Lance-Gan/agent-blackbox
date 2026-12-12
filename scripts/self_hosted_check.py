@@ -1,0 +1,161 @@
+"""Exercise machine principals and a pg_dump restore inside a disposable self-hosted stack."""
+
+import json
+import os
+import subprocess
+import uuid
+
+import httpx
+from smoke import wait_for
+
+
+def execute(service: str, *args: str, input_data: bytes | None = None) -> bytes:
+    return subprocess.check_output(
+        ["docker", "compose", "exec", "-T", service, *args], input=input_data, timeout=90
+    )
+
+
+def bootstrap(tenant: str) -> dict[str, str]:
+    value = (
+        execute(
+            "api",
+            "python",
+            "-m",
+            "blackbox",
+            "bootstrap",
+            tenant,
+            "--name",
+            "Verification",
+            "--example-orders",
+        )
+        .decode()
+        .strip()
+    )
+    assert value.startswith("bb_")
+    return {"Authorization": "Bearer " + value}
+
+
+def restore(tenant: str, count: int, digest: str) -> None:
+    archive = execute(
+        "database",
+        "pg_dump",
+        "-U",
+        "blackbox_owner",
+        "-d",
+        "blackbox",
+        "--no-owner",
+        "--no-acl",
+        "-Fc",
+    )
+    assert archive.startswith(b"PGDMP")
+    target = "verification_restore_" + uuid.uuid4().hex
+    execute("database", "createdb", "-U", "blackbox_owner", target)
+    try:
+        execute(
+            "database",
+            "pg_restore",
+            "--exit-on-error",
+            "--no-owner",
+            "--no-acl",
+            "-U",
+            "blackbox_owner",
+            "-d",
+            target,
+            input_data=archive,
+        )
+        query = (
+            "SELECT json_build_array((SELECT count(*) FROM events WHERE tenant=:'tenant'), "
+            "(SELECT hash FROM audit_heads WHERE tenant=:'tenant'), "
+            "(SELECT sum(amount_cents) FROM ledger_entries WHERE tenant=:'tenant'));"
+        )
+        result = execute(
+            "database",
+            "psql",
+            "-XAt",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-v",
+            "tenant=" + tenant,
+            "-U",
+            "blackbox_owner",
+            "-d",
+            target,
+            input_data=query.encode(),
+        )
+        assert json.loads(result) == [count, digest, 500_000]
+        print("PASS · restored isolated database, matching event count, audit head and ledger sum")
+    finally:
+        execute("database", "dropdb", "-U", "blackbox_owner", target)
+
+
+def main() -> None:
+    if not (
+        os.environ.get("COMPOSE_PROJECT_NAME", "").startswith("blackbox-secure-verif")
+        and os.environ.get("BB_MODE") == "self-hosted"
+    ):
+        raise SystemExit("Run only against an isolated blackbox-secure-verification stack")
+    base = f"http://127.0.0.1:{int(os.environ['BB_PORT'])}"
+    tenant = "alpha-" + uuid.uuid4().hex[:10]
+    with httpx.Client(base_url=base, trust_env=False, timeout=20) as admin:
+        assert not admin.get("/auth/config").json()["demo"]
+        assert admin.get("/v1/me").status_code == 401
+        admin.headers.update(bootstrap(tenant))
+        second = bootstrap("beta-" + uuid.uuid4().hex[:10])
+        assert (
+            admin.post("/v1/demo/start", headers={"Idempotency-Key": "sample"}).status_code == 404
+        )
+
+        def issue(role: str, agent: str | None = None) -> tuple[dict[str, str], str]:
+            result = (
+                admin.post(
+                    "/v1/tokens",
+                    json={
+                        "subject": "service-" + role,
+                        "role": role,
+                        "agent": agent,
+                        "ttl_seconds": 900,
+                    },
+                )
+                .raise_for_status()
+                .json()
+            )
+            return {"Authorization": "Bearer " + result["token"]}, result["id"]
+
+        robot, key = issue("operator", "refund-assistant")
+        reviewer, _ = issue("reviewer")
+        with httpx.Client(base_url=base, headers=robot, trust_env=False, timeout=20) as worker:
+            body = {"intent": {"order_id": "ORD-7829", "amount_cents": 500000}}
+            headers = {"Idempotency-Key": "self-hosted-refund"}
+            response = worker.post("/v1/runs", headers=headers, json=body).raise_for_status().json()
+            path = "/v1/runs/" + response["id"]
+            assert admin.get(path, headers=second).status_code == 404
+            assert (
+                admin.post("/v1/runs", headers={**reviewer, **headers}, json=body).status_code
+                == 403
+            )
+            assert worker.get("/v1/overview").status_code == 403
+            waiting = wait_for(worker, path, "status", "awaiting_approval")
+            route = "/v1/approvals/" + waiting["approval_id"]
+            assert worker.get(route).status_code == 403
+            assert admin.get(route, headers=second).status_code == 404
+            evidence = admin.get(route, headers=reviewer).raise_for_status().json()
+            assert evidence["evidence"]["simulation"]["after_cents"] == 350000
+            admin.post(
+                route + "/decision",
+                headers=reviewer,
+                json={"decision": "approve", "fingerprint": evidence["fingerprint"]},
+            ).raise_for_status()
+            done = wait_for(worker, path, "status", "succeeded")
+            assert done["output"]["verified"]
+            admin.delete("/v1/tokens/" + key).raise_for_status()
+            assert worker.get(path).status_code == 401
+        chain = admin.get("/v1/audit/verify").raise_for_status().json()
+        assert chain["valid"]
+        print(
+            "PASS · self-hosted auth, workspace isolation, bound agent, independent review, revocation"
+        )
+        restore(tenant, chain["checked"], chain["hash"])
+
+
+if __name__ == "__main__":
+    main()
