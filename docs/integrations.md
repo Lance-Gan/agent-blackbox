@@ -21,11 +21,12 @@ uv run --locked python scripts/connector_drill.py
 
 ### 外部操作派发时突然退出
 
-运行 `make dispatch` 或 `uv run --locked python scripts/dispatch_drill.py`。脚本对 HTTPS REST 与 MCP 分别模拟三个故障点，主机需要支持 Unix 进程信号。每组使用不同的临时数据库。第一个 worker 退出后重启 API，两个替代 worker 同时竞争过期租约。验证者使用原身份与幂等键重新提交相同请求，并独立查询商户数据库。
+运行 `make dispatch` 或 `uv run --locked python scripts/dispatch_drill.py`。脚本对 HTTPS REST 与 MCP 分别模拟四种故障与恢复组合，主机需要支持 Unix 进程信号。每组使用不同的临时数据库。第一个 worker 退出后重启 API，两个替代 worker 同时竞争过期租约。验证者使用原身份与幂等键重新提交相同请求，并独立查询商户数据库。
 
 | 故障点 | 退款写请求 | 回执查询 | 最终商户账目 | 平台结果 |
 | --- | ---: | ---: | ---: | --- |
 | 已提交派发标记，尚未发送请求 | 0 | 6 | ¥0 | 自动与人工核对各三次仍无回执，保留待核对 |
+| 派发前退出，商户核查后永久关闭此操作 | 0 | 4 | ¥0 | 三次查不到，第四次查询获得关闭证明并确认为失败 |
 | 商户已提交，未回包时 worker 被终止 | 1 | 2 | ¥5,000 | 初次读延迟，恢复后读到完整回执并成功 |
 | 商户已提交，但自动核对期间一直读不到回执 | 1 | 4 | ¥5,000 | 三次查询后进入待核对，审批人重新核对时读到回执 |
 
@@ -43,7 +44,7 @@ uv run --locked python scripts/connector_drill.py
 | --- | --- | --- | --- |
 | GET | /orders/{order_id} | orders.lookup | 当前订单与支付快照 |
 | POST | /refunds | payments.refund | 已结算回执 |
-| GET | /refunds/{operation_id} | refunds.receipt | 已结算回执，未查到时 HTTP 404 或 MCP 空对象 |
+| GET | /refunds/{operation_id} | refunds.receipt | 已结算回执或永久拒绝证明，未查到时 HTTP 404 或 MCP 空对象 |
 
 订单快照示例
 
@@ -64,6 +65,28 @@ uv run --locked python scripts/connector_drill.py
 ```
 
 平台先持久化派发状态。签发后即使网络断开，也只会查询回执。若在保存派发状态和发出请求之间崩溃，可能没有执行。达到查询重试上限后进入 `needs_reconciliation`。审核人可通过 `POST /v1/runs/{id}/reconcile` 重新查询。目标无法提供这些条件时，请保持只读接入。
+
+### 已确认未结算
+
+商户可能已确定某一操作不能结算，例如版本条件被拒绝，或人工核账后在商户系统永久关闭了原操作 ID。支持这一契约的商户可在 `GET /refunds/{operation_id}` 或 MCP `refunds.receipt` 查询时返回以下结果。此能力可选。
+
+```json
+{
+  "status": "declined",
+  "finality": "permanently_closed",
+  "decision_id": "decision_892",
+  "reason": "operation_closed",
+  "order_id": "ORD-7829",
+  "operation_id": "run_123",
+  "expected_version": 1,
+  "amount_cents": 500000,
+  "currency": "CNY"
+}
+```
+
+- 商户必须核对付款记录，在与原派发幂等约束相同的事务边界内排除已入账记录，永久冻结该操作 ID。迟到的原请求和任何重试均不得产生账目。原因限定为 `version_conflict`、`merchant_rejected` 或 `operation_closed`。此决定由业务系统作出，平台只读查询，审批页面无权代替商户确认。
+- 只有明确声明永久终止的查询结果、业务参数逐项相符、无既有成功响应时，任务才能以 `failed` 和 `refund.declined` 结束。账本回执为空，`output.decline` 和审计事件保留依据。`reconcile` 不能重启已结束的操作。
+- 单凭写请求的 HTTP 状态码、响应体、超时、空对象、404、重复查不到或非最终状态，均不能认定款项未付。出现不一致时保留 `needs_reconciliation`。证明依赖经 TLS 验证的商户和实际业务承诺，无法独立保证商户履行约定。不能满足上述条件时不要返回此结构。
 
 ## MCP
 

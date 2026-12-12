@@ -6,6 +6,7 @@ from .domain import (
     Contract,
     Data,
     Decision,
+    Decline,
     Fault,
     Hash,
     Intent,
@@ -71,6 +72,11 @@ class Settlement(Contract):
     sandbox: bool
 
 
+class NonSettlement(Contract):
+    decline: Decline
+    settled: Literal[False]
+
+
 class Usage(Contract):
     input_tokens: int | None
     output_tokens: int | None
@@ -114,7 +120,7 @@ class RunView(Contract):
     approval_id: Slug | None
     dispatched_at: int | None
     receipt: Receipt | None
-    output: Snapshot | Settlement | None
+    output: Snapshot | Settlement | NonSettlement | None
     usage: LocalUsage | RemoteUsage | None
     created_at: int
     updated_at: int

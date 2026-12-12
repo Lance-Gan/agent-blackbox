@@ -6,7 +6,7 @@ import httpx
 from pydantic import ValidationError
 
 from .config import Settings
-from .domain import Data, Intent, Proposal, Receipt, Snapshot, canonical, uid
+from .domain import Data, Decline, Intent, Proposal, Receipt, Snapshot, canonical, uid
 from .model_contract import PLANNING_REQUEST
 from .ports import Refused, Transient, Uncertain
 from .wire import DocumentError, bounded_object, decode_object
@@ -111,9 +111,12 @@ class HttpConnector(Outbound):
             raise Refused("receipt.incomplete")
         return Receipt.model_validate(data)
 
-    def receipt(self, operation_id: str) -> Receipt | None:
+    def receipt(self, operation_id: str) -> Receipt | Decline | None:
         try:
             data = self._invoke("refunds.receipt", {"operation_id": operation_id})
+            if data.get("status") == "declined":
+                # A POST error or a missing lookup cannot prove non-settlement.
+                return Decline.model_validate(data)
             return self._proof(data) if data else None
         except ValidationError as exc:
             raise Refused("receipt.invalid") from exc

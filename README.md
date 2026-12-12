@@ -92,7 +92,7 @@ flowchart LR
 
 ## 验证与边界
 
-[验收记录与复现命令](docs/verification.md) · [六组外部派发故障实验](docs/integrations.md#外部操作派发时突然退出) · [GitHub Actions](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml) · [开发说明](CONTRIBUTING.md)
+[验收记录与复现命令](docs/verification.md) · [八组外部派发故障实验](docs/integrations.md#外部操作派发时突然退出) · [GitHub Actions](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml) · [开发说明](CONTRIBUTING.md)
 
 当前完整业务路径覆盖订单查询与人民币原路退款。删除记录和导出客户数据属于明确拒绝的测试能力。示例服务用本地双语 TF-IDF 分类器，按需接入兼容 Responses 的远程模型。每个部署支持一组绑定到指定租户的外部业务连接。隔离模拟基于订单快照，不运行用户提供的代码。
 

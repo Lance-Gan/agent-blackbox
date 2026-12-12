@@ -46,6 +46,21 @@ export type Receipt = {
   operation_id: string
   status: 'settled'
 }
+export type Decline = {
+  status: 'declined'
+  finality: 'permanently_closed'
+  decision_id: string
+  operation_id: string
+  order_id: string
+  expected_version: number
+  amount_cents: number
+  currency: 'CNY'
+  reason: 'version_conflict' | 'merchant_rejected' | 'operation_closed'
+}
+export type RunOutput =
+  | (Snapshot & { verified?: never; decline?: never; settled?: never })
+  | { verified: true; receipt: Receipt; sandbox: boolean; decline?: never; settled?: never }
+  | { decline: Decline; settled: false; verified?: never }
 export type Decision = { verdict: Verdict; rule: string; version: number; fingerprint: string }
 export type Simulation = {
   before_cents: number
@@ -66,7 +81,7 @@ export type Run = {
   snapshot: Snapshot | null
   receipt: Receipt | null
   simulation: Simulation | null
-  output: Record<string, unknown> | null
+  output: RunOutput | null
   retries: number
   sandbox: boolean
   source_run: string | null

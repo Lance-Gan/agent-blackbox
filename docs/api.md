@@ -42,6 +42,8 @@ curl --fail-with-body -sS "$base/v1/runs" \
 | `succeeded` | 查询任务读取 `output`。退款任务同时核对 `output.verified`、`output.sandbox` 和 `receipt.operation_id` |
 | `rejected`、`blocked`、`cancelled`、`failed`、`expired` | 阅读 `error` 和事件，处理原因后决定是否提出新的意图 |
 
+商户提供[永久拒绝证明](integrations.md#已确认未结算)时，结果为 `failed`、`error=refund.declined`、`receipt=null`、`output.settled=false`。具体依据在 `output.decline` 和 `run.failed` 事件中。普通 404、暂时拒绝、请求超时与相互矛盾的回执均不足以确认未结算。
+
 审批人先通过 `GET /v1/approvals/{approval_id}` 获取证据，核对提交主体、订单、支付版本、金额、策略和模拟后的余额。把该次核对过的 `fingerprint` 原样随决定提交至 `POST /v1/approvals/{approval_id}/decision`。请求体格式如下。
 
 ```json

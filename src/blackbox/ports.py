@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from .domain import Data, Intent, Proposal, Receipt, Snapshot
+from .domain import Data, Decline, Intent, Proposal, Receipt, Snapshot
 
 
 class Transient(Exception):
@@ -20,7 +20,7 @@ class Uncertain(Exception):
 class BusinessConnector(Protocol):
     def read(self, order_id: str) -> Snapshot: ...
     def refund(self, intent: Intent, snapshot: Snapshot, operation_id: str) -> Receipt: ...
-    def receipt(self, operation_id: str) -> Receipt | None: ...
+    def receipt(self, operation_id: str) -> Receipt | Decline | None: ...
 
 
 class Planner(Protocol):

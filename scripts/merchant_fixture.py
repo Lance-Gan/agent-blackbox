@@ -122,8 +122,28 @@ class Merchant:
                 CREATE TABLE orders (id TEXT PRIMARY KEY, version INTEGER, refunded INTEGER);
                 INSERT INTO orders VALUES ('ORD-TEST', 1, 0), ('ORD-WRONG', 1, 0);
                 CREATE TABLE payments (id TEXT PRIMARY KEY, request TEXT, receipt TEXT);
+                CREATE TABLE closed (id TEXT PRIMARY KEY, proof TEXT);
                 CREATE TABLE inbox (id TEXT PRIMARY KEY, event TEXT, attempts INTEGER);
             """)
+
+    def close_unsettled(self, operation_id, *, order_id, amount_cents, expected_version):
+        """An independent merchant-side reconciliation decision, never exposed as a runtime tool."""
+        proof = {
+            "status": "declined",
+            "finality": "permanently_closed",
+            "decision_id": "close_" + secrets.token_hex(10),
+            "reason": "operation_closed",
+            "order_id": order_id,
+            "currency": "CNY",
+            "amount_cents": amount_cents,
+            "expected_version": expected_version,
+            "operation_id": operation_id,
+        }
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            assert not db.execute("SELECT 1 FROM payments WHERE id=?", (operation_id,)).fetchone()
+            db.execute("INSERT INTO closed VALUES (?,?)", (operation_id, json.dumps(proof)))
+        return proof
 
     def tool(self, name, args):
         """Serialize version check, idempotency lookup, balance and receipt in one transaction."""
@@ -137,6 +157,10 @@ class Merchant:
                 row = db.execute(
                     "SELECT receipt FROM payments WHERE id=?", (args["operation_id"],)
                 ).fetchone()
+                if not row:
+                    row = db.execute(
+                        "SELECT proof FROM closed WHERE id=?", (args["operation_id"],)
+                    ).fetchone()
                 return json.loads(row[0]) if row else {}
             oid = args["order_id"]
             version, refunded = db.execute(
@@ -153,6 +177,9 @@ class Merchant:
                 }
             assert name == "payments.refund"
             operation, amount = args["operation_id"], args["amount_cents"]
+            closed = db.execute("SELECT proof FROM closed WHERE id=?", (operation,)).fetchone()
+            if closed:
+                return json.loads(closed[0])
             canonical = json.dumps(args, sort_keys=True)
             prior = db.execute(
                 "SELECT request,receipt FROM payments WHERE id=?", (operation,)

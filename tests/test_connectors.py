@@ -352,3 +352,100 @@ def test_webhook_worker_crash_consumes_final_attempt(platform):
         failed = session.get(Delivery, item.id)
         assert failed.state == "dead" and failed.error == "webhook.lease_exhausted"
         assert failed.attempts == 6 and not failed.lease
+
+
+@pytest.mark.parametrize(
+    "change,outcome",
+    [
+        ({}, "refund.declined"),
+        ({"operation_id": "another"}, "receipt.mismatch"),
+        ({"order_id": "ORD-OTHER"}, "receipt.mismatch"),
+        ({"expected_version": 2}, "receipt.mismatch"),
+        ({"amount_cents": 10001}, "receipt.mismatch"),
+        ({"currency": "USD"}, "receipt.invalid"),
+        ({"decision_id": None}, "receipt.invalid"),
+        ({"extra": True}, "receipt.invalid"),
+        ({"expected_version": True}, "receipt.invalid"),
+        ({"reason": "pending"}, "receipt.invalid"),
+        ({"finality": "temporary"}, "receipt.invalid"),
+        ({"finality": None}, "receipt.invalid"),
+        ({"status": "declined-once"}, "receipt.invalid"),
+        ({"positive_response": True}, "receipt.mismatch"),
+    ],
+)
+def test_only_a_matching_final_merchant_decision_can_close_an_unsettled_write(
+    platform, change, outcome
+):
+    p = platform
+    writes = []
+    proof = {}
+
+    def dispatch(request):
+        if request.url.path.startswith("/orders/"):
+            return httpx.Response(200, json=ORDER)
+        if request.method == "POST":
+            args = json.loads(request.content)
+            writes.append(args)
+            proof.update(
+                args,
+                status="declined",
+                finality="permanently_closed",
+                decision_id="dec_123",
+                reason="merchant_rejected",
+            )
+            if change.get("positive_response"):
+                receipt = {k: v for k, v in args.items() if k != "expected_version"}
+                return httpx.Response(200, json={**receipt, "version": 2, "status": "settled"})
+            # A rejection on POST alone has no authority to close the operation.
+            return httpx.Response(200, json=proof)
+        assert request.method == "GET" and request.url.path.endswith(proof["operation_id"])
+        if not change.get("positive_response"):
+            proof.update(change)
+        return httpx.Response(200, json={k: v for k, v in proof.items() if v is not None})
+
+    config = configured(
+        connector="http", connector_url="https://merchant.example", connector_token="test"
+    )
+    with httpx.Client(transport=httpx.MockTransport(dispatch)) as client:
+        remote(p, config, HttpConnector(config.connector_url, "test", client))
+        run = p.drain(p.submit(10000))
+        assert run.error == outcome
+        assert len(writes) == 1 and run.dispatched_at is not None
+        if outcome == "refund.declined":
+            assert run.status == Status.FAILED and run.receipt is None
+            assert run.output == {"settled": False, "decline": proof}
+            with p.db.transaction() as session:
+                event = session.scalar(
+                    select(Event).where(Event.run_id == run.id, Event.kind == "run.failed")
+                )
+                assert event.data["output"] == run.output
+            from blackbox.domain import Problem
+
+            with pytest.raises(Problem, match="unresolved"):
+                p.cmd.reconcile(p.reviewer, run.id)
+        else:
+            assert run.status == Status.REVIEW and run.output is None
+            assert bool(run.receipt) == bool(change.get("positive_response"))
+        assert p.submit(10000).id == run.id and len(writes) == 1
+
+
+def test_merchant_fixture_excludes_late_settlement_and_conflicting_closures(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    from merchant_fixture import Merchant
+
+    merchant = Merchant(tmp_path)
+    business = {"order_id": "ORD-TEST", "amount_cents": 10000, "expected_version": 1}
+    proof = merchant.close_unsettled("closed", **business)
+    late = merchant.tool(
+        "payments.refund", {**business, "currency": "CNY", "operation_id": "closed"}
+    )
+    assert late == proof and merchant.tool("orders.lookup", business)["refunded_cents"] == 0
+    receipt = merchant.tool(
+        "payments.refund", {**business, "currency": "CNY", "operation_id": "paid"}
+    )
+    assert receipt["status"] == "settled"
+    with pytest.raises(AssertionError):
+        merchant.close_unsettled("paid", **business)
+    assert merchant.tool("orders.lookup", business)["refunded_cents"] == 10000

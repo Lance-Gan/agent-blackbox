@@ -93,7 +93,8 @@ export function atEvent(run: Run, trace: AuditEvent[]): Run {
     }
     if (['gateway.executed', 'sandbox.applied', 'gateway.responded'].includes(event.kind))
       frame.receipt = data.output as Receipt
-    if (event.kind === 'run.succeeded') frame.output = data.output as Run['output']
+    if (event.kind === 'run.succeeded' || (event.kind === 'run.failed' && data.output))
+      frame.output = data.output as Run['output']
     if (data.error) frame.error = String(data.error)
     if (!active(frame)) frame.finished_at = event.at
   }
@@ -212,11 +213,13 @@ function graphNodes(run: Run): GraphNode[] {
       sub:
         status === 'succeeded'
           ? '已核验'
-          : step === 'verify'
-            ? '核对回执'
-            : run.sandbox
-              ? '沙箱副本'
-              : '等待执行',
+          : run.error === 'refund.declined'
+            ? '商户已拒绝'
+            : step === 'verify'
+              ? '核对回执'
+              : run.sandbox
+                ? '沙箱副本'
+                : '等待执行',
       icon: FileCheck2,
       x: 89.5,
       y: 43,
@@ -523,9 +526,13 @@ export function Inspector({ run }: { run: Run }) {
       ? run.sandbox
         ? '沙箱复测完成'
         : '执行已核验'
-      : issue
-        ? '任务已停止'
-        : '正在执行'
+      : run.error === 'refund.declined'
+        ? '商户确认未退款'
+        : run.status === 'needs_reconciliation'
+          ? '等待核对回执'
+          : issue
+            ? '任务已停止'
+            : '正在执行'
   const description = needsReview
     ? run.decision?.rule === 'evidence.changed'
       ? '审批依据已变更，请重新核对。'

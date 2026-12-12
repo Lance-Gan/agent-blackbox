@@ -166,6 +166,20 @@ class Receipt(Contract):
     status: Literal["settled"] = "settled"
 
 
+class Decline(Contract):
+    """A merchant's immutable decision that this operation cannot settle, even on delayed delivery."""
+
+    status: Literal["declined"]
+    finality: Literal["permanently_closed"]
+    decision_id: Slug
+    operation_id: Slug
+    order_id: Slug
+    expected_version: int = Field(ge=1, strict=True)
+    amount_cents: Money
+    currency: Literal["CNY"]
+    reason: Literal["version_conflict", "merchant_rejected", "operation_closed"]
+
+
 class AgentGrant(Contract):
     """Additional restrictions on one Agent. Workspace ceilings always apply."""
 

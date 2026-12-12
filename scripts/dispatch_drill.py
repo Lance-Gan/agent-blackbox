@@ -112,7 +112,7 @@ def exercise(adapter: str, phase: str) -> None:
                 "ORD-TEST", 500_000, key="dispatch-crash", reason="Returned goods, refund"
             )
 
-        before = phase == "before_send"
+        before = phase in ("before_send", "closed_by_merchant")
         command = ("-c", BEFORE_SEND) if before else ("-m", "blackbox")
         with api(folder, env, port), process(folder, env, "worker", entrypoint=command) as worker:
             rid = submit()["id"]
@@ -149,10 +149,22 @@ def exercise(adapter: str, phase: str) -> None:
                         assert error.status == status
                     else:
                         raise AssertionError("Uncertain writes must remain gated")
+                if phase == "closed_by_merchant":
+                    proof = merchant.close_unsettled(
+                        rid, order_id="ORD-TEST", amount_cents=500_000, expected_version=1
+                    )
                 visible.set()
                 reviewer.reconcile(rid)
                 result = robot.wait(rid, interval=0.05, timeout=15)
-            if before:
+            if phase == "closed_by_merchant":
+                assert result["status"] == "failed" and result["error"] == "refund.declined"
+                assert (
+                    result["output"] == {"decline": proof, "settled": False}
+                    and result["receipt"] is None
+                )
+                assert counts(merchant) == (0, 0) and merchant.calls["refunds.receipt"] == 4
+                assert submit()["id"] == rid and submit()["status"] == "failed"
+            elif before:
                 assert result["status"] == "needs_reconciliation" and not result["receipt"]
                 assert counts(merchant) == (0, 0) and merchant.calls["refunds.receipt"] == 6
             else:
@@ -163,6 +175,7 @@ def exercise(adapter: str, phase: str) -> None:
             events = [item["kind"] for item in robot.history(rid)]
             assert events.count("gateway.dispatched") == events.count("lease.recovered") == 1
             assert events.count("run.succeeded") == int(not before)
+            assert events.count("run.failed") == int(phase == "closed_by_merchant")
             assert events.count("reconciliation.requested") == int(phase != "after_commit")
             assert reviewer.verify_audit()["valid"]
             print(
@@ -184,5 +197,5 @@ def exercise(adapter: str, phase: str) -> None:
 
 if __name__ == "__main__":
     for transport in ("http", "mcp"):
-        for point in ("before_send", "after_commit", "late_receipt"):
+        for point in ("before_send", "after_commit", "late_receipt", "closed_by_merchant"):
             exercise(transport, point)

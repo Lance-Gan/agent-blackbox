@@ -30,6 +30,8 @@ make check
 make test
 make smoke
 make connectors
+make model-release
+make dispatch
 make clients
 cd web
 npx playwright install chromium

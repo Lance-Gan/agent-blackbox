@@ -17,6 +17,7 @@ from .domain import (
     RUNNABLE,
     Data,
     Decision,
+    Decline,
     Fault,
     Intent,
     Policy,
@@ -54,7 +55,7 @@ class Observation:
     snapshot: Snapshot | None = None
     proposal: Proposal | None = None
     usage: Data | None = None
-    receipt: Receipt | None = None
+    receipt: Receipt | Decline | None = None
 
 
 def advance(run: Run, step: Step, delay: int) -> None:
@@ -476,7 +477,7 @@ class Worker:
             )
 
     def _verify(self, session: Session, run: Run, obs: Observation) -> None:
-        actual: Receipt | None
+        actual: Receipt | Decline | None
         if run.sandbox:
             actual = Receipt.model_validate(run.receipt)
             if run.fault == Fault.VERIFY_MISMATCH:
@@ -488,6 +489,9 @@ class Worker:
         if not actual:
             self._stop(session, run, "receipt.not_found", retry=True)
             return
+        if isinstance(actual, Decline):
+            self._decline(session, run, actual)
+            return
         if actual != expected_receipt(run) or (run.receipt and actual.model_dump() != run.receipt):
             self._stop(session, run, "receipt.mismatch", retry=False)
             return
@@ -495,6 +499,29 @@ class Worker:
         run.output = {"receipt": run.receipt, "verified": True, "sandbox": run.sandbox}
         finish(run, Status.SUCCEEDED)
         self._event(session, run, "run.succeeded", output=run.output)
+
+    def _decline(self, session: Session, run: Run, proof: Decline) -> None:
+        # A valid settlement response and a later denial conflict. Keep both claims
+        # unresolved instead of allowing either to overwrite the other.
+        request = Intent.model_validate(run.intent)
+        snapshot = Snapshot.model_validate(run.snapshot)
+        if (
+            not run.dispatched_at
+            or run.receipt is not None
+            or run.sandbox
+            or run.target == "ledger"
+            or proof.operation_id != run.id
+            or proof.order_id != request.order_id
+            or proof.order_id != snapshot.order_id
+            or proof.amount_cents != request.amount_cents
+            or proof.currency != snapshot.currency
+            or proof.expected_version != snapshot.version
+        ):
+            self._stop(session, run, "receipt.mismatch", retry=False)
+            return
+        run.output = {"decline": proof.model_dump(mode="json"), "settled": False}
+        finish(run, Status.FAILED, "refund.declined")
+        self._event(session, run, "run.failed", error=run.error, output=run.output)
 
     def tick(self) -> bool:
         claim = self.claim()
