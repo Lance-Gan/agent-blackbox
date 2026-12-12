@@ -1,0 +1,226 @@
+rule_files: [alerts.yml]
+evaluation_interval: 30s
+tests:
+  - name: BlackboxApiDown fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1 0 1 0x5 1x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '1x2 0x5 1x2'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxApiDown
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxApiDown
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: critical
+            exp_annotations:
+              summary: "所有 API 指标端点连续两分钟不可用"
+      - eval_time: 5m
+        alertname: BlackboxApiDown
+        exp_alerts: []
+  - name: BlackboxWorkersMissing fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'blackbox_workers{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '2 0 2 0x5 2x2'
+      - series: 'blackbox_workers{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '2x2 0x5 2x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxWorkersMissing
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxWorkersMissing
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: critical
+            exp_annotations:
+              summary: "连续一分钟没有活跃 worker"
+      - eval_time: 5m
+        alertname: BlackboxWorkersMissing
+        exp_alerts: []
+  - name: BlackboxQueueDelayed fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'blackbox_queue_lag_seconds{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '30 31 30 31x5 30x2'
+      - series: 'blackbox_queue_lag_seconds{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '30x2 31x5 30x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxQueueDelayed
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxQueueDelayed
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "可领取任务的延迟持续超过 30 秒"
+      - eval_time: 5m
+        alertname: BlackboxQueueDelayed
+        exp_alerts: []
+  - name: BlackboxWriteUnresolved fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'blackbox_runs{job="blackbox",status="needs_reconciliation",deployment="staging",instance="api-a"}'
+        values: '0 1 0 1x5 0x2'
+      - series: 'blackbox_runs{job="blackbox",status="needs_reconciliation",deployment="staging",instance="api-b"}'
+        values: '0x2 1x5 0x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxWriteUnresolved
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxWriteUnresolved
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: critical
+            exp_annotations:
+              summary: "存在未确认的业务写入，需核对原始回执"
+      - eval_time: 5m
+        alertname: BlackboxWriteUnresolved
+        exp_alerts: []
+  - name: BlackboxApprovalAging fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'blackbox_approval_age_seconds{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1800 1801 1800 1801x5 1800x2'
+      - series: 'blackbox_approval_age_seconds{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '1800x2 1801x5 1800x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxApprovalAging
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxApprovalAging
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "最早的待审批操作已等待超过 30 分钟"
+      - eval_time: 5m
+        alertname: BlackboxApprovalAging
+        exp_alerts: []
+  - name: BlackboxApprovalSweepDelayed fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'blackbox_overdue_approvals{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '0 1 0 1x5 0x2'
+      - series: 'blackbox_overdue_approvals{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '0x2 1x5 0x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxApprovalSweepDelayed
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxApprovalSweepDelayed
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "有过期审批未被 worker 清理"
+      - eval_time: 5m
+        alertname: BlackboxApprovalSweepDelayed
+        exp_alerts: []
+  - name: BlackboxWebhookDead fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'blackbox_webhooks{job="blackbox",state="dead",deployment="staging",instance="api-a"}'
+        values: '0 1 0 1x5 0x2'
+      - series: 'blackbox_webhooks{job="blackbox",state="dead",deployment="staging",instance="api-b"}'
+        values: '0x2 1x5 0x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxWebhookDead
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxWebhookDead
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "Webhook 死信需要处置"
+      - eval_time: 5m
+        alertname: BlackboxWebhookDead
+        exp_alerts: []
+  - name: BlackboxOutboxDelayed fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'blackbox_outbox_lag_seconds{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '60 61 60 61x5 60x2'
+      - series: 'blackbox_outbox_lag_seconds{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '60x2 61x5 60x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxOutboxDelayed
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxOutboxDelayed
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "到期 Webhook 连续积压超过 60 秒"
+      - eval_time: 5m
+        alertname: BlackboxOutboxDelayed
+        exp_alerts: []
+  - name: BlackboxEvaluationDelayed fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'blackbox_evaluation_queue_lag_seconds{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '300 301 300 301x5 300x2'
+      - series: 'blackbox_evaluation_queue_lag_seconds{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '300x2 301x5 300x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxEvaluationDelayed
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxEvaluationDelayed
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "评估任务等待启动超过五分钟"
+      - eval_time: 5m
+        alertname: BlackboxEvaluationDelayed
+        exp_alerts: []

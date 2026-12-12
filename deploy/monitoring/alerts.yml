@@ -1,0 +1,67 @@
+groups:
+  - name: blackbox
+    interval: 30s
+    rules:
+      - alert: BlackboxApiDown
+        expr: max by (deployment, job) (up{job="blackbox"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "所有 API 指标端点连续两分钟不可用"
+      - alert: BlackboxWorkersMissing
+        expr: max by (deployment, job) (blackbox_workers{job="blackbox"}) == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "连续一分钟没有活跃 worker"
+      - alert: BlackboxQueueDelayed
+        expr: max by (deployment, job) (blackbox_queue_lag_seconds{job="blackbox"}) > 30
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "可领取任务的延迟持续超过 30 秒"
+      - alert: BlackboxWriteUnresolved
+        expr: max by (deployment, job) (blackbox_runs{job="blackbox",status="needs_reconciliation"}) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "存在未确认的业务写入，需核对原始回执"
+      - alert: BlackboxApprovalAging
+        expr: max by (deployment, job) (blackbox_approval_age_seconds{job="blackbox"}) > 1800
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "最早的待审批操作已等待超过 30 分钟"
+      - alert: BlackboxApprovalSweepDelayed
+        expr: max by (deployment, job) (blackbox_overdue_approvals{job="blackbox"}) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "有过期审批未被 worker 清理"
+      - alert: BlackboxWebhookDead
+        expr: max by (deployment, job) (blackbox_webhooks{job="blackbox",state="dead"}) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Webhook 死信需要处置"
+      - alert: BlackboxOutboxDelayed
+        expr: max by (deployment, job) (blackbox_outbox_lag_seconds{job="blackbox"}) > 60
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "到期 Webhook 连续积压超过 60 秒"
+      - alert: BlackboxEvaluationDelayed
+        expr: max by (deployment, job) (blackbox_evaluation_queue_lag_seconds{job="blackbox"}) > 300
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "评估任务等待启动超过五分钟"

@@ -85,7 +85,7 @@ flowchart LR
 - **权限**。模型只提出一个工具调用建议，平台校验其与原始请求的一致性。按租户、角色、Agent、累计金额与策略版本控制执行。审批人不能审批自己的请求。写入前复核双方凭据。
 - **恢复**。PostgreSQL 持久化任务、租约和检查点。超时 worker 不能继续提交旧结果。本地账本与事件原子写入。外部派发状态先落库，响应丢失后只查询原操作回执。
 - **审计**。事件按工作区排序并串接 SHA-256。回放重建已观察到的历史。沙箱复测读取历史输入和快照，在当前策略下重新运行，模型结果可能变化。
-- **部署**。默认 Compose 拆分迁移、API 和 worker，分别使用不同数据库权限。支持 OIDC、短期令牌、PostgreSQL 行级策略、Prometheus 指标和签名回调。SQLite 适合单机开发。
+- **部署**。Compose 与 [Kubernetes](docs/kubernetes.md) 部署分别为迁移、API 和 worker 配置不同数据库权限。支持 OIDC、短期令牌、PostgreSQL 行级策略、[Prometheus 指标与告警](docs/monitoring.md)和签名回调。SQLite 适合单机开发。
 
 进一步阅读 [持久化执行决策](docs/adr/001-durable-boundary.md)、[审批一致性](docs/adr/002-approval-integrity.md) 与 [安全边界](SECURITY.md)。如需在独立环境中验证提交证据，请参考[离线审计](docs/audit.md)。
 

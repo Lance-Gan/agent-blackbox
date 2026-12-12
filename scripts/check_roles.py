@@ -66,14 +66,17 @@ def verify() -> None:
                 assert not session.scalar(
                     text("SELECT has_column_privilege('approvals','evidence','UPDATE')")
                 )
-                assert (
-                    session.scalar(
-                        text(
-                            "SELECT sum(amount) FROM public.blackbox_metrics(0) WHERE category='runs'"
-                        )
-                    )
-                    > 0
-                )
+                metrics = list(session.execute(text("SELECT * FROM public.blackbox_metrics(0)")))
+                assert sum(row.amount for row in metrics if row.category == "runs") > 0
+                assert {
+                    "lag_ms",
+                    "due_runs",
+                    "retries",
+                    "review_ms",
+                    "overdue",
+                    "outbox_ms",
+                    "evaluation_ms",
+                } <= {row.category for row in metrics if row.label == ""}
             else:
                 assert session.get(Tenant, tenant)
                 assert not session.scalar(

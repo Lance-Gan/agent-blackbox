@@ -1,7 +1,7 @@
 UV ?= uv
 NODE ?= npm
 
-.PHONY: setup build demo test smoke connectors openapi check clients browser compose
+.PHONY: setup build demo test smoke connectors openapi check clients browser compose monitoring manifests
 setup:
 	$(UV) sync --locked
 	$(NODE) ci --prefix web
@@ -38,6 +38,12 @@ clients:
 
 browser: build
 	$(NODE) test --prefix web
+
+monitoring:
+	sh scripts/check_prometheus.sh
+
+manifests:
+	$(UV) run --locked python scripts/check_kubernetes.py
 
 compose:
 	docker compose up --build -d --wait

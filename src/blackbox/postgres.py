@@ -7,6 +7,8 @@ import psycopg
 from psycopg import sql
 from sqlalchemy.engine import make_url
 
+from .metrics_query import snapshot_query
+
 # Explicit allowlist. Adding a tenant table requires an isolation policy and grants.
 TENANT_TABLES = (
     "tenants",
@@ -114,19 +116,12 @@ def _helpers(conn: psycopg.Connection[Any]) -> None:
         $$
     """)
     # Prometheus only needs deployment-wide totals, never business rows.
-    conn.execute("""
+    conn.execute(f"""
         CREATE OR REPLACE FUNCTION public.blackbox_metrics(at_ms bigint)
         RETURNS TABLE(category text, label text, amount bigint)
         LANGUAGE sql STABLE STRICT SECURITY DEFINER
         SET search_path = pg_catalog, pg_temp AS $$
-            SELECT 'runs', status::text, count(*) FROM public.runs GROUP BY status
-            UNION ALL
-            SELECT 'webhooks', state::text, count(*) FROM public.deliveries GROUP BY state
-            UNION ALL
-            SELECT 'retries', '', COALESCE(sum(retries), 0)::bigint FROM public.runs
-            UNION ALL
-            SELECT 'lag_ms', '', COALESCE(at_ms - min(due_at), 0) FROM public.runs
-            WHERE status IN ('queued','running','retrying') AND lease_until <= at_ms AND due_at < at_ms
+            {snapshot_query(managed=True)}
         $$
     """)
     conn.execute(

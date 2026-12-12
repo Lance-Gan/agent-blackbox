@@ -1,6 +1,6 @@
 # 部署与日常运维
 
-推荐使用 Docker Compose v2.24+ 与 Linux 容器。默认示例在本机回环地址提供 UI 和 API。数据库不映射宿主端口。工作区数据保存在命名卷中。
+推荐使用 Docker Compose v2.24+ 与 Linux 容器。默认示例在本机回环地址提供 UI 和 API。数据库不映射宿主端口。工作区数据保存在命名卷中。多副本集群部署请参考 [Kubernetes 自托管](kubernetes.md)。
 
 ## 本机演示
 
@@ -99,7 +99,7 @@ Compose 首次启动时生成 3 个独立随机密码。API 与 worker 以 UID 1
 ## 维护
 
 - `/livez` 表示 API 进程在线，`/readyz` 检查数据库访问，worker 独立写入心跳。控制台展示最近心跳时间。
-- 为 `BB_METRICS_TOKEN` 提供独立随机值，使用 Bearer 认证抓取 `/metrics`。建议监测 worker 为零、队列延迟持续增加、待核对任务和死信数。指标是数据库视图，多个 API 副本不得直接相加。
+- 为 `BB_METRICS_TOKEN` 提供独立随机值，使用 Bearer 认证抓取 `/metrics`。建议监测 worker 为零、队列延迟持续增加、待核对任务和死信数。指标是数据库视图，多个 API 副本不得直接相加。采集配置、9 条规则和处置步骤见[运行监控与告警](monitoring.md)。
 - 临时扩容可以执行 `docker compose up -d --scale worker=3 --wait`。多 worker 只建议用于 PostgreSQL。所有 worker 必须共享同一配置。
 - 发布前先备份，在验证环境演练迁移。Compose 的 migrate 服务执行 `alembic upgrade head`、最小权限授予与按需演示初始化。不要并行运行多个迁移器。
 - 网关前置代理需要保留 Host 和 Origin。对事件流关闭响应缓冲，读取超时大于心跳间隔。网关限制 API 并发与请求速率，禁止公开访问监控和内部服务。

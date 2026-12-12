@@ -2,6 +2,19 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。下列链接指向私有项目，查看日志与下载产物需要仓库权限。
 
+## 2026-12-13 · 多副本部署、恢复与审批证据
+
+[提交 17c583a](https://github.com/Lance-Gan/agent-blackbox/commit/17c583a5e574e138c00e919d99f6a674c646d4c8) 的[四项验收](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49016049955)均已通过。
+
+| 环境 | 本次结果 |
+| --- | --- |
+| [Kubernetes](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49016049955/job/150766302084) | 在 kind 临时集群启用 Restricted 准入，迁移完成后各启动 2 个 API 和 worker。审批等待期间把 worker 扩至 3 个并滚动重启两种服务。幂等重试返回同一任务，原审批指纹仍有效，网关执行一次。直接查询账本仅 1 笔 500000 分 |
+| [运行时](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49016049955/job/150766301863) | SQLite 和 PostgreSQL 各通过同一套 179 项测试，SQLite 下服务包行覆盖率 88%。两个 HTTPS 商户实验均在丢失写入响应后核验成功 |
+| [客户端与控制台](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49016049955/job/150766302128) | Chromium 7 项通过。由已安装的 SDK 和 CLI 复核同一回执，评估门禁负例按预期返回退出码 3。关闭 API 后离线审计校验通过 |
+| [Compose](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49016049955/job/150766302110) | 验证强制退出恢复、MCP stdio、管理员轮换、跨集群恢复及重新审批。同一批 120 次沙箱提交对应 100 个唯一任务，全部成功，提交 P95 为 163.34 毫秒。独立恢复库的 2 笔账目合计 700000 分 |
+
+Kind 使用单个临时节点，验证对象、角色和滚动更新行为。此演练没有测量跨节点故障转移、真实企业网关和网络策略插件。负载数字来自单次共享 runner，不能用于生产容量承诺。
+
 ## 2026-12-13 · 工作区与单 Agent 授权
 
 [提交 299ea1f](https://github.com/Lance-Gan/agent-blackbox/commit/299ea1fcb8c799d6fbeecc0495b21bc9a7668c27) 的 [GitHub Actions 验收](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49011308491) 三个作业全部通过。以下为该次 Ubuntu 24.04 托管 runner 的输出摘要。

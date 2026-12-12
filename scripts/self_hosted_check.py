@@ -111,6 +111,17 @@ def main() -> None:
     with httpx.Client(base_url=base, trust_env=False, timeout=20) as admin:
         assert not admin.get("/auth/config").json()["demo"]
         assert admin.get("/v1/me").status_code == 401
+        if metrics_token := os.getenv("BB_METRICS_TOKEN"):
+            assert admin.get("/metrics").status_code == 401
+            metrics = (
+                admin.get("/metrics", headers={"Authorization": "Bearer " + metrics_token})
+                .raise_for_status()
+                .text
+            )
+            assert metrics_token not in metrics and "blackbox_due_runs " in metrics
+            assert 'blackbox_runs{status="needs_reconciliation"}' in metrics
+            assert 'blackbox_webhooks{state="dead"}' in metrics
+            print("PASS · protected aggregate metrics via API role")
         original = bootstrap(tenant)
         admin.headers.update(original)
         previous = admin.get("/v1/tokens").raise_for_status().json()

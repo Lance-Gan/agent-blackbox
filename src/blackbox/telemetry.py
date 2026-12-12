@@ -8,8 +8,9 @@ from sqlalchemy import func, select, text
 
 from .config import Settings
 from .db import Database
-from .domain import RUNNABLE, Problem, now_ms
-from .schema import Delivery, Run, WorkerHeartbeat
+from .domain import Problem, Status, now_ms
+from .metrics_query import snapshot_query
+from .schema import WorkerHeartbeat
 
 
 def prometheus(request: Request) -> Response:
@@ -25,40 +26,44 @@ def prometheus(request: Request) -> Response:
     totals = Gauge(
         "blackbox_runs", "Stored workflows by current status", ["status"], registry=registry
     )
-    queue = Gauge("blackbox_queue_lag_seconds", "Age of oldest due workflow", registry=registry)
     workers = Gauge("blackbox_workers", "Workers seen within 60s", registry=registry)
-    retries = Gauge("blackbox_run_retries", "Accumulated retries in stored runs", registry=registry)
     hooks = Gauge("blackbox_webhooks", "Outbox entries by state", ["state"], registry=registry)
+    # Emit zeroes for absent states. A missing label must not look like a
+    # scrape outage, or retain the last positive sample after a resolution.
+    for status in Status:
+        totals.labels(status=status.value).set(0)
+    for state in ("pending", "sending", "dead", "delivered"):
+        hooks.labels(state=state).set(0)
+    measures = {
+        name: Gauge("blackbox_" + suffix, description, registry=registry)
+        for name, suffix, description in (
+            ("lag_ms", "queue_lag_seconds", "Age of the oldest currently claimable workflow step"),
+            ("due_runs", "due_runs", "Workflow steps currently claimable"),
+            ("retries", "run_retries", "Accumulated retries in stored runs"),
+            ("review_ms", "approval_age_seconds", "Age of the oldest unexpired pending review"),
+            ("overdue", "overdue_approvals", "Expired pending approvals not yet swept"),
+            ("outbox_ms", "outbox_lag_seconds", "Age of the oldest due webhook delivery"),
+            (
+                "evaluation_ms",
+                "evaluation_queue_lag_seconds",
+                "Age of the oldest unstarted evaluation",
+            ),
+        )
+    }
     timestamp = now_ms()
+    statement = (
+        "SELECT * FROM public.blackbox_metrics(:at)"
+        if db.managed_api
+        else snapshot_query(managed=False)
+    )
     with db.transaction() as session:
-        if db.managed_api:
-            for category, label, amount in session.execute(
-                text("SELECT * FROM public.blackbox_metrics(:at)"), {"at": timestamp}
-            ):
-                if category == "runs":
-                    totals.labels(status=label).set(amount)
-                elif category == "webhooks":
-                    hooks.labels(state=label).set(amount)
-                elif category == "lag_ms":
-                    queue.set(amount / 1000)
-                elif category == "retries":
-                    retries.set(amount)
-        else:
-            for state, count in session.execute(
-                select(Run.status, func.count()).group_by(Run.status)
-            ):
-                totals.labels(status=state).set(count)
-            due = session.scalar(
-                select(func.min(Run.due_at)).where(
-                    Run.status.in_(RUNNABLE), Run.lease_until <= timestamp, Run.due_at < timestamp
-                )
-            )
-            queue.set((timestamp - due) / 1000 if due else 0)
-            retries.set(session.scalar(select(func.sum(Run.retries))) or 0)
-            for state, count in session.execute(
-                select(Delivery.state, func.count()).group_by(Delivery.state)
-            ):
-                hooks.labels(state=state).set(count)
+        for category, label, amount in session.execute(text(statement), {"at": timestamp}):
+            if category == "runs" and label in Status:
+                totals.labels(status=label).set(amount)
+            elif category == "webhooks" and label in ("pending", "sending", "dead", "delivered"):
+                hooks.labels(state=label).set(amount)
+            elif category in measures:
+                measures[category].set(amount / 1000 if category.endswith("_ms") else amount)
         workers.set(
             session.scalar(
                 select(func.count())
