@@ -13,6 +13,7 @@ test('capture real workflow states for the documentation', async ({ page }) => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
+    if (process.env.BB_CAPTURE_LAB_ONLY && !['evaluation', 'gate', 'suite'].includes(name)) return
     await page.screenshot({
       path: resolve('..', 'docs', 'images', name + '.png'),
       animations: 'disabled',
@@ -44,5 +45,13 @@ test('capture real workflow states for the documentation', async ({ page }) => {
   await page.getByRole('link', { name: '评估实验室' }).click()
   await expect(page.locator('.compare-grid')).toContainText('100%')
   await shoot('evaluation')
+  await page.getByRole('button', { name: '配置测试集' }).click()
+  await expect(page.locator('.suite-summary')).toContainText('16 个用例')
+  await shoot('suite', 1440, 960)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '发布检查' }).click()
+  await page.getByRole('button', { name: '执行检查' }).click()
+  await expect(page.getByRole('dialog')).toContainText('符合发布条件')
+  await shoot('gate', 1440, 1000)
   expect(errors).toEqual([])
 })

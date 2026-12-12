@@ -16,6 +16,12 @@ const errors: Record<string, string> = {
   approval_expired: '此审批已过期，请重新发起任务。',
   already_decided: '此审批已由其他人处理。',
   stale_approval: '审批依据已更新，请重新核对。',
+  evaluation_unanchored: '此报告生成时尚未记录完整的版本证据，请重新运行评估。',
+  evaluation_integrity: '报告与审计记录不一致，已停止检查。请核对审计导出。',
+  evaluation_incomplete: '仅已完成的评估可以检查。',
+  invalid_suite: '请选择有效的 JSON 数组，检查是否包含重复字段。',
+  invalid_case: '用例未通过校验，请检查订单号、整数分金额、快照和预期结果。',
+  body_too_large: '内容超过 64 KiB，请缩小测试集。',
   evaluation_busy: '已有评估在进行中，请等待当前评估完成。',
   credential_not_found: '未找到对应凭据。',
   agent_grants_required: '请加载并核对当前 Agent 授权，再保存策略。',
@@ -75,7 +81,9 @@ export async function request<T>(
     throw new ApiError(
       detail.code,
       result.status,
-      errors[detail.code] || detail.message || '服务暂时不可用，请稍后重试。',
+      detail.code === 'invalid_case' && /^Invalid case \d+$/.test(detail.message)
+        ? '第 ' + detail.message.split(' ').pop() + ' 项' + errors.invalid_case
+        : errors[detail.code] || detail.message || '服务暂时不可用，请稍后重试。',
     )
   }
   return result.status === 204 ? (undefined as T) : result.json()

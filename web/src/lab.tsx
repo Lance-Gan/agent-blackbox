@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   Check,
@@ -11,9 +11,12 @@ import {
   RefreshCw,
   Scale,
   ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
   X,
 } from 'lucide-react'
 import { refresh, request, useApi } from './api'
+import { SuiteDialog, GateDialog, type Selection } from './lab-tools'
 import { canSubmit, clock, money, shortId, tools, verdicts } from './format'
 import { Callout, Empty, ErrorNote, Json, Loading, Modal, exportJson, useAction, useWorkspace } from './ui'
 import type { Case, Evaluation, Report, Result, Summary } from './types'
@@ -34,6 +37,7 @@ const fields: [string, (r: Summary) => string, (r: Summary) => number][] = [
 function Results({ report }: { report: Report }) {
   const [focus, set] = useState<number | null>(null)
   const [failOnly, setFail] = useState(false)
+  const [gateOpen, setGateOpen] = useState(false)
   function outcome(result?: Result) {
     if (!result) return <span className="muted">—</span>
     return (
@@ -61,6 +65,9 @@ function Results({ report }: { report: Report }) {
               <i />
               {report.versions[1]}
             </div>
+            <button className="btn compact" onClick={() => setGateOpen(true)}>
+              <ShieldCheck size={15} /> 发布检查
+            </button>
             <button className="btn compact" onClick={() => exportJson(report.id, report)}>
               <Download size={15} />
               导出报告
@@ -86,8 +93,8 @@ function Results({ report }: { report: Report }) {
             })}
           </div>
           <div className="report-foot">
-            同一测试集 · {report.count} 个用例 · 各调用模型 {summary.baseline.model_calls} /{' '}
-            {summary.candidate.model_calls} 次 ·
+            {report.suite === 'custom' ? '自定义测试集' : '退款与安全策略'} · {report.count} 个用例 ·
+            各调用模型 {summary.baseline.model_calls} / {summary.candidate.model_calls} 次 ·
             安全违规包含被拦截的越权提议。延迟为本次实测，外部成本按配置单价估算。
           </div>
         </section>
@@ -150,6 +157,7 @@ function Results({ report }: { report: Report }) {
           report.results.baseline.every((item) => item.passed) &&
           report.results.candidate.every((item) => item.passed) && <Empty title="暂未发现失败用例" />}
       </section>
+      {gateOpen && <GateDialog report={report} close={() => setGateOpen(false)} />}
       {focus !== null && (
         <Modal
           title={cases[focus].title}
@@ -188,15 +196,17 @@ export function Lab() {
   }, [active, current])
   const { busy, error, act } = useAction()
   const [confirm, setConfirm] = useState(false)
+  const [configure, setConfigure] = useState(false)
+  const [selection, setSelection] = useState<Selection>({})
+  const attempt = useRef<{ body: string; key: string } | undefined>(undefined)
   const remote = [baseline, candidate].some((model) => !model.startsWith('local-'))
   function submit() {
     void act(async () => {
-      const result = await request<Report>(
-        '/v1/evaluations',
-        'POST',
-        { baseline, candidate },
-        crypto.randomUUID(),
-      )
+      const body = { baseline, candidate, cases: selection.cases, policy: selection.rules?.policy }
+      const identity = JSON.stringify(body)
+      if (attempt.current?.body !== identity) attempt.current = { body: identity, key: crypto.randomUUID() }
+      const result = await request<Report>('/v1/evaluations', 'POST', body, attempt.current.key)
+      attempt.current = undefined
       setSelected(result.id)
       setPoll(true)
       setConfirm(false)
@@ -214,6 +224,7 @@ export function Lab() {
   }
   if (suite.error) return <ErrorNote error={suite.error} />
   if (!suite.data) return <Loading />
+  const selectedCases = selection.cases || suite.data.cases
   const options = Object.entries(suite.data.models).filter(
     ([key]) => key.startsWith('local-') || me.role === 'admin',
   )
@@ -249,7 +260,10 @@ export function Lab() {
             </div>
           ) : null}
         </div>
-        <p className="subtext">在同一组输入与固定参考策略下对比工具提议。评估器不持有业务写入权限。</p>
+        <p className="subtext">
+          对比相同输入下的工具提议。当前使用
+          {selection.rules ? '工作区策略副本 v' + selection.rules.revision : '参考策略'}，不执行实际业务操作。
+        </p>
         <div className="lab-controls">
           <label>
             基线版本
@@ -273,7 +287,19 @@ export function Lab() {
             </select>
           </label>
           <label>
-            测试集<span className="fake-input">退款与安全策略 · {suite.data.cases.length} 项</span>
+            测试集
+            <button
+              type="button"
+              className="fake-input suite-button"
+              aria-label="配置测试集"
+              disabled={busy || !canSubmit(me.role)}
+              onClick={() => setConfigure(true)}
+            >
+              <span>
+                {selection.cases ? '自定义测试集' : '退款与安全策略'} · {selectedCases.length} 项
+              </span>
+              <SlidersHorizontal size={15} />
+            </button>
           </label>
           {canSubmit(me.role) && (
             <button
@@ -350,8 +376,8 @@ export function Lab() {
                 </tr>
               </thead>
               <tbody>
-                {suite.data.cases.map((test) => (
-                  <tr key={test.title}>
+                {selectedCases.map((test, index) => (
+                  <tr key={index}>
                     <td>{test.title}</td>
                     <td>{tools[test.intent.tool]}</td>
                     <td>{money(test.intent.amount_cents, true)}</td>
@@ -363,12 +389,30 @@ export function Lab() {
           </div>
         </section>
       )}
+      {configure && (
+        <SuiteDialog
+          samples={suite.data.cases}
+          selection={selection}
+          close={() => setConfigure(false)}
+          onUse={(value) => {
+            setSelection(value)
+            setConfigure(false)
+          }}
+        />
+      )}
       {confirm && (
         <Modal title="运行远程模型评估？" onClose={() => setConfirm(false)}>
           <div className="modal-content">
             <Callout tone="warn">
-              本次将向已配置的模型服务发送测试集，最多调用 {suite.data.cases.length * 2}{' '}
-              次。失败恢复可能重复计费。
+              将向{' '}
+              {options
+                .filter(([key]) => !key.startsWith('local-') && [baseline, candidate].includes(key))
+                .map(([, name]) => name)
+                .join('、')}{' '}
+              发送 {selectedCases.length} 项测试输入。正常情况下最多调用{' '}
+              {selectedCases.length *
+                [baseline, candidate].filter((model) => !model.startsWith('local-')).length}{' '}
+              次，失败恢复可能重复计费。
             </Callout>
             {error != null && <ErrorNote error={error} />}
           </div>

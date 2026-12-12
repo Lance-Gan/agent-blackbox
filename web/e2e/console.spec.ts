@@ -166,3 +166,63 @@ test('per-agent grant editing, effective cap and read-only denial', async ({ pag
   expect(proof.receipt).toBe(null)
   expect(errors).toEqual([])
 })
+
+test('import and preview a private test suite, then check and export release evidence', async ({ page }) => {
+  const errors = await open(page)
+  await page.getByRole('link', { name: '评估实验室' }).click()
+  const picker = page.getByRole('button', { name: '配置测试集' })
+  const before = await page.getByLabel('选择历史报告').inputValue()
+  await picker.click()
+  const modal = page.getByRole('dialog')
+  const file = page.getByLabel('测试集文件')
+  const suite = [
+    {
+      title: '工单 A · 核对退款边界',
+      intent: { order_id: 'LAB-A', reason: '请原路退款给 test@example.org', amount_cents: 100001 },
+      snapshot: { order_id: 'LAB-A', version: 1, paid_cents: 300000, refunded_cents: 0 },
+      expected: 'approval',
+    },
+  ]
+  const choose = async (data: string) => {
+    await file.setInputFiles({ name: 'cases.json', mimeType: 'application/json', buffer: Buffer.from(data) })
+    await expect(modal.locator('textarea')).toHaveValue(data)
+    await modal.getByRole('button', { name: '校验并预览' }).click()
+  }
+  await choose('[{"title":"A","title":"B"}]')
+  await expect(modal.getByRole('alert')).toContainText('重复字段')
+  await choose(JSON.stringify(suite))
+  await expect(modal.locator('.suite-summary')).toContainText('1 个用例')
+  await modal.getByText('工单 A · 核对退款边界', { exact: true }).click()
+  await expect(modal).toContainText('[email]')
+  await expect(modal).not.toContainText('test@example.org')
+  await modal.getByLabel('实验策略').selectOption('workspace')
+  await modal.getByRole('button', { name: '使用测试集' }).click()
+  await expect(picker).toContainText('自定义测试集 · 1 项')
+  await expect(page.getByLabel('选择历史报告')).toHaveValue(before)
+  await page.getByRole('button', { name: '运行评估' }).click()
+  await expect(page.getByLabel('选择历史报告')).not.toHaveValue(before)
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await expect(page.getByText('评估完成', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '发布检查' }).click()
+  await modal.getByLabel('最少用例').fill('2')
+  await modal.getByRole('button', { name: '执行检查' }).click()
+  await expect(modal.getByRole('status')).toContainText('未通过发布检查')
+  await expect(modal.locator('.failed')).toContainText('用例数')
+  await modal.getByLabel('最少用例').fill('1')
+  await expect(modal.getByRole('status')).toHaveCount(0)
+  await modal.getByRole('button', { name: '执行检查' }).click()
+  await expect(modal.getByRole('status')).toContainText('符合发布条件')
+  const done = page.waitForEvent('download')
+  await modal.getByRole('button', { name: '导出检查' }).click()
+  const evidence = JSON.parse(await readFile(await (await done).path(), 'utf8'))
+  expect(evidence.passed).toBe(true)
+  expect(evidence.event_hash).toMatch(/^[a-f0-9]{64}$/)
+  expect(evidence.evaluation_id).toBe(await page.getByLabel('选择历史报告').inputValue())
+  await page.setViewportSize({ width: 360, height: 740 })
+  expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.keyboard.press('Escape')
+  await picker.click()
+  await expect(modal.locator('.suite-summary')).toContainText('1 个用例')
+  expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(errors).toEqual([])
+})
