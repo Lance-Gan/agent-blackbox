@@ -13,7 +13,7 @@ docker compose ps
 
 ## 离线交付
 
-若目标主机不能访问包仓库，在**联网的构建机**安装 Docker、Compose、Python 3.13、uv、Git 和 Node.js 24。构建机和目标 Docker 守护进程使用相同 Linux 架构，当前脚本接受 `amd64` 或 `arm64`。两端要支持[按平台查看镜像](https://docs.docker.com/reference/cli/docker/image/inspect/)的 Docker API 1.49+。打包与导入使用 Docker 的[单平台导出](https://docs.docker.com/reference/cli/docker/image/save/)和[导入](https://docs.docker.com/reference/cli/docker/image/load/)。
+若目标主机不能访问包仓库，在**联网的构建机**安装 Docker、Compose、Python 3.13、uv、Git 和 Node.js 24。构建机和目标 Docker 守护进程使用相同 Linux 架构，当前脚本接受 `amd64` 或 `arm64`。两端需要 Docker API 1.48+。脚本核对每个本地镜像的操作系统和架构，发现不符时停止。打包与导入使用 Docker 的[单平台导出](https://docs.docker.com/reference/cli/docker/image/save/)和[导入](https://docs.docker.com/reference/cli/docker/image/load/)。
 
 ```sh
 uv sync --locked

@@ -34,7 +34,9 @@ def native_platform() -> str:
 
 
 def inspect_image(tag: str, platform: str) -> dict[str, str]:
-    info = json.loads(docker("image", "inspect", "--platform", platform, tag))[0]
+    # All bundles target the daemon’s native architecture. API 1.48 lacks
+    # inspect --platform, so check the inspected platform before using any data.
+    info = json.loads(docker("image", "inspect", tag))[0]
     if f"{info['Os']}/{info['Architecture']}" != platform:
         raise ValueError("Image platform mismatch for " + tag)
     # Multi-platform indexes and local Docker image stores may expose different IDs.

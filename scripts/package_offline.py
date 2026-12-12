@@ -119,7 +119,7 @@ def pack_images(source: Path, bundle: Path, release: dict[str, Any], env: dict[s
                 source_tag = original
                 # Pull only when the digest isn't cached for this platform.
                 check = subprocess.run(
-                    ["docker", "image", "inspect", "--platform", platform, original],
+                    ["docker", "image", "inspect", original],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     env=env,

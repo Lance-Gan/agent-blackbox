@@ -96,6 +96,18 @@ def test_platform_or_name_conflict_never_invokes_load(kit, tmp_path, monkeypatch
         install.load(tmp_path, record)
 
 
+def test_native_inspection_checks_os_and_arch_on_docker_148(kit, monkeypatch):
+    install, _ = kit
+
+    def docker(*args):
+        assert args == ("image", "inspect", "local")
+        return json.dumps([{"Os": "linux", "Architecture": "amd64"}])
+
+    monkeypatch.setattr(install, "docker", docker)
+    with pytest.raises(ValueError, match="platform mismatch"):
+        install.inspect_image("local", "linux/arm64")
+
+
 def test_runtime_identity_covers_entrypoint_and_layers(kit, monkeypatch):
     install, _ = kit
     image = {

@@ -4,7 +4,7 @@
 
 ## 检查与导入
 
-解压前先从可信渠道独立核对外层压缩包的 SHA-256。随包校验文件可检测传输损坏，无法证明来源。打开解压目录，在有 Docker Engine、Compose、Python 3.10+ 的主机上执行以下操作。Docker API 至少需 1.49，并支持按平台查看镜像。Docker 守护进程须与 `release.json` 中的架构一致。
+解压前先从可信渠道独立核对外层压缩包的 SHA-256。随包校验文件可检测传输损坏，无法证明来源。打开解压目录，在有 Docker Engine、Compose、Python 3.10+ 的主机上执行以下操作。Docker API 至少需 1.48，并支持按平台导入镜像。Docker 守护进程须与 `release.json` 中的架构一致。
 
 ```sh
 python3 offline.py check
