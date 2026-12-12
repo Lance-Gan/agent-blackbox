@@ -11,8 +11,8 @@ from pydantic import Field, model_validator
 from sqlalchemy import or_, select
 from starlette.concurrency import run_in_threadpool
 
+from . import budgets, evaluations, gates, release
 from . import contracts as views
-from . import evaluations, gates, release
 from .audit import verify_chain
 from .commands import Commands, approval_for
 from .config import ReleasePin, ReleasePolicy, Settings
@@ -337,6 +337,14 @@ def policy(request: Request, actor: Principal) -> Data:
     with db_for(request).transaction(tenant=actor.tenant) as session:
         tenant = tenant_for(session, actor.tenant)
         return {"revision": tenant.revision, "policy": tenant.policy}
+
+
+@router.get("/refund-budget", tags=["Governance"], response_model=budgets.BudgetReport)
+def refund_budget(request: Request, actor: Principal) -> budgets.BudgetReport:
+    """Read confirmed and unresolved CNY refund exposure for this workspace."""
+    human(actor)
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return budgets.report(session, tenant_for(session, actor.tenant))
 
 
 @router.put(

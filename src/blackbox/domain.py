@@ -202,7 +202,22 @@ class AgentGrant(Contract):
         return self
 
 
+class RefundBudget(Contract):
+    """Rolling 24-hour ceilings across orders, in integer CNY cents."""
+
+    workspace_cents: Money | None = None
+    agent_cents: dict[Slug, Money] = Field(default_factory=dict, max_length=100)
+
+    @model_validator(mode="after")
+    def nonempty(self) -> Self:
+        if self.workspace_cents is None and not self.agent_cents:
+            raise ValueError("Provide a workspace or agent budget, or explicitly disable it")
+        return self
+
+
 class Policy(Contract):
+    # Preserve pre-budget fingerprints when the optional feature is disabled.
+    refund_budget: RefundBudget | None = Field(default=None, exclude_if=lambda value: value is None)
     auto_limit_cents: Money = 100_000
     hard_limit_cents: Money = 1_000_000
     approval_ttl_seconds: int = Field(default=3600, ge=30, le=86400, strict=True)
@@ -232,6 +247,8 @@ class Policy(Contract):
             raise ValueError("Auto limit exceeds hard limit")
         if len(set(self.allowed_agents)) != len(self.allowed_agents):
             raise ValueError("Duplicate agent")
+        if self.refund_budget and self.refund_budget.agent_cents.keys() - set(self.allowed_agents):
+            raise ValueError("Agent budgets must reference an allowed agent")
         if self.agent_grants.keys() - set(self.allowed_agents):
             raise ValueError("Agent grants must reference an allowed agent")
         return self

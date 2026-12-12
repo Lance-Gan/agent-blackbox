@@ -310,6 +310,11 @@ class Commands:
             if tenant.revision != revision:
                 raise Problem("revision_conflict", "Policy has changed. Reload before saving.")
             before = tenant.policy
+            if before.get("refund_budget") and "refund_budget" not in policy.model_fields_set:
+                raise Problem(
+                    "budget_required",
+                    "Preserve budget limits or explicitly set refund_budget to null",
+                )
             if before.get("agent_grants") and "agent_grants" not in policy.model_fields_set:
                 raise Problem(
                     "agent_grants_required",

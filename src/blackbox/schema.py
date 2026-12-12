@@ -78,6 +78,7 @@ class Run(Base):
         Index("ix_runs_claim", "status", "due_at", "lease_until"),
         Index("ix_runs_list", "tenant", "created_at", "id"),
         Index("ix_runs_review", "tenant", "status"),
+        Index("ix_runs_exposure", "tenant", "exposure_until"),
     )
     id: Mapped[str] = mapped_column(primary_key=True)
     tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
@@ -104,6 +105,7 @@ class Run(Base):
     approval_id: Mapped[str | None]
     # Set durably before an external write. Never blindly re-dispatch a pending operation.
     dispatched_at: Mapped[int | None] = mapped_column(BigInteger)
+    exposure_until: Mapped[int | None] = mapped_column(BigInteger)
     receipt: Mapped[Data | None] = mapped_column(JSON)
     output: Mapped[Data | None] = mapped_column(JSON)
     usage: Mapped[Data | None] = mapped_column(JSON)

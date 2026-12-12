@@ -9,6 +9,7 @@ from threading import Event as StopEvent
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import budgets
 from .audit import record
 from .commands import finish, invalidate
 from .config import Settings
@@ -60,6 +61,7 @@ class Observation:
     proposal: Proposal | None = None
     usage: Data | None = None
     receipt: Receipt | Decline | None = None
+    budget: budgets.Check | None = None
 
 
 def advance(run: Run, step: Step, delay: int) -> None:
@@ -173,6 +175,14 @@ class Worker:
                     workspace = tenant_for(session, run.tenant)
                     if self._check_access(session, run, workspace, lock=False):
                         return obs
+                    if not run.sandbox and (
+                        run.step == Step.OBSERVE
+                        or (run.step == Step.PLAN and run.model == "remote")
+                        or (run.step == Step.EXECUTE and external)
+                    ):
+                        obs.budget = budgets.assess(session, workspace, intent)
+                        if obs.budget and obs.budget.rule:
+                            return obs
         if (
             run.step == Step.OBSERVE
             and run.sandbox
@@ -252,6 +262,9 @@ class Worker:
                     self._event(session, run, "policy.blocked", rule=violation)
                     return
                 if not self._owns(run, claim):
+                    return
+                if obs.budget and obs.budget.rule:
+                    self._budget_block(session, run, obs.budget)
                     return
                 dispatch = self._apply(session, run, workspace, obs)
                 if claim.step == Step.EXECUTE and run.step == Step.VERIFY and not run.sandbox:
@@ -435,6 +448,11 @@ class Worker:
             raise Refused("step.invalid")
         return False
 
+    def _budget_block(self, session: Session, run: Run, check: budgets.Check) -> None:
+        invalidate(session, run)
+        finish(run, Status.BLOCKED, check.rule)
+        self._event(session, run, "policy.blocked", rule=check.rule, budget=check.model_dump())
+
     def _execute(self, session: Session, run: Run, workspace: Tenant, obs: Observation) -> bool:
         if run.dispatched_at or run.receipt:
             raise Refused("gateway.already_dispatched")
@@ -448,6 +466,16 @@ class Worker:
             require_credential=self.config.mode == "self-hosted",
         )
         run.decision = gate.result.model_dump(mode="json")
+        evidence = {}
+        if gate.action in ("dispatch", "ledger"):
+            # Holds and the final check share the tenant lock and business transaction.
+            check = budgets.assess(session, workspace, Intent.model_validate(run.intent))
+            if check:
+                if check.rule:
+                    self._budget_block(session, run, check)
+                    return False
+                evidence["budget"] = check.model_dump()
+            run.exposure_until = budgets.RESERVED
         if gate.action == "integrity":
             finish(run, Status.BLOCKED, "approval.integrity")
             self._event(session, run, "policy.blocked", rule=run.error, output=run.decision)
@@ -472,7 +500,12 @@ class Worker:
             run.dispatched_at = now_ms()
             run.step, run.attempt, run.due_at = Step.VERIFY, 0, now_ms()
             self._event(
-                session, run, "gateway.dispatched", operation_id=run.id, output=run.decision
+                session,
+                run,
+                "gateway.dispatched",
+                operation_id=run.id,
+                output=run.decision,
+                **evidence,
             )
             return True
         else:
@@ -489,6 +522,7 @@ class Worker:
                 "sandbox.applied" if run.sandbox else "gateway.executed",
                 output=run.receipt,
                 fingerprint=gate.result.fingerprint,
+                **evidence,
             )
         return False
 
@@ -545,6 +579,9 @@ class Worker:
         run.receipt = actual.model_dump()
         run.output = {"receipt": run.receipt, "verified": True, "sandbox": run.sandbox}
         finish(run, Status.SUCCEEDED)
+        if not run.sandbox and run.finished_at is not None:
+            # Confirmation starts the window. An unresolved dispatch has no automatic expiry.
+            run.exposure_until = run.finished_at + budgets.WINDOW_MS
         self._event(session, run, "run.succeeded", output=run.output)
 
     def _decline(self, session: Session, run: Run, proof: Decline) -> None:
@@ -566,6 +603,7 @@ class Worker:
         ):
             self._stop(session, run, "receipt.mismatch", retry=False)
             return
+        run.exposure_until = None
         run.output = {"decline": proof.model_dump(mode="json"), "settled": False}
         finish(run, Status.FAILED, "refund.declined")
         self._event(session, run, "run.failed", error=run.error, output=run.output)

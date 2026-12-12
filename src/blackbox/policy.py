@@ -33,6 +33,13 @@ def preflight(intent: Intent, rules: Policy) -> str | None:
         return "agent.read_only"
     if intent.tool == Tool.REFUND and negates_refund(intent.reason):
         return "intent.conflicting_instructions"
+    if intent.tool == Tool.REFUND and rules.refund_budget:
+        cap = rules.refund_budget.workspace_cents
+        if cap is not None and intent.amount_cents > cap:
+            return "budget.workspace"
+        cap = rules.refund_budget.agent_cents.get(intent.agent)
+        if cap is not None and intent.amount_cents > cap:
+            return "budget.agent"
     return None
 
 
