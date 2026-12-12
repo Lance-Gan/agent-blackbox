@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import { message } from './api'
 import { statuses, tones } from './format'
-import type { Status, Me, Overview } from './types'
+import type { Status, Me, Observation, Overview } from './types'
 import mark from './mark.svg'
 
 export type Workspace = {
@@ -33,7 +33,7 @@ export type Workspace = {
   select: (runId: string) => void
   create: () => void
   review: (id: string) => void
-  replay: (id: string) => void
+  replay: (id: string, point: Observation) => void
 }
 export const Context = createContext<Workspace | null>(null)
 export function useWorkspace() {

@@ -48,7 +48,7 @@ import {
   exportJson,
   useWorkspace,
 } from './ui'
-import { Inspector, Replay, RunActions, TraceGraph } from './trace'
+import { Inspector, Replay, RunActions, TraceGraph, snapshotAt } from './trace'
 import { CaseFromRun } from './SuiteLibrary'
 import type { Case, Run, RunCursor } from './types'
 
@@ -421,6 +421,9 @@ export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case)
   const { data: run, error, refetch } = useRun(id)
   const trace = useTrace(id)
   const replay = location.hash.endsWith('/replay')
+  const [index, setIndex] = useState(0)
+  const point =
+    trace.data && !trace.error ? snapshotAt(trace.data, replay ? index : trace.data.length - 1) : undefined
   if (error) return <ErrorNote error={error} retry={() => void refetch()} />
   if (!run) return <Loading />
   return (
@@ -433,8 +436,8 @@ export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case)
         <h2>{runTitle(run)}</h2>
         {!replay && <StatusPill status={run.status} />}
         <span className="spacer" />
-        {!replay && <RunActions run={run} />}
-        <CaseFromRun run={run} onPrepare={onPrepare} />
+        {!replay && <RunActions run={run} point={point} />}
+        <CaseFromRun run={run} point={point} onPrepare={onPrepare} />
         <button
           className="btn compact"
           disabled={!trace.data}
@@ -448,7 +451,7 @@ export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case)
         trace.error ? (
           <ErrorNote error={trace.error} />
         ) : (
-          <Replay run={run} trace={trace.data ?? []} />
+          <Replay run={run} trace={trace.data ?? []} index={index} setIndex={setIndex} point={point} />
         )
       ) : (
         <>

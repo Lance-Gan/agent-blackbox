@@ -3,29 +3,50 @@ import { Archive, ArrowLeft, ChevronRight, FilePlus2, History, Layers, Plus, Sav
 import { refresh, request, useApi } from './api'
 import { canSubmit, clock, money, shortId, tools, verdicts } from './format'
 import { Callout, Empty, ErrorNote, Fields, Loading, Modal, Pager, useAction, useWorkspace } from './ui'
-import type { Case, Run, SavedSuite, SuiteSummary } from './types'
+import type { Case, Observation, Run, SavedSuite, SuiteSummary } from './types'
 
-export function CaseFromRun({ run, onPrepare }: { run: Run; onPrepare: (item: Case) => void }) {
+export function CaseFromRun({
+  run,
+  point,
+  onPrepare,
+}: {
+  run: Run
+  point?: Observation
+  onPrepare: (item: Case) => void
+}) {
   const { me } = useWorkspace()
-  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState<Observation>()
   if (!run.snapshot || !canSubmit(me.role) || me.agent) return null
   return (
     <>
-      <button className="btn compact" onClick={() => setOpen(true)}>
+      <button
+        className="btn compact"
+        title={
+          point
+            ? '使用快照 v' + point.snapshot.version + ' · 事件 #' + point.ref.sequence
+            : '读取订单后可制作用例'
+        }
+        disabled={!point}
+        onClick={() => setSelected(point)}
+      >
         <FilePlus2 size={15} />
         制作用例
       </button>
-      {open && <LabelDialog run={run} close={() => setOpen(false)} onPrepare={onPrepare} />}
+      {selected && (
+        <LabelDialog run={run} point={selected} close={() => setSelected(undefined)} onPrepare={onPrepare} />
+      )}
     </>
   )
 }
 
 function LabelDialog({
+  point,
   run,
   onPrepare,
   close,
 }: {
   run: Run
+  point: Observation
   onPrepare: (item: Case) => void
   close: () => void
 }) {
@@ -34,12 +55,13 @@ function LabelDialog({
   const [reason, setReason] = useState('')
   const [expected, setExpected] = useState('')
   const [agent, setAgent] = useState('refund-assistant')
-  const snapshot = run.snapshot!
+  const { snapshot, ref } = point
   function prepare(event: FormEvent) {
     event.preventDefault()
     void act(async () => {
       const result = await request<Case>('/v1/evaluation-suite/from-run', 'POST', {
         run_id: run.id,
+        snapshot_event: ref,
         title,
         reason,
         expected,
@@ -51,7 +73,9 @@ function LabelDialog({
   return (
     <Modal
       title="从历史运行制作用例"
-      subtitle="生成草稿时不会保存数据或调用模型"
+      subtitle={
+        '订单快照 v' + snapshot.version + ' · 事件 #' + ref.sequence + ' · 预览不会保存数据或调用模型'
+      }
       onClose={() => {
         if (!busy) close()
       }}

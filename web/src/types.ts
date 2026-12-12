@@ -142,6 +142,7 @@ export type AuditEvent = {
   previous_hash: string
   hash: string
 }
+export type Observation = { snapshot: Order; ref: Pick<AuditEvent, 'sequence' | 'hash'> }
 export type Overview = {
   workspace: string
   cursor: number

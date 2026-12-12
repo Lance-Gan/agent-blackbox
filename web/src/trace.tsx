@@ -41,7 +41,34 @@ import {
 } from './format'
 import { refresh, request } from './api'
 import { Callout, ErrorNote, Fields, Json, Modal, StatusPill, useAction, useWorkspace } from './ui'
-import type { AuditEvent, Decision, Order, Proposal, Receipt, Run, Simulation, Status, Step } from './types'
+import type {
+  AuditEvent,
+  Decision,
+  Observation,
+  Order,
+  Proposal,
+  Receipt,
+  Run,
+  Simulation,
+  Status,
+  Step,
+} from './types'
+
+function observation(event: AuditEvent): Order | undefined {
+  if (event.kind === 'order.read') return event.data.output as Order
+  if (event.kind === 'evidence.changed' || event.kind === 'policy.blocked')
+    return event.data.snapshot as Order | undefined
+}
+
+export function snapshotAt(trace: AuditEvent[], index: number): Observation | undefined {
+  for (let i = Math.min(index, trace.length - 1); i >= 0; i--) {
+    const snapshot = observation(trace[i])
+    if (snapshot) {
+      const { sequence, hash } = trace[i]
+      return { snapshot, ref: { sequence, hash } }
+    }
+  }
+}
 
 export function atEvent(run: Run, trace: AuditEvent[]): Run {
   const frame: Run = {
@@ -69,7 +96,12 @@ export function atEvent(run: Run, trace: AuditEvent[]): Run {
     frame.step = data.step as Step
     frame.updated_at = event.at
     if (event.kind !== 'step.retry') frame.error = null
-    if (event.kind === 'order.read') frame.snapshot = data.output as Order
+    const snapshot = observation(event)
+    if (snapshot) {
+      frame.snapshot = snapshot
+      frame.simulation = null
+      frame.approval_id = null
+    }
     if (event.kind === 'plan.created') {
       frame.proposal = data.output as Proposal
       frame.usage = data.usage as Run['usage']
@@ -81,12 +113,7 @@ export function atEvent(run: Run, trace: AuditEvent[]): Run {
     if (event.kind === 'approval.expired') frame.error = 'approval.expired'
     if (event.kind === 'step.retry') frame.retries++
     if (event.kind === 'gateway.dispatched') frame.dispatched_at = event.at
-    if (event.kind === 'evidence.changed') {
-      frame.snapshot = data.snapshot as Order
-      frame.simulation = null
-      frame.decision = data.output as Decision
-      frame.approval_id = null
-    }
+    if (event.kind === 'evidence.changed') frame.decision = data.output as Decision
     if (event.kind === 'policy.blocked') {
       frame.error = data.rule as string
       if (data.output) frame.decision = data.output as Decision
@@ -459,7 +486,7 @@ export function TraceGraph({
   )
 }
 
-export function RunActions({ run }: { run: Run }) {
+export function RunActions({ run, point }: { run: Run; point?: Observation }) {
   const { me, replay, notify } = useWorkspace()
   const { busy, act, error } = useAction()
   const [confirm, setConfirm] = useState(false)
@@ -475,8 +502,8 @@ export function RunActions({ run }: { run: Run }) {
   }
   return (
     <div className="button-row">
-      {run.snapshot && canSubmit(me.role) && (
-        <button className="btn compact" onClick={() => replay(run.id)}>
+      {point && canSubmit(me.role) && (
+        <button className="btn compact" onClick={() => replay(run.id, point)}>
           <FlaskConical size={15} />
           沙箱复测
         </button>
@@ -601,9 +628,20 @@ export function Inspector({ run }: { run: Run }) {
   )
 }
 
-export function Replay({ run, trace }: { run: Run; trace: AuditEvent[] }) {
+export function Replay({
+  run,
+  trace,
+  index,
+  setIndex,
+  point,
+}: {
+  run: Run
+  trace: AuditEvent[]
+  index: number
+  setIndex: (index: number) => void
+  point?: Observation
+}) {
   const { replay, me } = useWorkspace()
-  const [index, setIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const event = trace[index]
   useEffect(() => {
@@ -612,9 +650,12 @@ export function Replay({ run, trace }: { run: Run; trace: AuditEvent[] }) {
       setPlaying(false)
       return
     }
-    const timer = window.setTimeout(() => setIndex((i) => i + 1), 1350)
+    const timer = window.setTimeout(() => {
+      if (document.querySelector('dialog[open]')) setPlaying(false)
+      else setIndex(index + 1)
+    }, 1350)
     return () => window.clearTimeout(timer)
-  }, [playing, index, trace.length])
+  }, [playing, index, trace.length, setIndex])
   if (!event) return <Callout>正在等待第一条运行事件。</Callout>
   const history = trace.slice(0, index + 1)
   const frame = atEvent(run, history)
@@ -633,7 +674,19 @@ export function Replay({ run, trace }: { run: Run; trace: AuditEvent[] }) {
         <StatusPill status={frame.status} />
         <span className="spacer" />
         {run.snapshot && canSubmit(me.role) && (
-          <button className="btn compact" onClick={() => replay(run.id)}>
+          <button
+            className="btn compact"
+            disabled={!point}
+            title={
+              point
+                ? '使用快照 v' + point.snapshot.version + ' · 事件 #' + point.ref.sequence
+                : '播放至读取订单后可复测'
+            }
+            onClick={() => {
+              setPlaying(false)
+              if (point) replay(run.id, point)
+            }}
+          >
             <FlaskConical size={15} />
             沙箱复测
           </button>

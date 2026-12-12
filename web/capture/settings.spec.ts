@@ -7,7 +7,8 @@ test('capture access controls with isolated fixture identities only', async ({ p
     Boolean(
       process.env.BB_CAPTURE_LAB_ONLY ||
       process.env.BB_CAPTURE_BUDGET_ONLY ||
-      process.env.BB_CAPTURE_REGRESSION_ONLY,
+      process.env.BB_CAPTURE_REGRESSION_ONLY ||
+      (process.env.BB_CAPTURE_ONLY && !process.env.BB_CAPTURE_ONLY.split(',').includes('settings')),
     ),
   )
   await page.setViewportSize({ width: 1440, height: 1054 })

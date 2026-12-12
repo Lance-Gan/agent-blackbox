@@ -14,7 +14,7 @@ import { BudgetHint } from './Budgets'
 import { refresh, request, useApi, useRun } from './api'
 import { canReview, cents, clock, explain, faults, limitsFor, money, shortId, tools } from './format'
 import { Callout, CopyButton, ErrorNote, Fields, Loading, Modal, useAction, useWorkspace } from './ui'
-import type { Approval, Fault, Order, ReleaseStatus, Run, Simulation, Tool } from './types'
+import type { Approval, Fault, Observation, Order, ReleaseStatus, Run, Simulation, Tool } from './types'
 
 export function CreateTask({ close }: { close: () => void }) {
   const { board, me, select, notify } = useWorkspace()
@@ -388,15 +388,21 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
   )
 }
 
-export function ReplayDialog({ id, close }: { id: string; close: () => void }) {
+export function ReplayDialog({ id, point, close }: { id: string; point: Observation; close: () => void }) {
+  const { snapshot, ref } = point
   const { select, notify } = useWorkspace()
   const run = useRun(id)
   const [fault, setFault] = useState<Fault>('none')
   const { act, busy, error } = useAction()
-  const key = useMemo(() => crypto.randomUUID(), [id, fault])
+  const key = useMemo(() => crypto.randomUUID(), [id, fault, ref.hash])
   function replay() {
     void act(async () => {
-      const result = await request<Run>('/v1/runs/' + id + '/replay', 'POST', { fault }, key)
+      const result = await request<Run>(
+        '/v1/runs/' + id + '/replay',
+        'POST',
+        { fault, snapshot_event: ref },
+        key,
+      )
       close()
       select(result.id)
       notify('已创建独立沙箱任务')
@@ -414,7 +420,8 @@ export function ReplayDialog({ id, close }: { id: string; close: () => void }) {
           <Fields
             rows={[
               ['来源订单', run.data.intent.order_id],
-              ['订单快照', 'v' + run.data.snapshot?.version],
+              ['订单快照', 'v' + snapshot.version + ' · 事件 #' + ref.sequence],
+              ['当时可退', money(snapshot.paid_cents - snapshot.refunded_cents)],
               ['执行工具', run.data.intent.tool],
               ['金额', money(run.data.intent.amount_cents)],
               ['规划器', '本地 TF-IDF · v2'],
@@ -440,7 +447,7 @@ export function ReplayDialog({ id, close }: { id: string; close: () => void }) {
         <button className="btn" onClick={close}>
           取消
         </button>
-        <button className="btn primary" disabled={busy || !run.data?.snapshot} onClick={replay}>
+        <button className="btn primary" disabled={busy || !run.data || !!run.error} onClick={replay}>
           {busy ? <Check size={16} /> : <FlaskConical size={16} />}开始复测
         </button>
       </footer>

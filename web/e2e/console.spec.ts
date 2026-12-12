@@ -45,6 +45,75 @@ test('live graph, independent review, reload, timeline and fault replay', async 
   expect(errors).toEqual([])
 })
 
+test('time travel pins a different order balance before and after a new review', async ({ page }) => {
+  const errors = await open(page)
+  const source = await page.locator('.run-picker select').inputValue()
+  const run = async (id: string) => (await page.request.get('/v1/runs/' + id)).json()
+  const first = await run(source)
+  const headers = { 'X-Blackbox-Client': 'console' }
+  // An independent, low-value payment changes the order before the first reviewer decides.
+  const small = await page.request.post('/v1/runs', {
+    headers: { ...headers, 'Idempotency-Key': 'history-' + source },
+    data: { intent: { order_id: first.intent.order_id, amount_cents: 12345 } },
+  })
+  expect(small.ok()).toBe(true)
+  const second = await small.json()
+  await expect.poll(async () => (await run(second.id)).status).toBe('succeeded')
+  const approval = await page.request.post('/v1/approvals/' + first.approval_id + '/decision', {
+    headers,
+    data: { decision: 'approve', fingerprint: first.decision.fingerprint },
+  })
+  expect(approval.ok()).toBe(true)
+  await expect
+    .poll(async () => await run(source))
+    .toMatchObject({ status: 'awaiting_approval', snapshot: { version: 2, refunded_cents: 12345 } })
+  const events = await (await page.request.get('/v1/events?run_id=' + source)).json()
+  const earlier = events.find((event: { kind: string }) => event.kind === 'order.read')
+  const changed = events.find((event: { kind: string }) => event.kind === 'evidence.changed')
+  const modal = page.getByRole('dialog')
+  const replay = page.getByRole('button', { name: '沙箱复测' })
+  const label = page.getByRole('button', { name: '制作用例' })
+  await page.goto('/#runs/' + source + '/replay')
+  await expect(replay).toBeDisabled()
+  await expect(label).toBeDisabled()
+  await page.locator('.timeline button').filter({ hasText: 'evidence.changed' }).click()
+  await replay.click()
+  await expect(modal).toContainText('v2 · 事件 #' + changed.sequence)
+  await expect(modal).toContainText('¥8,376.55')
+  await page.keyboard.press('Escape')
+  await page.locator('.timeline button').filter({ hasText: 'order.read' }).click()
+  await label.click()
+  await expect(modal).toContainText('v1 · 事件 #' + earlier.sequence)
+  await expect(modal).toContainText('¥8,500.00')
+  await page.keyboard.press('Escape')
+  await replay.click()
+  await expect(modal).toContainText('v1 · 事件 #' + earlier.sequence)
+  await expect(modal).toContainText('¥8,500.00')
+  const response = page.waitForResponse((r) => r.url().endsWith('/v1/runs/' + source + '/replay'))
+  await modal.getByRole('button', { name: '开始复测' }).click()
+  const fork = await response
+  expect(fork.request().postDataJSON()).toEqual({
+    fault: 'none',
+    snapshot_event: { sequence: earlier.sequence, hash: earlier.hash },
+  })
+  const forked = await fork.json()
+  await expect
+    .poll(async () => await run(forked.id))
+    .toMatchObject({
+      status: 'succeeded',
+      sandbox: true,
+      source_run: source,
+      snapshot: { version: 1 },
+      simulation: { before_cents: 850000 },
+    })
+  expect(await run(source)).toMatchObject({ status: 'awaiting_approval', snapshot: { version: 2 } })
+  const orders = await (await page.request.get('/v1/orders')).json()
+  expect(
+    orders.find((row: { order_id: string }) => row.order_id === first.intent.order_id).refunded_cents,
+  ).toBe(12345)
+  expect(errors).toEqual([])
+})
+
 test('reject and block, search, verify event chain, export', async ({ page }) => {
   const errors = await open(page)
   await page.getByRole('button', { name: '审核操作' }).click()
@@ -347,6 +416,7 @@ test('turn an approved-size operation into a labelled case, merge v2 and evaluat
   const versions = page.getByRole('button', { name: '版本库', exact: true })
   const label = async (title: string) => {
     await page.goto('/#runs/' + id + '/replay')
+    await page.locator('.timeline button').nth(1).click()
     await page.getByRole('button', { name: '制作用例' }).click()
     await expect(modal.getByLabel('预期判定')).toHaveValue('')
     await expect(modal.getByLabel('测试说明')).toHaveValue('')

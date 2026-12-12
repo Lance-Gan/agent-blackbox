@@ -41,7 +41,7 @@ import {
   useRunSearch,
 } from './api'
 import { canSubmit, roles, runTitle, shortId } from './format'
-import type { Case, Me, Overview, Run } from './types'
+import type { Case, Me, Observation, Overview, Run } from './types'
 import { Context, ErrorNote, Fields, Loading, Logo, Modal, StatusPill, useAction } from './ui'
 import { CreateTask, ReplayDialog, ReviewDialog } from './actions'
 import { OverviewPage, RunPage, RunsPage } from './overview'
@@ -180,7 +180,10 @@ function SearchDialog({ close }: { close: () => void }) {
   )
 }
 
-type Dialog = { type: 'create' | 'search' | 'help' | 'workspace' } | { type: 'review' | 'replay'; id: string }
+type Dialog =
+  | { type: 'create' | 'search' | 'help' | 'workspace' }
+  | { type: 'review'; id: string }
+  | { type: 'replay'; id: string; point: Observation }
 
 function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   const [hash, setHash] = useState(location.hash.slice(1) || 'overview')
@@ -303,7 +306,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         select,
         create,
         review: (key) => setModal({ type: 'review', id: key }),
-        replay: (key) => setModal({ type: 'replay', id: key }),
+        replay: (key, point) => setModal({ type: 'replay', id: key, point }),
       }}
     >
       <div className={'app' + (mini ? ' mini' : '') + (mobile ? ' mobile-open' : '')}>
@@ -467,7 +470,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         </div>
         {modal?.type === 'create' && <CreateTask close={close} />}
         {modal?.type === 'review' && <ReviewDialog id={modal.id} close={close} />}
-        {modal?.type === 'replay' && <ReplayDialog id={modal.id} close={close} />}
+        {modal?.type === 'replay' && <ReplayDialog id={modal.id} point={modal.point} close={close} />}
         {modal?.type === 'search' && <SearchDialog close={close} />}
         {modal?.type === 'workspace' && workspace()}
         {modal?.type === 'help' && (

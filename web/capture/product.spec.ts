@@ -13,6 +13,8 @@ test('capture real workflow states for the documentation', async ({ page }) => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
+    const only = process.env.BB_CAPTURE_ONLY?.split(',')
+    if (only && !only.includes(name)) return
     if (process.env.BB_CAPTURE_BUDGET_ONLY && !['policies', 'budget'].includes(name)) return
     if (
       process.env.BB_CAPTURE_LAB_ONLY &&
