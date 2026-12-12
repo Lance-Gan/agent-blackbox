@@ -136,6 +136,6 @@ jobs:
           BB_LEASE_MS: '60000'
         run: |
           docker compose up -d --wait --wait-timeout 180
-          uv run --locked python scripts/self_hosted_check.py
+          uv run --locked python scripts/self_hosted_check.py --fresh-cluster
       - if: failure()
         run: docker compose logs --tail 50 api worker migrate

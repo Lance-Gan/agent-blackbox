@@ -1,5 +1,6 @@
 """Exercise machine principals and a pg_dump restore inside a disposable self-hosted stack."""
 
+import argparse
 import json
 import os
 import subprocess
@@ -7,6 +8,7 @@ import uuid
 from pathlib import Path
 
 import httpx
+from restore_check import fresh_cluster
 from smoke import wait_for
 
 
@@ -36,7 +38,7 @@ def bootstrap(tenant: str) -> dict[str, str]:
     return {"Authorization": "Bearer " + value}
 
 
-def restore(tenant: str, count: int, digest: str) -> None:
+def restore(tenant: str, count: int, digest: str) -> bytes:
     archive = execute(
         "database",
         "pg_dump",
@@ -88,8 +90,17 @@ def restore(tenant: str, count: int, digest: str) -> None:
     finally:
         execute("database", "dropdb", "-U", "blackbox_owner", target)
 
+    return archive
+
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--fresh-cluster",
+        action="store_true",
+        help="Also restore into a new disposable Compose project",
+    )
+    args = parser.parse_args()
     if not (
         os.environ.get("COMPOSE_PROJECT_NAME", "").startswith("blackbox-secure-verif")
         and os.environ.get("BB_MODE") == "self-hosted"
@@ -191,7 +202,35 @@ def main() -> None:
                 input_data=Path(__file__).with_name("check_roles.py").read_bytes(),
             )
             print(result.decode().strip())
-        restore(tenant, chain["checked"], chain["hash"])
+        if not args.fresh_cluster:
+            restore(tenant, chain["checked"], chain["hash"])
+            return
+        # A second task waiting for independent review must survive a complete cluster loss.
+        submission = {
+            "headers": {"Idempotency-Key": "pending-when-backed-up"},
+            "json": {"intent": {"order_id": "ORD-7829", "amount_cents": 200_000}},
+        }
+        queued = admin.post("/v1/runs", **submission).raise_for_status().json()
+        pending_path = "/v1/runs/" + queued["id"]
+        try:
+            pending = wait_for(admin, pending_path, "status", "awaiting_approval")
+            checkpoint = admin.get("/v1/audit/verify").raise_for_status().json()
+            assert checkpoint["valid"]
+            archive = restore(tenant, checkpoint["checked"], checkpoint["hash"])
+            fresh_cluster(
+                archive,
+                tenant,
+                admin,
+                reviewer,
+                robot,
+                second,
+                done,
+                pending,
+                submission,
+                checkpoint,
+            )
+        finally:
+            admin.post(pending_path + "/cancel").raise_for_status()
 
 
 if __name__ == "__main__":
