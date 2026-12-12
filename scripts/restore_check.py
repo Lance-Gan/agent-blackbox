@@ -147,6 +147,7 @@ def fresh_cluster(
                 assert get(path)["output"] == completed["output"]
                 waiting = "/v1/runs/" + pending["id"]
                 assert get(waiting)["status"] == "awaiting_approval"
+                assert get("/v1/refund-budget")["workspace"]["remaining_cents"] == 200_000
                 retry = restored.post("/v1/runs", **submission).raise_for_status()
                 assert retry.status_code == 200 and retry.json()["id"] == pending["id"]
                 route = "/v1/approvals/" + pending["approval_id"]
@@ -160,12 +161,33 @@ def fresh_cluster(
                 assert restored.post(route + "/decision", **approval).status_code == 409
                 done = wait_for(restored, waiting, "status", "succeeded")
                 assert done["output"]["verified"] and done["receipt"]["amount_cents"] == 200_000
+                assert get("/v1/refund-budget")["workspace"]["remaining_cents"] == 0
+                over = (
+                    restored.post(
+                        "/v1/runs",
+                        headers={"Idempotency-Key": "restore-over-budget"},
+                        json={"intent": {"order_id": "ORD-9042", "amount_cents": 1}},
+                    )
+                    .raise_for_status()
+                    .json()
+                )
+                blocked = wait_for(restored, "/v1/runs/" + over["id"], "status", "blocked")
+                assert blocked["error"] == "budget.workspace" and blocked["snapshot"] is None
                 after = get("/v1/audit/verify")
                 assert after["valid"] and after["checked"] > chain["checked"]
                 assert ledger() == [after["checked"], after["hash"], 2, 700_000]
                 # Distinct database, new role passwords, no shared replicas or side effects.
                 assert admin.get(waiting).raise_for_status().json()["status"] == "awaiting_approval"
                 assert admin.get("/v1/audit/verify").raise_for_status().json() == chain
+                assert (
+                    admin.get("/v1/refund-budget")
+                    .raise_for_status()
+                    .json()["workspace"]["remaining_cents"]
+                    == 200_000
+                )
+                print(
+                    "PASS · restored exposure preserved, cap reached, extra cent blocked and source unchanged"
+                )
             print(
                 "PASS · fresh PostgreSQL cluster, new secrets, RLS, token revocation, "
                 "checkpoint, idempotent resubmission, pending review resumed, 2 ledger entries, "

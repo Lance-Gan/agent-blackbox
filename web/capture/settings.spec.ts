@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 
 test.use({ baseURL: 'https://localhost:18788', ignoreHTTPSErrors: true, trace: 'off', screenshot: 'off' })
 test('capture access controls with isolated fixture identities only', async ({ page }) => {
-  test.skip(Boolean(process.env.BB_CAPTURE_LAB_ONLY))
+  test.skip(Boolean(process.env.BB_CAPTURE_LAB_ONLY || process.env.BB_CAPTURE_BUDGET_ONLY))
   await page.setViewportSize({ width: 1440, height: 1054 })
   await page.goto('/')
   await page.getByRole('link', { name: '使用单点登录' }).click()

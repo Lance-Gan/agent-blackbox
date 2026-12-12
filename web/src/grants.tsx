@@ -1,6 +1,5 @@
 import { Bot } from 'lucide-react'
-import { cents } from './actions'
-import { limitsFor, money } from './format'
+import { cents, limitsFor, money } from './format'
 import type { AgentGrant, Policy } from './types'
 
 type Mode = 'inherit' | 'custom' | 'read'

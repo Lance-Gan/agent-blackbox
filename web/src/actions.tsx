@@ -10,16 +10,11 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
+import { BudgetHint } from './Budgets'
 import { refresh, request, useApi, useRun } from './api'
-import { canReview, clock, explain, faults, limitsFor, money, shortId, tools } from './format'
+import { canReview, cents, clock, explain, faults, limitsFor, money, shortId, tools } from './format'
 import { Callout, CopyButton, ErrorNote, Fields, Loading, Modal, useAction, useWorkspace } from './ui'
 import type { Approval, Fault, Order, ReleaseStatus, Run, Simulation, Tool } from './types'
-
-export function cents(value: string): number {
-  if (!/^\d{1,8}(\.\d{1,2})?$/.test(value)) return NaN
-  const [whole, decimal = ''] = value.split('.')
-  return Number(whole) * 100 + Number(decimal.padEnd(2, '0'))
-}
 
 export function CreateTask({ close }: { close: () => void }) {
   const { board, me, select, notify } = useWorkspace()
@@ -214,21 +209,29 @@ export function CreateTask({ close }: { close: () => void }) {
           {model === 'remote' && remoteReady && (
             <Callout tone="warn">远程模型将收到订单快照、任务说明和金额，可能产生调用费用。</Callout>
           )}
-          {!valid ? (
-            <Callout tone="danger">请输入有效的正数金额，最多两位小数。</Callout>
-          ) : (
-            <Callout tone={denied ? 'danger' : risk ? 'warn' : 'soft'}>
-              {limits.readOnly && tool === 'payments.refund'
-                ? '此 Agent 仅可查询订单。退款请求会在读取业务数据前被拦截。'
-                : denied
-                  ? '预计被策略拦截，提交后可查看具体原因。'
-                  : sandbox
-                    ? '只执行模拟，业务账本不会被修改。'
-                    : risk
-                      ? '预计触发人工审批，最终以实时策略和订单状态为准。'
-                      : '提交后将由工具网关检查当前权限与订单。'}
-            </Callout>
-          )}
+          <BudgetHint
+            agent={agent}
+            amount={value}
+            enabled={Boolean(
+              board.policy.refund_budget && tool === 'payments.refund' && !sandbox && valid && !denied,
+            )}
+          >
+            {!valid ? (
+              <Callout tone="danger">请输入有效的正数金额，最多两位小数。</Callout>
+            ) : (
+              <Callout tone={denied ? 'danger' : risk ? 'warn' : 'soft'}>
+                {limits.readOnly && tool === 'payments.refund'
+                  ? '此 Agent 仅可查询订单。退款请求会在读取业务数据前被拦截。'
+                  : denied
+                    ? '预计被策略拦截，提交后可查看具体原因。'
+                    : sandbox
+                      ? '只执行模拟，业务账本不会被修改。'
+                      : risk
+                        ? '预计触发人工审批，最终以实时策略和订单状态为准。'
+                        : '提交后将由工具网关检查当前权限与订单。'}
+              </Callout>
+            )}
+          </BudgetHint>
           {error != null && <ErrorNote error={error} />}
         </div>
         <footer className="modal-actions">
@@ -324,6 +327,9 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
               ]}
             />
             <Balance simulation={evidence.simulation} />
+            {board.policy.refund_budget && (
+              <BudgetHint agent={evidence.intent.agent} amount={evidence.intent.amount_cents} />
+            )}
             <div className="fingerprint">
               <span>
                 <Clock size={13} />

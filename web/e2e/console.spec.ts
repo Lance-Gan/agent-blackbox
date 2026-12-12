@@ -256,3 +256,79 @@ test('audit search reaches older pages and does not treat event text as an SSE c
   await expect(page.locator('.live')).toHaveText('实时连接')
   expect(errors).toEqual([])
 })
+
+test('rolling budget blocks the next order after an exact-cent refund and requires explicit removal', async ({
+  page,
+}) => {
+  const errors = await open(page)
+  const modal = page.getByRole('dialog')
+  const policy = page.getByRole('link', { name: '安全策略' })
+  const budgetButton = page.getByRole('button', { name: /退款预算/ })
+  const agent = 'budget-test'
+  await policy.click()
+  const names = page.getByLabel('允许调用的 Agent')
+  await names.fill((await names.inputValue()) + ', ' + agent)
+  await page.getByLabel(agent + ' 权限').selectOption('inherit')
+  await budgetButton.click()
+  const workspaceCap = modal.getByLabel('工作区 24 小时上限')
+  const limit = modal.getByLabel(agent + ' 24 小时上限')
+  const apply = modal.getByRole('button', { name: '应用到草稿' })
+  await workspaceCap.fill('100000')
+  expect(
+    await modal.locator('.budget-row').evaluateAll((rows) => {
+      const first = rows[0].getBoundingClientRect()
+      return rows.every((row) => Math.abs(row.getBoundingClientRect().x - first.x) < 1)
+    }),
+  ).toBe(true)
+  await limit.fill('100.011')
+  await expect(apply).toBeDisabled()
+  await limit.fill('100.01')
+  await page.setViewportSize({ width: 360, height: 740 })
+  expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await apply.click()
+  const save = page.getByRole('button', { name: '保存策略' })
+  await save.click()
+  await expect(modal).toContainText('¥100.01')
+  await modal.getByRole('button', { name: '确认生效' }).click()
+  await expect(modal).toHaveCount(0)
+  await page.reload()
+  await budgetButton.click()
+  await expect(limit).toHaveValue('100.01')
+  await page.keyboard.press('Escape')
+  const create = page.getByRole('button', { name: '新建任务' })
+  async function submit(order: string, amount: string) {
+    await create.click()
+    await modal.getByLabel('执行 Agent').selectOption(agent)
+    await modal.getByPlaceholder('输入订单编号').fill(order)
+    await modal.getByLabel('退款金额').fill(amount)
+  }
+  await submit('ORD-7829', '100.01')
+  await expect(modal).toContainText('当前 24 小时可用预算 ¥100.01')
+  await modal.getByRole('button', { name: '提交任务' }).click()
+  await expect(page.getByRole('heading', { name: '执行已核验' })).toBeVisible()
+  await submit('ORD-9042', '0.01')
+  await expect(modal).toContainText('预算不足')
+  await modal.getByRole('button', { name: '提交任务' }).click()
+  await expect(page.locator('.inspector')).toContainText('此 Agent 的滚动 24 小时退款预算不足')
+  const usage = await (await page.request.get('/v1/refund-budget')).json()
+  expect(usage.agents[agent]).toEqual({
+    limit_cents: 10001,
+    remaining_cents: 0,
+    reserved_cents: 0,
+    confirmed_cents: 10001,
+  })
+  await policy.click()
+  await budgetButton.click()
+  await workspaceCap.clear()
+  await limit.clear()
+  await apply.click()
+  await save.click()
+  await expect(modal).toContainText('关闭工作区和所有 Agent')
+  await modal.getByRole('button', { name: '确认生效' }).click()
+  await expect(modal).toHaveCount(0)
+  const after = await (await page.request.get('/v1/refund-budget')).json()
+  expect(after.agents[agent].limit_cents).toBeNull()
+  expect(after.agents[agent].confirmed_cents).toBe(10001)
+  expect(errors).toEqual([])
+})

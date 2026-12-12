@@ -13,6 +13,7 @@ test('capture real workflow states for the documentation', async ({ page }) => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
+    if (process.env.BB_CAPTURE_BUDGET_ONLY && !['policies', 'budget'].includes(name)) return
     if (process.env.BB_CAPTURE_LAB_ONLY && !['evaluation', 'gate', 'suite'].includes(name)) return
     await page.screenshot({
       path: resolve('..', 'docs', 'images', name + '.png'),
@@ -42,6 +43,18 @@ test('capture real workflow states for the documentation', async ({ page }) => {
   await page.getByRole('link', { name: '安全策略' }).click()
   await expect(page.getByLabel('returns-desk 自动额度')).toHaveValue('200')
   await shoot('policies', 1440, 968)
+  await page.getByRole('button', { name: '退款预算' }).click()
+  await page.getByLabel('工作区 24 小时上限').fill('20000')
+  await page.getByLabel('refund-assistant 24 小时上限').fill('10000')
+  await page.getByLabel('returns-desk 24 小时上限').fill('3500')
+  await page.getByRole('button', { name: '应用到草稿' }).click()
+  await page.getByRole('button', { name: '保存策略' }).click()
+  await page.getByRole('button', { name: '确认生效' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: /退款预算/ }).click()
+  await expect(page.locator('.budget-row.budget-workspace')).toContainText('¥20,000')
+  await shoot('budget', 1440, 1100)
+  await page.keyboard.press('Escape')
   await page.getByRole('link', { name: '评估实验室' }).click()
   await expect(page.locator('.compare-grid')).toContainText('100%')
   await shoot('evaluation')

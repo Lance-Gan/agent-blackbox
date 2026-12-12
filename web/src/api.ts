@@ -32,6 +32,7 @@ const errors: Record<string, string> = {
   delivery_destination_changed: '接收地址已停用或变更。请核实并恢复原地址后重试。',
   delivery_not_found: '投递记录不存在。',
   credential_not_found: '未找到对应凭据。',
+  budget_required: '请先核对当前退款预算，若要关闭预算请清空并明确保存。',
   agent_grants_required: '请加载并核对当前 Agent 授权，再保存策略。',
   revision_conflict: '其他管理员更新了策略，请重新加载后再保存。',
   validation: '请检查必填项、金额精度和输入格式。',

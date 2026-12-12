@@ -12,11 +12,23 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Wallet,
 } from 'lucide-react'
 import { refresh, request, useApi } from './api'
-import { cents } from './actions'
+import { BudgetDialog, cap, filterBudget } from './Budgets'
 import { GrantEditor, loadGrants, scopeLabel, serializeGrants, validGrant } from './grants'
-import { agentLabel, canReview, clock, events, explain, limitsFor, money, shortId, timeLabel } from './format'
+import {
+  agentLabel,
+  canReview,
+  cents,
+  clock,
+  events,
+  explain,
+  limitsFor,
+  money,
+  shortId,
+  timeLabel,
+} from './format'
 import {
   Callout,
   CopyButton,
@@ -31,7 +43,7 @@ import {
   useAction,
   useWorkspace,
 } from './ui'
-import type { Approval, AuditEvent, Policy } from './types'
+import type { Approval, AuditEvent, Policy, RefundBudget } from './types'
 
 const reviewLabels: Record<string, string> = {
   pending: '待审批',
@@ -158,6 +170,8 @@ export function Policies() {
   const [hard, setHard] = useState(String(initial.hard_limit_cents / 100))
   const [ttl, setTtl] = useState(String(initial.approval_ttl_seconds))
   const [agents, setAgents] = useState(initial.allowed_agents.join(', '))
+  const [budget, setBudget] = useState<RefundBudget | null>(initial.refund_budget ?? null)
+  const [showBudget, setShowBudget] = useState(false)
   const [drafts, setDrafts] = useState(() => loadGrants(initial))
   const [confirm, setConfirm] = useState<'save' | 'toggle' | null>(null)
   const { busy, error, act } = useAction()
@@ -166,7 +180,9 @@ export function Policies() {
     .map((s) => s.trim())
     .filter(Boolean)
   const grants = serializeGrants(names, drafts)
+  const nextBudget = filterBudget(budget, names)
   const proposed: Policy = {
+    refund_budget: nextBudget,
     agent_grants: grants,
     auto_limit_cents: cents(auto),
     hard_limit_cents: cents(hard),
@@ -194,6 +210,7 @@ export function Policies() {
     setTtl(String(policy.approval_ttl_seconds))
     setAgents(policy.allowed_agents.join(', '))
     setDrafts(loadGrants(policy))
+    setBudget(policy.refund_budget ?? null)
     setLoaded(rev)
   }
   function save() {
@@ -220,6 +237,15 @@ export function Policies() {
           <span className="badge-dot" />
           {initial.suspended ? '已暂停' : '执行保护已启用'}
         </span>
+        <button
+          type="button"
+          className="btn compact"
+          disabled={stale || !valid}
+          onClick={() => setShowBudget(true)}
+        >
+          <Wallet size={15} />
+          退款预算{nextBudget ? ' · 已设置' : ''}
+        </button>
         {admin && (
           <button
             className={'btn compact ' + (initial.suspended ? 'primary' : 'destructive')}
@@ -231,6 +257,20 @@ export function Policies() {
           </button>
         )}
       </section>
+      {showBudget && (
+        <BudgetDialog
+          names={names}
+          readOnly={names.filter((name) => limitsFor(proposed, name).readOnly)}
+          value={nextBudget}
+          revision={loaded}
+          admin={admin}
+          close={() => setShowBudget(false)}
+          apply={(value) => {
+            setBudget(value)
+            notify('退款预算已加入草稿，请保存策略后生效。')
+          }}
+        />
+      )}
       {stale && (
         <div className="alert warn">
           策略已更新。
@@ -273,6 +313,12 @@ export function Policies() {
           {!valid && (
             <Callout tone="danger">
               请检查金额、有效期（30 至 86400 秒）和 Agent 名单。自动额度不能高于硬上限。
+            </Callout>
+          )}
+          {(nextBudget || initial.refund_budget) && (
+            <Callout>
+              工作区 24 小时预算 · {cap(nextBudget?.workspace_cents)} ·{' '}
+              {Object.keys(nextBudget?.agent_cents ?? {}).length} 个 Agent 单独限额
             </Callout>
           )}
           {admin ? (
@@ -355,9 +401,17 @@ export function Policies() {
                   ['自动额度', money(cents(auto))],
                   ['硬上限', money(cents(hard))],
                   ['有效期', ttl + ' 秒'],
+                  ['工作区 24 小时预算', cap(nextBudget?.workspace_cents)],
+                  ...Object.entries(nextBudget?.agent_cents ?? {}).map(([agent, value]): [string, string] => [
+                    agent + ' · 24 小时',
+                    cap(value),
+                  ]),
                   ...names.map((name): [string, string] => [name, scopeLabel(proposed, name)]),
                 ]}
               />
+            )}
+            {confirm === 'save' && initial.refund_budget && !nextBudget && (
+              <Callout tone="warn">本次保存将关闭工作区和所有 Agent 的跨订单预算限制。</Callout>
             )}
             {error != null && <ErrorNote error={error} />}
           </div>

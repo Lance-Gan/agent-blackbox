@@ -35,7 +35,7 @@ docker compose up -d --build --wait
 | **按 Agent 设置只读权限和退款额度** | **比较版本的可靠性、违规、延迟与成本** |
 | [![策略管理](docs/images/policies.png)](docs/images/policies.png) | [![评估报告](docs/images/evaluation.png)](docs/images/evaluation.png) |
 
-[手机端审批预览](docs/images/mobile.png) · [重新生成截图](CONTRIBUTING.md#生成界面截图)
+[跨订单预算与预占](docs/refund-budgets.md) · [手机端审批预览](docs/images/mobile.png) · [重新生成截图](CONTRIBUTING.md#生成界面截图)
 
 ## 接入一个 Agent
 
@@ -83,7 +83,7 @@ flowchart LR
     DB --> Hook["签名通知与重试"]
 ```
 
-- **权限**。模型只提出一个工具调用建议，平台校验其与原始请求的一致性。按租户、角色、Agent、累计金额与策略版本控制执行。审批人不能审批自己的请求。写入前复核双方凭据。
+- **权限**。模型只提出一个工具调用建议，平台校验其与原始请求的一致性。按租户、角色、Agent、订单累计金额与策略版本控制执行。可为工作区和单个 Agent 设置滚动 24 小时总预算。审批人不能审批自己的请求。写入前复核双方凭据。
 - **恢复**。PostgreSQL 持久化任务、租约和检查点。超时 worker 不能继续提交旧结果。本地账本与事件原子写入。外部派发状态先落库，响应丢失后只查询原操作回执。
 - **审计**。事件按工作区排序并串接 SHA-256。回放重建已观察到的历史。沙箱复测读取历史输入和快照，在当前策略下重新运行，模型结果可能变化。
 - **部署**。Compose 与 [Kubernetes](docs/kubernetes.md) 部署分别为迁移、API 和 worker 配置不同数据库权限。支持 OIDC、短期令牌、PostgreSQL 行级策略、[Prometheus 指标与告警](docs/monitoring.md)和签名回调。SQLite 适合单机开发。

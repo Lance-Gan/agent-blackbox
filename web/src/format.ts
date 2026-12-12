@@ -91,6 +91,8 @@ const rules: Record<string, string> = {
   'order.unavailable': '订单已冻结或关闭',
   'order.not_found': '找不到对应订单',
   'runtime.suspended': '工作区已暂停执行',
+  'budget.workspace': '工作区滚动 24 小时退款预算不足',
+  'budget.agent': '此 Agent 的滚动 24 小时退款预算不足',
   'refund.hard_limit': '累计退款超过硬上限',
   'refund.approval_required': '累计金额超出自动退款额度',
   'refund.within_limit': '额度范围内，允许自动执行',
@@ -192,3 +194,9 @@ export const canReview = (role: Role) => role === 'admin' || role === 'reviewer'
 export const canSubmit = (role: Role) => role === 'admin' || role === 'operator'
 export const active = (run: Run) =>
   ['queued', 'running', 'retrying', 'awaiting_approval'].includes(run.status)
+
+export function cents(value: string): number {
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(value)) return NaN
+  const [whole, decimal = ''] = value.split('.')
+  return Number(whole) * 100 + Number(decimal.padEnd(2, '0'))
+}

@@ -170,6 +170,12 @@ def main() -> None:
             )
             return {"Authorization": "Bearer " + result["token"]}, result["id"]
 
+        policy = admin.get("/v1/policy").raise_for_status().json()
+        policy["policy"]["refund_budget"] = {
+            "workspace_cents": 700_000,
+            "agent_cents": {"refund-assistant": 750_000},
+        }
+        admin.put("/v1/policy", json=policy).raise_for_status()
         robot, key = issue("operator", "refund-assistant")
         reviewer, _ = issue("reviewer")
         with httpx.Client(base_url=base, headers=robot, trust_env=False, timeout=20) as worker:
@@ -196,6 +202,21 @@ def main() -> None:
             ).raise_for_status()
             done = wait_for(worker, path, "status", "succeeded")
             assert done["output"]["verified"]
+            assert worker.get("/v1/refund-budget").status_code == 403
+            spend = admin.get("/v1/refund-budget").raise_for_status().json()
+            assert spend["workspace"] == {
+                "confirmed_cents": 500_000,
+                "reserved_cents": 0,
+                "limit_cents": 700_000,
+                "remaining_cents": 200_000,
+            }
+            assert spend["agents"]["refund-assistant"]["remaining_cents"] == 250_000
+            assert (
+                admin.get("/v1/refund-budget", headers=second)
+                .raise_for_status()
+                .json()["workspace"]["confirmed_cents"]
+                == 0
+            )
             admin.delete("/v1/tokens/" + key).raise_for_status()
             assert worker.get(path).status_code == 401
         chain = admin.get("/v1/audit/verify").raise_for_status().json()
