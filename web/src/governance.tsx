@@ -383,6 +383,7 @@ export function Policies() {
 
 type Integrity = { valid: boolean; checked: number; hash?: string; first_invalid: number | null }
 export function Audit() {
+  const { me } = useWorkspace()
   const page = useApi<AuditEvent[]>('/v1/events?limit=200&descending=true')
   const [selected, setSelected] = useState<AuditEvent | null>(null)
   const [query, setQuery] = useState('')
@@ -434,11 +435,27 @@ export function Audit() {
               </strong>
               <small>验证到此次校验的末尾序号。建议将摘要另存至独立存储。</small>
             </span>
-            {integrity.hash && (
+            {integrity.valid && integrity.hash && (
               <span className="copy-label">
                 <code>{integrity.hash.slice(0, 14)}…</code>
                 <CopyButton value={integrity.hash} />
               </span>
+            )}
+            {integrity.valid && integrity.hash && (
+              <button
+                className="btn compact"
+                onClick={() =>
+                  exportJson('checkpoint-' + me.tenant + '-' + integrity.checked, {
+                    format: 'agent-blackbox-audit-v1',
+                    tenant: me.tenant,
+                    sequence: integrity.checked,
+                    hash: integrity.hash,
+                  })
+                }
+              >
+                <Download size={14} />
+                保存校验摘要
+              </button>
             )}
           </div>
         )}

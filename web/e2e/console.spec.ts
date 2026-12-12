@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 async function open(page: Page) {
   const errors: string[] = []
@@ -60,6 +61,16 @@ test('reject and block, search, verify event chain, export', async ({ page }) =>
   await page.getByRole('link', { name: '审计日志' }).click()
   await page.getByRole('button', { name: '校验完整性' }).click()
   await expect(page.getByText('哈希链校验通过', { exact: false })).toBeVisible()
+  const checkpoint = page.waitForEvent('download')
+  await page.getByRole('button', { name: '保存校验摘要' }).click()
+  const saved = JSON.parse(await readFile(await (await checkpoint).path(), 'utf-8'))
+  const proof = await (await page.request.get('/v1/audit/verify')).json()
+  expect(saved).toEqual({
+    format: 'agent-blackbox-audit-v1',
+    tenant: 'demo',
+    sequence: proof.checked,
+    hash: proof.hash,
+  })
   const file = page.waitForEvent('download')
   await page.getByRole('button', { name: '导出当前列表' }).click()
   expect((await file).suggestedFilename()).toBe('audit.json')

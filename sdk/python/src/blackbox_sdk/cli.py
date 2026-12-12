@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .audit import AuditIntegrityError, export_audit, verify_export
 from .client import Blackbox, BlackboxError
 
 
@@ -23,6 +24,20 @@ def arguments() -> argparse.ArgumentParser:
     commands = root.add_subparsers(dest="action", required=True)
     commands.add_parser("whoami")
     commands.add_parser("verify", help="Verify the tenant audit chain")
+    export = commands.add_parser(
+        "audit-export", help="Export an entire verified workspace prefix to NDJSON"
+    )
+    export.add_argument("file", type=Path)
+    export.add_argument(
+        "--checkpoint", type=Path, help="Write the corresponding head to a separate new file"
+    )
+    audit_check = commands.add_parser(
+        "audit-check", help="Offline verification, no server or token required"
+    )
+    audit_check.add_argument("file", type=Path)
+    audit_check.add_argument(
+        "--checkpoint", type=Path, help="Verify the prefix against a trusted saved head"
+    )
     tasks = commands.add_parser("runs")
     tasks.add_argument("--status")
     tasks.add_argument("--limit", type=int, default=50)
@@ -87,6 +102,8 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.me()
     if verb == "verify":
         return client.verify_audit()
+    if verb == "audit-export":
+        return export_audit(client, args.file, checkpoint=args.checkpoint)
     if verb == "runs":
         return client.list_runs(status=args.status, limit=args.limit, offset=args.offset)
     if verb in ("refund", "lookup", "replay"):
@@ -152,10 +169,13 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
 def main() -> int:
     args = arguments().parse_args()
     try:
-        client = Blackbox(
-            args.url, token=None if args.demo else os.environ.get("BB_TOKEN"), demo=args.demo
-        )
-        result = execute(client, args)
+        if args.action == "audit-check":
+            result = verify_export(args.file, checkpoint=args.checkpoint)
+        else:
+            client = Blackbox(
+                args.url, token=None if args.demo else os.environ.get("BB_TOKEN"), demo=args.demo
+            )
+            result = execute(client, args)
         if result is not None:
             print(json.dumps(result, ensure_ascii=False, indent=None if args.compact else 2))
         if isinstance(result, dict) and (
@@ -172,6 +192,9 @@ def main() -> int:
         ):
             return 3
         return 0
+    except AuditIntegrityError as exc:
+        print(json.dumps({"valid": False, "code": exc.code, "first_invalid": exc.sequence}))
+        return 3
     except KeyboardInterrupt:
         return 130
     except BlackboxError as exc:

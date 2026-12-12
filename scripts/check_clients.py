@@ -77,11 +77,20 @@ def check(directory: Path, python: Path, node: Path) -> None:
         trace = cli("trace", submitted["id"])
         assert sum(event["kind"] == "gateway.executed" for event in trace) == 1
         assert cli("verify")["valid"]
+        exported = cli("audit-export", "history.ndjson", "--checkpoint", "anchor.json")
+        assert exported["valid"] and exported["checked"] >= len(trace)
         events = py("print(json.dumps(next(bb.stream(after=0))))")
         assert events["sequence"] == 1
         report = cli("evaluate", "--key", "sdk:experiment", "--wait")
         assert report["status"] == "completed" and report["summary"]["candidate"]["count"] == 16
         print("PASS · wheel + npm tarball + CLI observed one approved and verified write")
+
+    # The HTTP server has stopped and no credential is passed to the verifier.
+    checked = run(
+        str(python / "bin/blackbox"), "audit-check", "history.ndjson", "--checkpoint", "anchor.json"
+    )
+    assert checked["valid"] and checked["independently_pinned_through"] == exported["checked"]
+    print("PASS · independent offline CLI verification after server shutdown")
 
 
 def main() -> None:

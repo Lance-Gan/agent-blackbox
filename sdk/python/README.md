@@ -25,6 +25,8 @@ blackbox --demo trace "$RUN_ID"
 blackbox --demo replay "$RUN_ID" --key ticket-42:retry --fault timeout_once --wait
 blackbox --demo evaluate --key exp-42 --wait
 blackbox --demo verify
+blackbox --demo audit-export history.ndjson --checkpoint head.json
+blackbox audit-check history.ndjson --checkpoint head.json
 ```
 
-CLI 通过 `BB_URL`、`BB_TOKEN` 读取连接和凭据。显式 `--demo` 忽略环境中的令牌。常规输出为 JSON，`trace --follow --after 123` 输出 JSON Lines。退出码 1 表示 API 失败，2 表示参数、传输读取或等待错误，3 表示工作流被拦截、失败、待核对或哈希校验未通过。
+CLI 通过 `BB_URL`、`BB_TOKEN` 读取连接和凭据。显式 `--demo` 忽略环境中的令牌。常规输出为 JSON，`trace --follow --after 123` 输出 JSON Lines。`audit-check` 无需服务连接或令牌，详见[离线审计](../../docs/audit.md)。退出码 1 表示 API 失败，2 表示参数、传输读取或等待错误，3 表示工作流被拦截、失败、待核对或哈希校验未通过。
