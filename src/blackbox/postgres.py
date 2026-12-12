@@ -99,7 +99,13 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
         "GRANT SELECT (id, tenant, subject, role, agent, expires_at, revoked_at), "
         "UPDATE (created_at) ON credentials TO blackbox_worker"
     )
-    conn.execute("GRANT SELECT, UPDATE ON runs, evaluations, audit_heads TO blackbox_worker")
+    conn.execute("GRANT SELECT, UPDATE ON evaluations, audit_heads TO blackbox_worker")
+    # Worker checkpoints never change a request's identity, routing or reservation.
+    conn.execute(
+        "GRANT SELECT, UPDATE (status, step, attempt, retries, error, snapshot, proposal, "
+        "decision, simulation, approval_id, dispatched_at, exposure_until, receipt, output, "
+        "usage, lease, lease_until, due_at, updated_at, finished_at) ON runs TO blackbox_worker"
+    )
     conn.execute("GRANT SELECT, INSERT, UPDATE (state) ON approvals TO blackbox_worker")
     conn.execute("GRANT SELECT, UPDATE (version, refunded_cents) ON orders TO blackbox_worker")
     conn.execute("GRANT SELECT, INSERT ON ledger_entries TO blackbox_worker")

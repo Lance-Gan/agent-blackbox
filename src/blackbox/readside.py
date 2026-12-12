@@ -11,6 +11,7 @@ from .schema import Approval, AuditHead, Event, Run, WorkerHeartbeat
 RUN_FIELDS = (
     "id",
     "submitter",
+    "refund_reference_hash",
     "intent",
     "target",
     "model",
@@ -87,7 +88,15 @@ def audit_sequence(db: Database, actor: Actor) -> int:
 # configuration, reviewer comments or evidence through its own execution trace.
 # New event kinds expose only the step and status until explicitly reviewed.
 _AGENT_FIELDS: dict[str, set[str]] = {
-    "run.queued": {"input", "model", "sandbox", "fault", "source", "snapshot_event"},
+    "run.queued": {
+        "input",
+        "model",
+        "sandbox",
+        "fault",
+        "source",
+        "snapshot_event",
+        "refund_reference_hash",
+    },
     "order.read": {"input", "output"},
     "plan.created": {"input", "output", "usage"},
     "policy.checked": {"output"},

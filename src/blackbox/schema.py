@@ -9,6 +9,7 @@ from sqlalchemy import (
     Index,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -79,6 +80,14 @@ class Run(Base):
         Index("ix_runs_list", "tenant", "created_at", "id"),
         Index("ix_runs_review", "tenant", "status"),
         Index("ix_runs_exposure", "tenant", "exposure_until"),
+        Index(
+            "uq_runs_refund_reference",
+            "tenant",
+            "refund_reference_hash",
+            unique=True,
+            postgresql_where=text("refund_reference_hash IS NOT NULL"),
+            sqlite_where=text("refund_reference_hash IS NOT NULL"),
+        ),
     )
     id: Mapped[str] = mapped_column(primary_key=True)
     tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
@@ -86,6 +95,7 @@ class Run(Base):
     credential: Mapped[str | None]
     request_key: Mapped[str]
     request_hash: Mapped[str]
+    refund_reference_hash: Mapped[str | None] = mapped_column(String(64))
     intent: Mapped[Data] = mapped_column(JSON)
     target: Mapped[str]
     model: Mapped[str]

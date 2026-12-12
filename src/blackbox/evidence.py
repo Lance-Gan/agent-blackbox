@@ -117,6 +117,7 @@ def matches(session: Session, run: Run, approval: Approval, *, approved: bool) -
             previous.version,
             run.target,
             run.id,
+            refund_reference_hash=run.refund_reference_hash,
             review_required=True,
         )
         if (
@@ -136,6 +137,11 @@ def matches(session: Session, run: Run, approval: Approval, *, approved: bool) -
             "target": run.target,
             "proposal": run.proposal,
             "submitter": run.submitter,
+            **(
+                {"refund_reference_hash": run.refund_reference_hash}
+                if run.refund_reference_hash
+                else {}
+            ),
         }
         if digest(proof) != digest(displayed):
             return False

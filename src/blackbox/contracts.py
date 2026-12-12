@@ -105,6 +105,7 @@ class RunView(Contract):
 
     id: Slug
     submitter: str
+    refund_reference_hash: Hash | None
     intent: Intent
     target: str
     model: Literal["local-v2", "remote"]
@@ -141,6 +142,7 @@ class RunPage(Contract):
 
 
 class Evidence(Contract):
+    refund_reference_hash: Hash | None = None
     intent: Intent
     snapshot: Snapshot
     decision: Decision

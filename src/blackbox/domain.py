@@ -35,6 +35,15 @@ def digest(data: object) -> str:
     return hashlib.sha256(canonical(data).encode()).hexdigest()
 
 
+def reference_hash(tenant: str, reference: str) -> str:
+    """Stable across submitting identities, distinct across workspaces."""
+    if not isinstance(reference, str) or not re.fullmatch(
+        r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}", reference
+    ):
+        raise Problem("refund_reference_invalid", "Invalid refund reference", 422)
+    return digest(["refund-reference-v1", tenant, reference])
+
+
 def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -223,7 +232,10 @@ class RefundBudget(Contract):
 
 
 class Policy(Contract):
-    # Preserve pre-budget fingerprints when the optional feature is disabled.
+    # Preserve historical fingerprints while optional controls are disabled.
+    require_refund_reference: bool = Field(
+        default=False, strict=True, exclude_if=lambda value: not value
+    )
     refund_budget: RefundBudget | None = Field(default=None, exclude_if=lambda value: value is None)
     auto_limit_cents: Money = 100_000
     hard_limit_cents: Money = 1_000_000

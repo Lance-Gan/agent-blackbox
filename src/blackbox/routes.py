@@ -36,6 +36,7 @@ from .domain import (
     Tool,
     canonical,
     now_ms,
+    reference_hash,
 )
 from .gateway import snapshot_of
 from .identity import DEMO_AGENT, authenticate, describe_key, human, issue, revoke
@@ -80,7 +81,12 @@ def commands(request: Request) -> Commands:
     return Commands(db_for(request), config_for(request))
 
 
+class RefundLookup(Contract):
+    refund_reference: Slug
+
+
 class RunRequest(Contract):
+    refund_reference: Slug | None = None
     intent: Intent
     sandbox: bool = False
     fault: Fault = Fault.NONE
@@ -208,11 +214,36 @@ def submit(
     if config_for(request).mode == "demo" and actor.tenant == "demo" and actor.credential is None:
         actor = DEMO_AGENT
     run, created = commands(request).submit(
-        actor, body.intent, key, sandbox=body.sandbox, fault=body.fault, model=body.model
+        actor,
+        body.intent,
+        key,
+        sandbox=body.sandbox,
+        fault=body.fault,
+        model=body.model,
+        refund_reference=body.refund_reference,
     )
     if not created:
         response.status_code = 200
     return describe_run(run)
+
+
+@router.post(
+    "/refunds/resolve",
+    tags=["Execution"],
+    response_model=views.RunView,
+    response_model_exclude_unset=True,
+)
+def resolve_refund(request: Request, actor: Principal, body: RefundLookup) -> Data:
+    """Find the visible original operation without submitting another payment."""
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        run = session.scalar(
+            runs_query(actor).where(
+                Run.refund_reference_hash == reference_hash(actor.tenant, body.refund_reference)
+            )
+        )
+        if not run:
+            raise Problem("run_not_found", "Run not found", 404)
+        return describe_run(run)
 
 
 @router.get(

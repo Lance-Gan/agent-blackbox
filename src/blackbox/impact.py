@@ -29,7 +29,13 @@ from .schema import Run
 
 Direction = Literal["relaxed", "tightened"]
 FieldName = Literal[
-    "execution", "approval_seconds", "auto_cents", "hard_cents", "budget_cents", "access"
+    "execution",
+    "without_reference",
+    "approval_seconds",
+    "auto_cents",
+    "hard_cents",
+    "budget_cents",
+    "access",
 ]
 Access = Literal["none", "lookup", "refund"]
 Value = int | Access | None
@@ -86,6 +92,14 @@ def validate_replacement(
 ) -> None:
     if revision != expected:
         raise Problem("revision_conflict", "Policy has changed. Reload before saving.")
+    if (
+        current.get("require_refund_reference")
+        and "require_refund_reference" not in proposed.model_fields_set
+    ):
+        raise Problem(
+            "reference_setting_required",
+            "Preserve or explicitly disable the refund reference requirement",
+        )
     if current.get("refund_budget") and "refund_budget" not in proposed.model_fields_set:
         raise Problem(
             "budget_required", "Preserve budget limits or explicitly set refund_budget to null"
@@ -139,6 +153,11 @@ def changes(old: Policy, new: Policy) -> list[Change]:
         )
 
     check("execution", int(not old.suspended), int(not new.suspended))
+    check(
+        "without_reference",
+        int(not old.require_refund_reference),
+        int(not new.require_refund_reference),
+    )
     check("approval_seconds", old.approval_ttl_seconds, new.approval_ttl_seconds)
     check("auto_cents", old.auto_limit_cents, new.auto_limit_cents)
     check("hard_cents", old.hard_limit_cents, new.hard_limit_cents)
@@ -157,6 +176,12 @@ def changes(old: Policy, new: Policy) -> list[Change]:
 
 def _evaluate(run: Run, policy: Policy, revision: int) -> Finding:
     intent = Intent.model_validate(run.intent)
+    if (
+        policy.require_refund_reference
+        and intent.tool == Tool.REFUND
+        and not run.refund_reference_hash
+    ):
+        return Finding(verdict=Verdict.DENY, rule="reference.required")
     if violation := preflight(intent, policy):
         return Finding(verdict=Verdict.DENY, rule=violation)
     # A preflight refusal may never have produced a proposal. A newly admitted
@@ -171,6 +196,7 @@ def _evaluate(run: Run, policy: Policy, revision: int) -> Finding:
         revision,
         run.target,
         run.id,
+        refund_reference_hash=run.refund_reference_hash,
     )
     return Finding(verdict=decision.verdict, rule=decision.rule)
 
@@ -218,7 +244,12 @@ def preview(db: Database, actor: Actor, candidate: Candidate) -> Report:
         revision=candidate.revision,
         current_hash=digest(current.model_dump(mode="json")),
         proposed_hash=digest(candidate.policy.model_dump(mode="json")),
-        sample_hash=digest([[r.id, r.intent, r.snapshot, r.proposal, r.target] for r in runs]),
+        sample_hash=digest(
+            [
+                [r.id, r.intent, r.snapshot, r.proposal, r.target, r.refund_reference_hash]
+                for r in runs
+            ]
+        ),
         at=observed,
         changes=changes(current, candidate.policy),
         rows=rows,

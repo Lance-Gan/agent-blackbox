@@ -32,6 +32,17 @@ def verify() -> None:
     try:
         with db.transaction() as session:
             assert session.scalar(text("SELECT current_user")) == role
+            for column in (
+                "tenant",
+                "intent",
+                "refund_reference_hash",
+                "submitter",
+                "request_hash",
+                "target",
+            ):
+                assert not session.scalar(
+                    text("SELECT has_column_privilege('runs',:name,'UPDATE')"), {"name": column}
+                )
             assert not session.scalar(
                 text(
                     "SELECT has_table_privilege('deployment','UPDATE') OR has_table_privilege('deployment','INSERT')"

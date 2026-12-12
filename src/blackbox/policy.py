@@ -53,10 +53,12 @@ def decide(
     operation_id: str,
     *,
     review_required: bool = False,
+    refund_reference_hash: str | None = None,
 ) -> Decision:
     fingerprint = digest(
         {
             "operation": operation_id,
+            **({"refund_reference_hash": refund_reference_hash} if refund_reference_hash else {}),
             "intent": intent.model_dump(),
             "snapshot": snap.model_dump(),
             "proposal": proposal.model_dump(),
@@ -74,6 +76,13 @@ def decide(
 
     if violation := preflight(intent, rules):
         return result(Verdict.DENY, violation)
+    if (
+        intent.tool == Tool.REFUND
+        and rules.require_refund_reference
+        and target not in {"sandbox", "evaluation"}
+        and not refund_reference_hash
+    ):
+        return result(Verdict.DENY, "reference.required")
     if snap.order_id != intent.order_id:
         return result(Verdict.DENY, "order.mismatch")
     if (intent.tool, intent.order_id, intent.amount_cents) != (

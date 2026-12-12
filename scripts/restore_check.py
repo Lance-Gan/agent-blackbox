@@ -166,6 +166,30 @@ def fresh_cluster(
                 path = "/v1/runs/" + completed["id"]
                 assert restored.get(path, headers=other).status_code == 404
                 assert get(path)["output"] == completed["output"]
+                reference = {"refund_reference": "return-case-a"}
+                resolved = (
+                    restored.post("/v1/refunds/resolve", json=reference).raise_for_status().json()
+                )
+                assert (
+                    resolved["id"] == completed["id"]
+                    and resolved["receipt"] == completed["receipt"]
+                )
+                assert (
+                    restored.post("/v1/refunds/resolve", headers=other, json=reference).status_code
+                    == 404
+                )
+                handover = restored.post(
+                    "/v1/runs",
+                    headers={"Idempotency-Key": "handover-after-restore"},
+                    json={**reference, "intent": completed["intent"]},
+                )
+                assert (
+                    handover.status_code == 409
+                    and handover.json()["code"] == "refund_reference_taken"
+                )
+                print(
+                    "PASS · cross-submitter refund reference resolved and duplicate blocked after restore"
+                )
                 waiting = "/v1/runs/" + pending["id"]
                 assert get(waiting)["status"] == "awaiting_approval"
                 assert get("/v1/refund-budget")["workspace"]["remaining_cents"] == 200_000
@@ -187,7 +211,10 @@ def fresh_cluster(
                     restored.post(
                         "/v1/runs",
                         headers={"Idempotency-Key": "restore-over-budget"},
-                        json={"intent": {"order_id": "ORD-9042", "amount_cents": 1}},
+                        json={
+                            "refund_reference": "return-case-c",
+                            "intent": {"order_id": "ORD-9042", "amount_cents": 1},
+                        },
                     )
                     .raise_for_status()
                     .json()

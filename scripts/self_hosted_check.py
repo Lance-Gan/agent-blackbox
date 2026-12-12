@@ -213,6 +213,7 @@ def main() -> None:
             return {"Authorization": "Bearer " + result["token"]}, result["id"]
 
         policy = admin.get("/v1/policy").raise_for_status().json()
+        policy["policy"]["require_refund_reference"] = True
         policy["policy"]["refund_budget"] = {
             "workspace_cents": 700_000,
             "agent_cents": {"refund-assistant": 750_000},
@@ -225,9 +226,31 @@ def main() -> None:
         robot, key = issue("operator", "refund-assistant")
         reviewer, _ = issue("reviewer")
         with httpx.Client(base_url=base, headers=robot, trust_env=False, timeout=20) as worker:
-            body = {"intent": {"order_id": "ORD-7829", "amount_cents": 500000}}
+            body = {
+                "refund_reference": "return-case-a",
+                "intent": {"order_id": "ORD-7829", "amount_cents": 500000},
+            }
             headers = {"Idempotency-Key": "self-hosted-refund"}
+            missing = worker.post("/v1/runs", headers=headers, json={"intent": body["intent"]})
+            assert (
+                missing.status_code == 422 and missing.json()["code"] == "refund_reference_required"
+            )
             response = worker.post("/v1/runs", headers=headers, json=body).raise_for_status().json()
+            competing = admin.post(
+                "/v1/runs", headers={"Idempotency-Key": "case-handover"}, json=body
+            )
+            assert (
+                competing.status_code == 409
+                and competing.json()["code"] == "refund_reference_taken"
+            )
+            reference = {"refund_reference": body["refund_reference"]}
+            assert (
+                worker.post("/v1/refunds/resolve", json=reference).raise_for_status().json()["id"]
+                == response["id"]
+            )
+            assert (
+                admin.post("/v1/refunds/resolve", headers=second, json=reference).status_code == 404
+            )
             path = "/v1/runs/" + response["id"]
             assert admin.get(path, headers=second).status_code == 404
             assert (
@@ -327,7 +350,10 @@ def main() -> None:
         # A second task waiting for independent review must survive a complete cluster loss.
         submission = {
             "headers": {"Idempotency-Key": "pending-when-backed-up"},
-            "json": {"intent": {"order_id": "ORD-7829", "amount_cents": 200_000}},
+            "json": {
+                "refund_reference": "return-case-b",
+                "intent": {"order_id": "ORD-7829", "amount_cents": 200_000},
+            },
         }
         queued = admin.post("/v1/runs", **submission).raise_for_status().json()
         pending_path = "/v1/runs/" + queued["id"]

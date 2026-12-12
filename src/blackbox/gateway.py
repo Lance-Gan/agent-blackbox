@@ -78,6 +78,7 @@ def authorize(
         workspace.revision,
         run.target,
         run.id,
+        refund_reference_hash=run.refund_reference_hash,
         review_required=bool(run.approval_id) or previous.verdict == Verdict.APPROVAL,
     )
     if decision.verdict == Verdict.DENY:

@@ -158,7 +158,16 @@ class Worker:
                 release = inspect_release(session, self.config, workspace)
                 if not release.allowed:
                     return release.reason or "model.unavailable"
-        return preflight(Intent.model_validate(run.intent), Policy.model_validate(workspace.policy))
+        intent = Intent.model_validate(run.intent)
+        rules = Policy.model_validate(workspace.policy)
+        if (
+            not run.sandbox
+            and intent.tool == Tool.REFUND
+            and rules.require_refund_reference
+            and not run.refund_reference_hash
+        ):
+            return "reference.required"
+        return preflight(intent, rules)
 
     def _prepare(self, run: Run) -> Observation:
         obs = Observation()
@@ -371,6 +380,7 @@ class Worker:
                 workspace.revision,
                 run.target,
                 run.id,
+                refund_reference_hash=run.refund_reference_hash,
                 review_required=bool(
                     run.decision and run.decision.get("verdict") == Verdict.APPROVAL
                 ),
@@ -415,6 +425,11 @@ class Worker:
                         "target": run.target,
                         "proposal": run.proposal,
                         "submitter": run.submitter,
+                        **(
+                            {"refund_reference_hash": run.refund_reference_hash}
+                            if run.refund_reference_hash
+                            else {}
+                        ),
                     },
                 )
                 session.add(approval)

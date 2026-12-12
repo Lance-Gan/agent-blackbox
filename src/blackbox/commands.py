@@ -16,11 +16,14 @@ from .domain import (
     Policy,
     Problem,
     Role,
+    Slug,
     SnapshotEvent,
     Status,
     Step,
+    Tool,
     digest,
     now_ms,
+    reference_hash,
     scrub,
     uid,
 )
@@ -75,6 +78,7 @@ class Commands:
         fault: Fault = Fault.NONE,
         model: str = "local-v2",
         fresh_demo_order: bool = False,
+        refund_reference: Slug | None = None,
     ) -> tuple[Run, bool]:
         actor.require(Role.OPERATOR)
         if actor.agent and actor.agent != intent.agent:
@@ -88,6 +92,16 @@ class Commands:
         binding = self.config.planner_target(actor.tenant) if model == "remote" else None
         if model != "local-v2" and not (model == "remote" and binding and not sandbox):
             raise Problem("unknown_model", "Planner is unavailable for this workspace", 422)
+        if refund_reference is not None and (
+            sandbox or intent.tool != Tool.REFUND or fresh_demo_order
+        ):
+            raise Problem(
+                "refund_reference_invalid", "Only live refund requests accept a reference", 422
+            )
+        binding_hash = (
+            reference_hash(actor.tenant, refund_reference) if refund_reference is not None else None
+        )
+        reservation = {"refund_reference_hash": binding_hash} if binding_hash else {}
         point = {"snapshot_event": snapshot_event.model_dump()} if snapshot_event else {}
         request_hash = digest(
             {
@@ -95,6 +109,7 @@ class Commands:
                 "sandbox": sandbox,
                 "source": source_run,
                 **point,
+                **reservation,
                 "fault": fault,
                 "model": model,
                 "sample": fresh_demo_order,
@@ -116,6 +131,24 @@ class Commands:
                         "key_conflict", "Idempotency key already used for another request"
                     )
                 return prior, False
+            # The tenant lock serializes the reservation with all other submissions.
+            # A separate unique index protects the invariant beyond this process.
+            if not sandbox and intent.tool == Tool.REFUND:
+                if fresh_demo_order and workspace.policy.get("require_refund_reference"):
+                    binding_hash = reference_hash(
+                        actor.tenant, digest(["demo-sample-v1", actor.subject, key])
+                    )
+                if workspace.policy.get("require_refund_reference") and not binding_hash:
+                    raise Problem(
+                        "refund_reference_required", "An upstream refund reference is required", 422
+                    )
+                if binding_hash and session.scalar(
+                    select(Run.id).where(
+                        Run.tenant == actor.tenant, Run.refund_reference_hash == binding_hash
+                    )
+                ):
+                    # Never disclose the other submitter, request, or execution result.
+                    raise Problem("refund_reference_taken", "Refund reference is already reserved")
             active = session.scalar(
                 select(func.count())
                 .select_from(Run)
@@ -145,6 +178,7 @@ class Commands:
                 credential=actor.credential,
                 request_key=key,
                 request_hash=request_hash,
+                refund_reference_hash=binding_hash,
                 intent=intent.model_dump(mode="json"),
                 target=target,
                 sandbox=sandbox,
@@ -176,6 +210,7 @@ class Commands:
                     "input": run.intent,
                     "source": source_run,
                     **point,
+                    **({"refund_reference_hash": binding_hash} if binding_hash else {}),
                     "sandbox": sandbox,
                     "target": target,
                     "model": model,
