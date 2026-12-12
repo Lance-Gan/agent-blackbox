@@ -10,7 +10,7 @@ import {
   SquareTerminal,
 } from 'lucide-react'
 import { refresh, request, useApi } from './api'
-import { clock, roles, shortId } from './format'
+import { clock, explain, roles, shortId } from './format'
 import {
   Callout,
   CopyButton,
@@ -25,7 +25,7 @@ import {
 } from './ui'
 import { examples } from './examples'
 import { DeliveryHistory } from './DeliveryHistory'
-import type { Token, Role } from './types'
+import type { ReleaseStatus, Token, Role } from './types'
 
 export function Settings() {
   const { me, board } = useWorkspace()
@@ -85,11 +85,15 @@ export function Settings() {
               ['执行器心跳', board.worker_seen ? clock(board.worker_seen, true) : '尚未接收'],
             ]}
           />
-          <Callout>
-            {me.mode === 'demo'
-              ? '演示工作区不启用外部业务连接、付费模型及令牌签发。'
-              : '模型、网关和 Webhook 端点由部署环境配置。'}
-          </Callout>
+          {me.remote_model ? (
+            <ReleaseNotice />
+          ) : (
+            <Callout>
+              {me.mode === 'demo'
+                ? '演示工作区不启用外部业务连接、付费模型及令牌签发。'
+                : '模型、网关和 Webhook 端点由部署环境配置。'}
+            </Callout>
+          )}
         </section>
       </div>
       {!demo && me.role === 'admin' && (
@@ -99,6 +103,33 @@ export function Settings() {
         </>
       )}
     </>
+  )
+}
+
+function ReleaseNotice() {
+  const release = useApi<ReleaseStatus>('/v1/model-release', true, 15000)
+  if (release.error) return <ErrorNote error={release.error} />
+  const state = release.data
+  if (!state) return <Callout>正在核对模型上线条件</Callout>
+  return (
+    <Callout tone={state.state === 'approved' ? 'success' : 'warn'}>
+      <strong>
+        {state.state === 'approved'
+          ? '远程模型已通过上线检查'
+          : state.state === 'open'
+            ? '远程模型未启用强制检查'
+            : '远程模型暂停使用'}
+      </strong>
+      {state.reason && <div>{explain(state.reason)}</div>}
+      {state.failed_checks?.length ? <div>未通过 · {state.failed_checks.join('、')}</div> : null}
+      {state.pin && (
+        <div title={state.pin.event_hash}>
+          评估 {shortId(state.pin.evaluation_id)}
+          {state.expires_at ? ' · ' + clock(state.expires_at, true) + ' 到期' : ''}
+        </div>
+      )}
+      {!state.required && state.state === 'open' && <div>可在部署配置中要求验证已审核的评估记录。</div>}
+    </Callout>
   )
 }
 

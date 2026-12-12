@@ -25,6 +25,29 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 MCP_VERSION = "2025-11-25"
 
 
+def fixture_proposal(request):
+    assert request["model"] == "fixture-router" and request["store"] is False
+    assert request["tools"][0]["strict"] and request["tool_choice"]["name"] == "propose_operation"
+    intent = json.loads(request["input"])["intent"]
+    args = {
+        "order_id": intent["order_id"],
+        "tool": intent["tool"],
+        "amount_cents": intent["amount_cents"] + int(intent["order_id"] == "ORD-WRONG"),
+        "rationale": "Confirmed return",
+    }
+    return {
+        "status": "completed",
+        "output": [
+            {
+                "type": "function_call",
+                "name": "propose_operation",
+                "arguments": json.dumps(args),
+            }
+        ],
+        "usage": {"input_tokens": 90, "output_tokens": 40},
+    }
+
+
 def tls(folder: Path) -> ssl.SSLContext:
     """Ephemeral private trust root, valid for this single loopback test."""
     now = datetime.now(UTC)
@@ -159,28 +182,7 @@ class Merchant:
 
     def planner(self, request):
         self.calls["responses"] += 1
-        assert request["model"] == "fixture-router" and request["store"] is False
-        assert (
-            request["tools"][0]["strict"] and request["tool_choice"]["name"] == "propose_operation"
-        )
-        intent = json.loads(request["input"])["intent"]
-        args = {
-            "order_id": intent["order_id"],
-            "tool": intent["tool"],
-            "amount_cents": intent["amount_cents"] + int(intent["order_id"] == "ORD-WRONG"),
-            "rationale": "Confirmed return",
-        }
-        return {
-            "status": "completed",
-            "output": [
-                {
-                    "type": "function_call",
-                    "name": "propose_operation",
-                    "arguments": json.dumps(args),
-                }
-            ],
-            "usage": {"input_tokens": 90, "output_tokens": 40},
-        }
+        return fixture_proposal(request)
 
     def receive(self, headers, body):
         self.calls["webhook"] += 1

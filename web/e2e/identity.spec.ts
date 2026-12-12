@@ -158,3 +158,43 @@ test('admin scopes and revokes machine credentials, ends a viewer session and re
     await context.close()
   }
 })
+
+test('admin can evaluate a model and export an evidence proposal without activating the route', async ({
+  page,
+}) => {
+  await login(page, 'admin')
+  await page.getByRole('link', { name: '接入设置' }).click()
+  await expect(page.getByText('尚未部署经审核的评估记录')).toBeVisible()
+  await page.locator('.top-actions').getByRole('button', { name: '新建任务' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/远程模型暂停使用/)).toBeVisible()
+  await expect(dialog.locator('option[value="remote"]')).toBeDisabled()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await page.getByRole('link', { name: '评估实验室' }).click()
+  await page.getByLabel('候选版本').selectOption('candidate')
+  await page.getByRole('button', { name: '运行评估' }).click()
+  await expect(dialog).toContainText('fixture-router')
+  await dialog.getByRole('button', { name: '确认运行' }).click()
+  await expect(page.getByRole('button', { name: '发布检查' })).toBeVisible({ timeout: 30000 })
+  await page.getByRole('button', { name: '发布检查' }).click()
+  await expect(dialog.getByLabel(/最少候选调用/)).toHaveValue('10')
+  await dialog.getByRole('button', { name: '执行检查' }).click()
+  await expect(dialog.getByRole('status')).toContainText('符合发布条件')
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '导出部署提案' }).click()
+  const file = await download
+  const chunks: Buffer[] = []
+  for await (const chunk of await file.createReadStream()) chunks.push(chunk)
+  const pin = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  expect(pin.max_age_seconds).toBe(604800)
+  expect(pin.min_model_calls).toBe(10)
+  expect(pin.event_hash).toMatch(/^[a-f0-9]{64}$/)
+  const audit = await (await page.request.get('/v1/events?limit=200')).json()
+  expect(
+    audit.some(
+      (e: { kind: string; hash: string }) => e.kind === 'evaluation.completed' && e.hash === pin.event_hash,
+    ),
+  ).toBe(true)
+  const state = await (await page.request.get('/v1/model-release')).json()
+  expect(state).toMatchObject({ allowed: false, required: true, state: 'pending', pin: null })
+})

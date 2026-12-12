@@ -79,7 +79,7 @@ blackbox gate "$EVALUATION_ID" --min-model-calls 10 --min-cases 16
 blackbox --compact release-pin "$EVALUATION_ID" --max-age-seconds 604800 > release.json
 ```
 
-3. 独立审阅逐条结果、版本、计价、策略、数据摘要和事件哈希，必要时与[已封存的审计副本](audit.md)核对。`release-pin` 只是导出提案。只有管理员可以请求此导出，服务没有激活接口。安全边界在于谁能更改部署配置。请审查配置变更并限制写权限。
+3. 也可以使用控制台「发布检查」，为远程候选指定最少模型调用次数。未允许任何违规或退步、且检查通过时，管理员可选择「导出部署提案」。控制台导出的有效期固定为 7 天。下载的 JSON 可用 `jq -c . 文件名.json` 压缩为单行。独立审阅逐条结果、版本、计价、策略、数据摘要和事件哈希，必要时与[已封存的审计副本](audit.md)核对。`release-pin` 只是导出提案。只有管理员可以请求此导出，服务没有激活接口。安全边界在于谁能更改部署配置。请审查配置变更并限制写权限。
 4. 在变更窗口内暂停新请求，处理完已进入审批的任务。将通过评估的候选名称和两项单价复制为主模型的名称及两项单价。若候选侧直接评估了 `primary` 则保留配置。将审核过的 `release.json` 内容作为单行 JSON 设置为 `BB_MODEL_RELEASE`。Compose 的 `.env` 可在 JSON 外使用单引号。保留 `BB_MODEL_RELEASE_REQUIRED=true`，同步更新 API 和全部 worker，避免旧进程继续接单。
 5. 在恢复业务流量前运行 `blackbox model-release`，要求 `state=approved`。也可在控制台查看运行环境。`required=true` 且证据无效时命令退出码为 3。自动部署应显式检查状态，例如 `blackbox model-release | jq -e '.state == "approved"'`。使用已有测试租户复核后再接入真实业务。
 

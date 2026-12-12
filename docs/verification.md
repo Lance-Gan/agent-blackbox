@@ -70,6 +70,7 @@ make check
 make test
 make smoke
 make connectors
+make model-release
 make dispatch
 make clients
 cd web
@@ -88,4 +89,4 @@ uv run --locked python scripts/mcp_bridge_check.py
 docker compose down
 ```
 
-[OIDC 浏览器验收](../web/e2e/identity.spec.ts)在两个独立浏览器上下文操作，使用[回环 HTTPS 身份源](../scripts/identity_server.py)、临时 CA 和 RSA 签名密钥。身份源验证精确回调、客户端认证和 S256，后端校验签名、nonce 与角色映射。用例检查无映射、多重角色、操作员提交、审批人批准、独立退出、管理员撤销观察员会话、令牌时效和历史死信恢复。浏览器上下文仅对该临时测试放宽证书信任，后端仍校验测试 CA。模型适配使用本地协议夹具，默认对照实验运行两个实际的离线分类器。没有连接企业生产环境、支付账户、真实企业 IdP 或计费模型。进入试点前请核对[部署检查表](../SECURITY.md)。
+[OIDC 浏览器验收](../web/e2e/identity.spec.ts)在两个独立浏览器上下文操作，使用[回环 HTTPS 身份源](../scripts/identity_server.py)、临时 CA 和 RSA 签名密钥。身份源验证精确回调、客户端认证和 S256，后端校验签名、nonce 与角色映射。用例检查无映射、多重角色、操作员提交、审批人批准、独立退出、管理员撤销观察员会话、令牌时效和历史死信恢复。管理员还可在未启用线上调用的情况下评估本机候选模型。浏览器验收会下载部署提案、比对审计哈希并确认导出后线上仍处于待配置状态。浏览器上下文仅对该临时测试放宽证书信任，后端仍校验测试 CA。模型适配使用本地协议夹具，默认对照实验运行两个实际的离线分类器。没有连接企业生产环境、支付账户、真实企业 IdP 或计费模型。进入试点前请核对[部署检查表](../SECURITY.md)。

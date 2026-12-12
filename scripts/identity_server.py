@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import jwt
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
-from merchant_fixture import tls
+from merchant_fixture import fixture_proposal, tls
 from sqlalchemy import select
 
 ORIGIN = "https://localhost:18788"
@@ -26,7 +26,7 @@ REDIRECT = ORIGIN + "/auth/callback"
 ROLES = ("admin", "operator", "reviewer", "viewer")
 
 
-def provider(secret: str, hook_key: str):
+def provider(secret: str, hook_key: str, model_key: str):
     private = generate_private_key(public_exponent=65537, key_size=2048)
     public = {
         **json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key())),
@@ -96,6 +96,9 @@ def provider(secret: str, hook_key: str):
             size = int(self.headers["Content-Length"])
             assert size <= 65536 and "Cookie" not in self.headers
             body = self.rfile.read(size)
+            if self.path == "/responses":
+                assert secrets.compare_digest(self.headers["Authorization"], "Bearer " + model_key)
+                return self.send(fixture_proposal(json.loads(body)))
             if self.path == "/hook":
                 from blackbox_sdk import verify_webhook
 
@@ -161,8 +164,12 @@ def serve(folder: Path) -> None:
     from blackbox.db import Database, check_mode, provision
     from blackbox.schema import Delivery
 
-    secret, hook_key = secrets.token_hex(32), secrets.token_hex(32)
-    with ThreadingHTTPServer(("127.0.0.1", 0), provider(secret, hook_key)) as server:
+    secret, hook_key, model_key = (
+        secrets.token_hex(32),
+        secrets.token_hex(32),
+        secrets.token_hex(32),
+    )
+    with ThreadingHTTPServer(("127.0.0.1", 0), provider(secret, hook_key, model_key)) as server:
         server.socket = tls(folder).wrap_socket(server.socket, server_side=True)
         issuer = f"https://127.0.0.1:{server.server_port}"
         settings = Settings(
@@ -178,6 +185,11 @@ def serve(folder: Path) -> None:
             oidc_groups={role: role for role in ROLES},
             oidc_ca_file=folder / "ca.pem",
             integration_tenant="workspace",
+            model_url=issuer + "/responses",
+            model_name="prior-router",
+            candidate_model="fixture-router",
+            model_key=model_key,
+            model_release_required=True,
             webhook_url=issuer + "/hook",
             webhook_secret=hook_key,
             outbound_ca_file=folder / "ca.pem",

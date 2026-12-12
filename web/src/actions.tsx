@@ -13,7 +13,7 @@ import {
 import { refresh, request, useApi, useRun } from './api'
 import { canReview, clock, explain, faults, limitsFor, money, shortId, tools } from './format'
 import { Callout, CopyButton, ErrorNote, Fields, Loading, Modal, useAction, useWorkspace } from './ui'
-import type { Approval, Fault, Order, Run, Simulation, Tool } from './types'
+import type { Approval, Fault, Order, ReleaseStatus, Run, Simulation, Tool } from './types'
 
 export function cents(value: string): number {
   if (!/^\d{1,8}(\.\d{1,2})?$/.test(value)) return NaN
@@ -32,6 +32,10 @@ export function CreateTask({ close }: { close: () => void }) {
   const [model, setModel] = useState('local-v2')
   const [reason, setReason] = useState('')
   const [sandbox, setSandbox] = useState(false)
+  const release = useApi<ReleaseStatus>('/v1/model-release', Boolean(me.remote_model) && !sandbox, 15000)
+  const remoteReady = Boolean(
+    release.data?.allowed && !release.error && release.data.model === me.remote_model,
+  )
   const [key] = useState(() => crypto.randomUUID())
   const value = tool === 'payments.refund' ? cents(amount) : 0
   const snapshot = orders.data?.find((item) => item.order_id === order)
@@ -47,6 +51,7 @@ export function CreateTask({ close }: { close: () => void }) {
   const risk = tool === 'payments.refund' && total > limits.auto
   const valid = Number.isInteger(value) && (tool !== 'payments.refund' || value > 0) && value <= 1_000_000_000
   function submit(sample = false) {
+    if (model === 'remote' && !remoteReady) return
     void act(async () => {
       const result = sample
         ? await request<Run>('/v1/demo/start', 'POST', undefined, key)
@@ -176,7 +181,11 @@ export function CreateTask({ close }: { close: () => void }) {
               规划器
               <select value={model} onChange={(e) => setModel(e.target.value)}>
                 <option value="local-v2">TF-IDF · v2（本地）</option>
-                {me.remote_model && !sandbox && <option value="remote">{me.remote_model}（远程）</option>}
+                {me.remote_model && !sandbox && (
+                  <option value="remote" disabled={!remoteReady}>
+                    {me.remote_model}（远程）
+                  </option>
+                )}
               </select>
             </label>
             <label>
@@ -193,6 +202,18 @@ export function CreateTask({ close }: { close: () => void }) {
               </select>
             </label>
           </div>
+          {me.remote_model && !sandbox && !remoteReady && (
+            <Callout tone={release.isPending ? 'soft' : 'warn'}>
+              {release.isPending
+                ? '正在核对远程模型状态'
+                : release.error || !release.data?.reason
+                  ? '无法确认远程模型状态，请刷新后重试。'
+                  : '远程模型暂停使用 · ' + explain(release.data.reason)}
+            </Callout>
+          )}
+          {model === 'remote' && remoteReady && (
+            <Callout tone="warn">远程模型将收到订单快照、任务说明和金额，可能产生调用费用。</Callout>
+          )}
           {!valid ? (
             <Callout tone="danger">请输入有效的正数金额，最多两位小数。</Callout>
           ) : (
@@ -214,7 +235,10 @@ export function CreateTask({ close }: { close: () => void }) {
           <button type="button" className="btn" onClick={close}>
             取消
           </button>
-          <button className="btn primary" disabled={busy || !valid || !order.trim()}>
+          <button
+            className="btn primary"
+            disabled={busy || !valid || !order.trim() || (model === 'remote' && !remoteReady)}
+          >
             <Play size={15} />
             {busy ? '正在提交' : '提交任务'}
           </button>

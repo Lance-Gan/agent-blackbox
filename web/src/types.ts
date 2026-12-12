@@ -198,3 +198,26 @@ export type Delivery = {
   due_at: number
   error: string | null
 }
+
+export type ReleasePin = {
+  evaluation_id: string
+  event_hash: string
+  dataset_hash: string
+  min_cases: number
+  min_model_calls: number
+  min_success_rate: number
+  max_age_seconds: number
+  max_p95_ms: number | null
+  max_cost_usd: number | null
+}
+export type ReleaseStatus = {
+  state: 'unconfigured' | 'open' | 'pending' | 'approved' | 'blocked'
+  allowed: boolean
+  required: boolean
+  model: string | null
+  reason: string | null
+  failed_checks: string[] | null
+  completed_at: number | null
+  expires_at: number | null
+  pin: ReleasePin | null
+}

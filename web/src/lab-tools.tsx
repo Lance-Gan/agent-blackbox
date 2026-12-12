@@ -3,7 +3,7 @@ import { Check, CircleCheck, CircleX, Download, FileJson, RotateCcw, ShieldCheck
 import { request } from './api'
 import { money, shortId, tools, verdicts } from './format'
 import { Callout, ErrorNote, Json, Modal, exportJson, useAction, useWorkspace } from './ui'
-import type { Case, Policy, Report } from './types'
+import type { Case, Policy, ReleasePin, Report } from './types'
 
 export type Selection = { cases?: Case[]; rules?: { policy: Policy; revision: number } }
 
@@ -200,6 +200,16 @@ type CheckResult = {
   improvements: number[]
   event_sequence: number
   event_hash: string
+  candidate_target: string | null
+  criteria: {
+    min_cases: number
+    min_model_calls: number
+    min_success_rate: number
+    max_regressions: number
+    max_violations: number
+    max_p95_ms: number | null
+    max_cost_usd: number | null
+  }
 }
 const metrics: Record<string, string> = {
   cases: '用例数',
@@ -224,7 +234,32 @@ function format(metric: string, value: number | string | null) {
 
 export function GateDialog({ report, close }: { report: Report; close: () => void }) {
   const { act, error, busy } = useAction()
+  const { me, notify } = useWorkspace()
+  const remote = !report.candidate.startsWith('local-')
   const [result, setResult] = useState<CheckResult>()
+  const mayExport = remote && me.role === 'admin' && result?.candidate_target && result.passed
+  const strict = result?.criteria.max_violations === 0 && result?.criteria.max_regressions === 0
+  function propose() {
+    if (!mayExport || !strict) return
+    void act(async () => {
+      const { min_cases, min_model_calls, min_success_rate, max_p95_ms, max_cost_usd } = result.criteria
+      const pin = await request<ReleasePin>('/v1/evaluations/' + report.id + '/release-pin', 'POST', {
+        min_cases,
+        min_model_calls,
+        min_success_rate,
+        max_p95_ms,
+        max_cost_usd,
+      })
+      if (
+        pin.evaluation_id !== report.id ||
+        pin.event_hash !== result.event_hash ||
+        pin.dataset_hash !== report.dataset_hash
+      )
+        throw new Error('检查结果已变更，请重新检查。')
+      exportJson(report.id + '-release', pin)
+      notify('已导出部署提案，线上配置保持不变。')
+    })
+  }
   function check(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
@@ -284,6 +319,12 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
               成本上限 (USD)
               <input name="max_cost_usd" type="number" min="0" max="1000000" step="any" placeholder="不限" />
             </label>
+            {remote && (
+              <label>
+                最少候选调用 (次)
+                <input name="min_model_calls" type="number" min="1" max="32" required defaultValue={10} />
+              </label>
+            )}
           </fieldset>
           {result ? (
             <>
@@ -310,6 +351,13 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
                   </div>
                 ))}
               </div>
+              {mayExport && (
+                <Callout tone={strict ? 'soft' : 'warn'}>
+                  {strict
+                    ? '可导出 BB_MODEL_RELEASE 配置提案，自评估完成起 7 天有效。请核对样本、模型和策略后再部署。'
+                    : '导出部署提案要求最多违规、最多退步均设为 0。'}
+                </Callout>
+              )}
               {result.regressions.length > 0 && (
                 <div className="subtext">
                   退步用例 · {result.regressions.map((n) => report.dataset.cases[n - 1].title).join('、')}
@@ -318,12 +366,20 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
             </>
           ) : (
             <Callout>
-              核对报告与审计事件。两版均不能出现服务错误，候选模型须至少调用一次。检查不会再次调用模型或触发部署。
+              核对报告与审计事件。两版均不能出现服务错误，
+              {remote ? '候选模型须达到最低调用次数。' : '候选模型须至少调用一次。'}
+              检查不会再次调用模型或触发部署。
             </Callout>
           )}
           {error != null && <ErrorNote error={error} />}
         </div>
         <footer className="modal-actions">
+          {mayExport && strict && (
+            <button type="button" className="btn" disabled={busy} onClick={propose}>
+              <Download size={15} />
+              导出部署提案
+            </button>
+          )}
           {result && (
             <button type="button" className="btn" onClick={() => exportJson(report.id + '-gate', result)}>
               <Download size={15} />
