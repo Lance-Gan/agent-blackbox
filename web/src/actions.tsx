@@ -27,6 +27,19 @@ export function CreateTask({ close }: { close: () => void }) {
   const [model, setModel] = useState('local-v2')
   const [reason, setReason] = useState('')
   const [sandbox, setSandbox] = useState(false)
+  const [reference, setReference] = useState('')
+  const liveRefund = tool === 'payments.refund' && !sandbox
+  const requiresReference = liveRefund && !!board.policy.require_refund_reference
+  const referenceValid = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(reference)
+  const referenceMissing = liveRefund && (reference ? !referenceValid : requiresReference)
+  function resolveReference() {
+    void act(async () => {
+      const original = await request<Run>('/v1/refunds/resolve', 'POST', { refund_reference: reference })
+      close()
+      select(original.id)
+      notify('已定位原退款任务 · ' + shortId(original.id))
+    })
+  }
   const release = useApi<ReleaseStatus>('/v1/model-release', Boolean(me.remote_model) && !sandbox, 15000)
   const remoteReady = Boolean(
     release.data?.allowed && !release.error && release.data.model === me.remote_model,
@@ -54,6 +67,7 @@ export function CreateTask({ close }: { close: () => void }) {
             '/v1/runs',
             'POST',
             {
+              refund_reference: liveRefund && reference ? reference : undefined,
               intent: {
                 tool,
                 agent,
@@ -158,6 +172,36 @@ export function CreateTask({ close }: { close: () => void }) {
                 : '已冻结或关闭'}
             </small>
           )}
+          {liveRefund && (
+            <div className="reference-field">
+              <label>
+                退款业务号 · {requiresReference ? '必填' : '选填'}
+                <input
+                  aria-label="退款业务号"
+                  placeholder="上游退款单号，如 RET-2026-008"
+                  maxLength={64}
+                  required={requiresReference}
+                  value={reference}
+                  onChange={(event) => setReference(event.target.value)}
+                  autoComplete="off"
+                  readOnly={busy}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || !referenceValid}
+                onClick={resolveReference}
+              >
+                查询原任务
+              </button>
+              <small>
+                {reference && !referenceValid
+                  ? '使用字母或数字开头，只能包含字母、数字、点、短横线和下划线。'
+                  : '同一笔退款在工作区内复用同一业务号，换人处理时也能防止重复提交。'}
+              </small>
+            </div>
+          )}
           <label>
             任务说明
             <textarea
@@ -240,7 +284,9 @@ export function CreateTask({ close }: { close: () => void }) {
           </button>
           <button
             className="btn primary"
-            disabled={busy || !valid || !order.trim() || (model === 'remote' && !remoteReady)}
+            disabled={
+              busy || !valid || referenceMissing || !order.trim() || (model === 'remote' && !remoteReady)
+            }
           >
             <Play size={15} />
             {busy ? '正在提交' : '提交任务'}
@@ -319,6 +365,17 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
               rows={[
                 ['订单编号', evidence.intent.order_id + ' · v' + evidence.snapshot.version],
                 ['提交人', evidence.submitter],
+                ...(evidence.refund_reference_hash
+                  ? [
+                      [
+                        '退款业务号摘要',
+                        <span title={evidence.refund_reference_hash}>
+                          {evidence.refund_reference_hash.slice(0, 12)}…{' '}
+                          <CopyButton value={evidence.refund_reference_hash} />
+                        </span>,
+                      ] as [string, React.ReactNode],
+                    ]
+                  : []),
                 ['执行目标', evidence.target === 'ledger' ? '本地账本' : evidence.target],
                 ['申请理由', evidence.intent.reason],
                 ['自动额度', money(limitsFor(evidence.policy, evidence.intent.agent).auto, true) + ' / 订单'],

@@ -170,6 +170,7 @@ export function Policies() {
   const [auto, setAuto] = useState(String(initial.auto_limit_cents / 100))
   const [hard, setHard] = useState(String(initial.hard_limit_cents / 100))
   const [ttl, setTtl] = useState(String(initial.approval_ttl_seconds))
+  const [requireReference, setRequireReference] = useState(Boolean(initial.require_refund_reference))
   const [agents, setAgents] = useState(initial.allowed_agents.join(', '))
   const [budget, setBudget] = useState<RefundBudget | null>(initial.refund_budget ?? null)
   const [showBudget, setShowBudget] = useState(false)
@@ -183,6 +184,7 @@ export function Policies() {
   const grants = serializeGrants(names, drafts)
   const nextBudget = filterBudget(budget, names)
   const proposed: Policy = {
+    require_refund_reference: requireReference,
     refund_budget: nextBudget,
     agent_grants: grants,
     auto_limit_cents: cents(auto),
@@ -209,6 +211,7 @@ export function Policies() {
     setAuto(String(policy.auto_limit_cents / 100))
     setHard(String(policy.hard_limit_cents / 100))
     setTtl(String(policy.approval_ttl_seconds))
+    setRequireReference(Boolean(policy.require_refund_reference))
     setAgents(policy.allowed_agents.join(', '))
     setDrafts(loadGrants(policy))
     setBudget(policy.refund_budget ?? null)
@@ -296,16 +299,29 @@ export function Policies() {
                 <input inputMode="decimal" value={hard} onChange={(e) => setHard(e.target.value)} />
               </label>
             </div>
-            <label>
-              审批有效期（秒）
-              <input
-                type="number"
-                min={30}
-                max={86400}
-                value={ttl}
-                onChange={(e) => setTtl(e.target.value)}
-              />
-            </label>
+            <div className="form-row">
+              <label>
+                审批有效期（秒）
+                <input
+                  type="number"
+                  min={30}
+                  max={86400}
+                  value={ttl}
+                  onChange={(e) => setTtl(e.target.value)}
+                />
+              </label>
+              <label>
+                退款业务号
+                <select
+                  value={requireReference ? 'required' : 'optional'}
+                  onChange={(event) => setRequireReference(event.target.value === 'required')}
+                >
+                  <option value="optional">选填 · 提供时去重</option>
+                  <option value="required">必填 · 工作区内唯一</option>
+                </select>
+              </label>
+            </div>
+            {requireReference && <small>缺少业务号的未派发退款会被拦截。已派发的操作继续核验。</small>}
             <label>
               允许调用的 Agent
               <textarea value={agents} rows={2} onChange={(e) => setAgents(e.target.value)} />

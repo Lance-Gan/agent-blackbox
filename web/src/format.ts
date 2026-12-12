@@ -84,6 +84,7 @@ export const events: Record<string, string> = {
   'webhook.requeued': '重新投递事件',
 }
 const rules: Record<string, string> = {
+  'reference.required': '缺少工作区要求的退款业务号',
   'evidence.missing': '没有订单快照或工具提议',
   'agent.not_allowed': 'Agent 未获得执行许可',
   'agent.read_only': '此 Agent 仅可查询订单，不能提交退款',

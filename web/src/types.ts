@@ -73,7 +73,14 @@ export type BudgetReport = {
   agents: Record<string, BudgetBalance>
 }
 export type PolicyChange = {
-  field: 'execution' | 'approval_seconds' | 'auto_cents' | 'hard_cents' | 'budget_cents' | 'access'
+  field:
+    | 'execution'
+    | 'without_reference'
+    | 'approval_seconds'
+    | 'auto_cents'
+    | 'hard_cents'
+    | 'budget_cents'
+    | 'access'
   agent: string | null
   before: number | 'none' | 'lookup' | 'refund' | null
   after: number | 'none' | 'lookup' | 'refund' | null
@@ -106,6 +113,7 @@ export type PolicyImpact = {
   newly_automatic: number
 }
 export type Policy = {
+  require_refund_reference?: boolean
   refund_budget?: RefundBudget | null
   agent_grants?: Record<string, AgentGrant>
   auto_limit_cents: number
@@ -118,6 +126,7 @@ export type RunCursor = { id: string; created_at: number }
 export type RunResults = { items: Run[]; next_cursor: RunCursor | null }
 export type Run = {
   id: string
+  refund_reference_hash: string | null
   submitter: string
   intent: Intent
   target: string
@@ -151,6 +160,7 @@ export type Approval = {
   reviewer: string | null
   comment: string | null
   evidence: {
+    refund_reference_hash?: string | null
     intent: Intent
     snapshot: Order
     decision: Decision

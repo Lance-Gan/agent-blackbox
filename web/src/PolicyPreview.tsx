@@ -9,6 +9,7 @@ import type { ImpactFinding, Policy, PolicyChange, PolicyImpact } from './types'
 
 const dimensions = {
   execution: '执行开关',
+  without_reference: '无业务号退款',
   approval_seconds: '审批有效期',
   auto_cents: '自动退款上限',
   hard_cents: '退款硬上限',
@@ -18,6 +19,7 @@ const dimensions = {
 function display(field: PolicyChange['field'], value: PolicyChange['before']) {
   if (value === null) return '无限额'
   if (typeof value === 'string') return { none: '无权限', lookup: '仅查询', refund: '查询与退款' }[value]
+  if (field === 'without_reference') return value ? '允许' : '禁止'
   if (field === 'execution') return value ? '运行中' : '已暂停'
   if (field === 'approval_seconds') return value + ' 秒'
   return money(value, true)
@@ -205,6 +207,7 @@ export function PolicyPreview({
               ['自动额度', money(policy.auto_limit_cents)],
               ['硬上限', money(policy.hard_limit_cents)],
               ['审批有效期', policy.approval_ttl_seconds + ' 秒'],
+              ['退款业务号', policy.require_refund_reference ? '必填' : '选填'],
               ['工作区 24 小时预算', cap(policy.refund_budget?.workspace_cents)],
               ...Object.entries(policy.refund_budget?.agent_cents ?? {}).map(
                 ([agent, value]): [string, string] => [agent + ' · 24 小时', cap(value)],
