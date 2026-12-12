@@ -32,7 +32,8 @@ from .domain import (
 from .gateway import snapshot_of
 from .identity import DEMO_AGENT, authenticate, describe_key, human, issue, revoke
 from .readside import board, describe_approval, describe_run, fetch_events, runs_query, visible_run
-from .schema import Approval, Credential, Order, Run
+from .schema import Approval, Credential, Delivery, Order, Run
+from .webhooks import describe_delivery, redeliver
 
 router = APIRouter(prefix="/v1")
 Principal = Annotated[Actor, Depends(authenticate)]
@@ -350,3 +351,22 @@ def revoke_token(request: Request, actor: Principal, key_id: Slug) -> None:
         raise Problem("own_credential", "Use another administrator to revoke this key")
     with db_for(request).transaction(write=True) as session:
         revoke(session, actor, key_id)
+
+
+@router.get("/deliveries")
+def deliveries(request: Request, actor: Principal, limit: PageSize = 100) -> list[Data]:
+    actor.require(Role.ADMIN)
+    with db_for(request).transaction() as session:
+        query = (
+            select(Delivery)
+            .where(Delivery.tenant == actor.tenant)
+            .order_by(Delivery.sequence.desc())
+            .limit(limit)
+        )
+        return [describe_delivery(item) for item in session.scalars(query)]
+
+
+@router.post("/deliveries/{delivery_id}/retry")
+def retry_delivery(request: Request, actor: Principal, delivery_id: Slug) -> Data:
+    with db_for(request).transaction(write=True) as session:
+        return redeliver(session, actor, delivery_id)

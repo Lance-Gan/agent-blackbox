@@ -1,0 +1,63 @@
+# 业务系统与模型接入
+
+集成仅在 `BB_MODE=self-hosted` 中启用。用 `BB_INTEGRATION_TENANT` 指定唯一可使用外部连接的租户。其他租户使用本地账本。每个部署目前支持一组外部连接。API 与 worker 必须使用一致的配置。令牌通过部署环境注入，禁止提交到版本库。
+
+## 业务系统契约
+
+设置 `BB_CONNECTOR=http`、`BB_CONNECTOR_URL=https://merchant.example/v1` 和 `BB_CONNECTOR_TOKEN`。请求使用 Bearer 认证。服务端固定目标、方法与路径。连接器拒绝重定向，不跟随系统代理。目标应在网络出口白名单内。金额始终使用 CNY 分。
+
+| 方法 | HTTP 路径 | MCP 工具 | 结果 |
+| --- | --- | --- | --- |
+| GET | /orders/{order_id} | orders.lookup | 当前订单与支付快照 |
+| POST | /refunds | payments.refund | 已结算回执 |
+| GET | /refunds/{operation_id} | refunds.receipt | 已结算回执，未查到时 HTTP 404 或 MCP 空对象 |
+
+订单快照示例
+
+```json
+{"order_id":"ORD-7829","version":1,"currency":"CNY","paid_cents":850000,"refunded_cents":0,"state":"paid"}
+```
+
+业务系统必须在同一事务中通过 `expected_version` 与订单当前版本进行条件写入，以 `operation_id` 去重并永久保留可查询回执。HTTP 同时发送 `Idempotency-Key: run_123`、`If-Match: "1"`。处理成功后订单版本加一。同一 ID 和不同参数必须拒绝。所有影响授权的变化都应更新订单版本。系统不支持异步清算或货币转换。
+
+```json
+{"order_id":"ORD-7829","operation_id":"run_123","expected_version":1,"amount_cents":500000,"currency":"CNY"}
+```
+
+回执示例
+
+```json
+{"order_id":"ORD-7829","operation_id":"run_123","version":2,"amount_cents":500000,"currency":"CNY","status":"settled"}
+```
+
+平台先持久化派发状态。签发后即使网络断开，也只会查询回执。若在保存派发状态和发出请求之间崩溃，可能没有执行。达到查询重试上限后进入 `needs_reconciliation`。审核人可通过 `POST /v1/runs/{id}/reconcile` 重新查询。目标无法提供这些条件时，请保持只读接入。
+
+## MCP
+
+设置 `BB_CONNECTOR=mcp` 和完整 HTTPS MCP 端点。适配器采用 [MCP 2025-11-25 生命周期](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)与 [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)。每次调用协商独立会话，仅使用上表中固定的三个 [工具](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。读请求参数只传订单 ID 或操作 ID，写请求参数与 HTTP 相同。结果支持 structuredContent 或单段 JSON 文本。此适配器不执行服务器发起的操作，也不动态接受工具清单。
+
+## 模型
+
+设置 `BB_MODEL_URL` 为兼容 Responses 的完整端点、`BB_MODEL_KEY` 和 `BB_MODEL_NAME`。提交时指定 `"model":"remote"`。模型只接收请求与订单快照，返回一个 [严格模式函数调用](https://developers.openai.com/api/docs/guides/function-calling)。平台检查工具、订单 ID、整数分金额是否与最初请求一致。拒绝多次调用或无效返回。记录简短的业务说明，不记录私有推理过程。
+
+若开启远程模型，订单 ID、金额及清洗后的原因会发送给模型服务商。上线前评估数据处理条款与脱敏规则。默认沙箱复测只使用本地规划器。模型服务不接收业务连接器凭据，不直接执行写入。
+
+## Webhook
+
+配置 `BB_WEBHOOK_URL` 和至少 32 个字符的独立 `BB_WEBHOOK_SECRET`。每条非沙箱工作流事件与投递任务原子提交。接收方校验原始请求体，拒绝时间戳偏差过大的请求，例如超过五分钟。使用常量时间比较签名，再以投递 ID 持久化去重。仅在接收方已可靠保存后返回 2xx。
+
+```python
+import hashlib
+import hmac
+
+def verify(headers, body, secret, now):
+    stamp = headers["X-Blackbox-Timestamp"]
+    delivery = headers["X-Blackbox-Delivery"]
+    if abs(now - int(stamp)) > 300:
+        return False
+    signed = f"{stamp}.{delivery}.".encode() + body
+    expected = "v1=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, headers["X-Blackbox-Signature"])
+```
+
+失败后指数退避，连续六次失败后进入死信。管理员用 `GET /v1/deliveries` 查询，用 `POST /v1/deliveries/{id}/retry` 重新入队。修改 URL 不会把积压消息发送到新目标。按事件序号处理乱序投递。

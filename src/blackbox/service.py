@@ -1,0 +1,73 @@
+"""Wire worker-side capabilities separately from the HTTP control plane."""
+
+import logging
+import threading
+from collections.abc import Callable
+from contextlib import ExitStack
+
+import httpx
+
+from .config import Settings
+from .connectors import HttpConnector, McpConnector, ResponsesPlanner
+from .db import Database
+from .webhooks import Dispatcher
+from .worker import Worker
+
+log = logging.getLogger(__name__)
+
+
+def client() -> httpx.Client:
+    def no_cookies(request: httpx.Request) -> None:
+        request.headers.pop("cookie", None)
+
+    return httpx.Client(
+        timeout=httpx.Timeout(15, connect=4),
+        follow_redirects=False,
+        trust_env=False,
+        event_hooks={"request": [no_cookies]},
+    )
+
+
+def auxiliary(stop: threading.Event, task: Callable[[], bool], tick_ms: int) -> None:
+    while not stop.is_set():
+        try:
+            if task():
+                continue
+        except Exception as exc:
+            log.error("background task failed class=%s", type(exc).__name__)
+        stop.wait(tick_ms / 1000)
+
+
+def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:
+    with ExitStack() as stack:
+        connector = None
+        planner = None
+        if config.connector != "ledger" and config.connector_url and config.connector_token:
+            adapter = McpConnector if config.connector == "mcp" else HttpConnector
+            connector = adapter(
+                config.connector_url.rstrip("/"),
+                config.connector_token.get_secret_value(),
+                stack.enter_context(client()),
+            )
+        if config.model_url:
+            planner = ResponsesPlanner(config, stack.enter_context(client()))
+        worker = Worker(db, config, connector=connector, planner=planner)
+        threads = []
+        if config.webhook_url:
+            dispatcher = Dispatcher(db, config, stack.enter_context(client()))
+            threads.append(
+                threading.Thread(
+                    target=auxiliary,
+                    args=(stop, dispatcher.tick, config.tick_ms),
+                    daemon=True,
+                    name="webhooks",
+                )
+            )
+        for thread in threads:
+            thread.start()
+        try:
+            worker.serve(stop)
+        finally:
+            stop.set()
+            for thread in threads:
+                thread.join(timeout=20)

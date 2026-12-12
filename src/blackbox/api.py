@@ -23,8 +23,8 @@ from .identity import COOKIE, authenticate, hosts, revoke, set_session
 from .oidc import OIDC
 from .routes import router
 from .schema import Tenant
+from .service import serve_worker
 from .telemetry import prometheus
-from .worker import Worker
 
 log = logging.getLogger(__name__)
 
@@ -103,9 +103,8 @@ def create_app(
         stop = threading.Event()
         thread = None
         if cfg.embedded_worker:
-            worker = Worker(database, cfg)
             thread = threading.Thread(
-                target=worker.serve, args=(stop,), name="blackbox-worker", daemon=True
+                target=serve_worker, args=(database, cfg, stop), name="blackbox-worker", daemon=True
             )
             thread.start()
         try:

@@ -18,6 +18,7 @@ from .db import Database, provision
 from .domain import Actor, Fault, Intent, Role, Slug, Tool
 from .identity import DEMO_AGENT, issue
 from .schema import Tenant
+from .service import serve_worker
 from .worker import Worker
 
 
@@ -129,7 +130,7 @@ def main() -> None:
             stop = threading.Event()
             for sig in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(sig, lambda _signum, _frame: stop.set())
-            Worker(db, settings).serve(stop)
+            serve_worker(db, settings, stop)
     finally:
         db.dispose()
 
