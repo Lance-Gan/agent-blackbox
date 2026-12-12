@@ -96,11 +96,15 @@ def arguments() -> argparse.ArgumentParser:
     search.add_argument("--sandbox", action=argparse.BooleanOptionalAction, default=None)
     search.add_argument("--limit", type=int, default=50)
     search.add_argument("--before", type=json.loads, help="The previous next_cursor JSON object")
+    commands.add_parser(
+        "resolve-refund", help="Look up a refund by its workspace business ID"
+    ).add_argument("reference")
     for verb in ("refund", "lookup"):
         command = commands.add_parser(verb)
         command.add_argument("order")
         if verb == "refund":
             command.add_argument("--amount-cents", required=True, type=int)
+            command.add_argument("--reference", help="Stable business ID shared across submitters")
         command.add_argument("--key", required=True, help="Stable request ID to reuse on retry")
         command.add_argument("--agent", default="refund-assistant")
         command.add_argument("--reason", default="Customer request")
@@ -260,6 +264,8 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
             limit=args.limit,
             before=args.before,
         )
+    if verb == "resolve-refund":
+        return client.resolve_refund(args.reference)
     if verb in ("refund", "lookup", "replay"):
         if verb == "replay":
             result = client.replay(
@@ -273,6 +279,7 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
                 agent=args.agent,
                 reason=args.reason,
                 amount_cents=getattr(args, "amount_cents", 0),
+                refund_reference=getattr(args, "reference", None),
                 model=args.model,
                 sandbox=args.sandbox,
             )

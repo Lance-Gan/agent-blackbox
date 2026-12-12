@@ -109,7 +109,11 @@ def exercise(adapter: str, phase: str) -> None:
 
         def submit():
             return robot.refund(
-                "ORD-TEST", 500_000, key="dispatch-crash", reason="Returned goods, refund"
+                "ORD-TEST",
+                500_000,
+                key="dispatch-crash",
+                reason="Returned goods, refund",
+                refund_reference="case-recovery",
             )
 
         before = phase in ("before_send", "closed_by_merchant")
@@ -138,6 +142,20 @@ def exercise(adapter: str, phase: str) -> None:
         # for the expired lease; both must resume at receipt lookup only.
         with api(folder, env, port), process(folder, env, "worker"), process(folder, env, "worker"):
             assert submit()["id"] == rid
+            assert robot.resolve_refund("case-recovery")["id"] == rid
+            try:
+                robot.refund(
+                    "ORD-TEST",
+                    500_000,
+                    key="different-request-key",
+                    refund_reference="case-recovery",
+                )
+            except BlackboxError as error:
+                assert error.status == 409 and error.code == "refund_reference_taken"
+            else:
+                raise AssertionError(
+                    "A different request key must not release the business reference"
+                )
             result = robot.wait(rid, interval=0.05, timeout=18)
             if phase != "after_commit":
                 assert result["status"] == "needs_reconciliation" and not result["receipt"]
@@ -189,6 +207,7 @@ def exercise(adapter: str, phase: str) -> None:
                         "receipt_reads": merchant.calls["refunds.receipt"],
                         "merchant_cents": counts(merchant)[1],
                         "replacement_workers": 2,
+                        "reference_reuse_blocked": True,
                     }
                 ),
                 flush=True,

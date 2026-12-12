@@ -138,6 +138,12 @@ async def main() -> None:
             assert len(admin.get("/v1/runs").raise_for_status().json()) == 1
             first = await client.call_tool(name, request)
             rid = first.structured_content["run_id"]
+            resolved = (
+                admin.post("/v1/refunds/resolve", json={"refund_reference": case["case_id"]})
+                .raise_for_status()
+                .json()
+            )
+            assert resolved["id"] == rid and resolved["refund_reference_hash"]
             assert (await client.call_tool(name, request)).structured_content["run_id"] == rid
             conflict = await client.call_tool(name, {**request, "amount_cents": 500_001})
             assert conflict.is_error and "key_conflict" in conflict.model_dump_json()

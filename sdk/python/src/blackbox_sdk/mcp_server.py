@@ -159,6 +159,7 @@ def create_server(client: Blackbox, *, allow_refunds: bool = False) -> Server[An
                     refund.amount_cents,
                     agent=agent,
                     key="mcp:refund:" + refund.case_id,
+                    refund_reference=refund.case_id,
                     reason=refund.reason,
                 )
             )

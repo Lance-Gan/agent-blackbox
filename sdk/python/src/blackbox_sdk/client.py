@@ -154,6 +154,7 @@ class Blackbox:
         sandbox: bool = False,
         fault: Fault = "none",
         model: Literal["local-v2", "remote"] = "local-v2",
+        refund_reference: str | None = None,
     ) -> Data:
         if (
             type(amount_cents) is not int
@@ -163,7 +164,10 @@ class Blackbox:
             raise ValueError("Only refunds take a positive integer amount_cents")
         if not sandbox and fault != "none":
             raise ValueError("Faults require sandbox=True")
+        if refund_reference is not None and (sandbox or tool != "payments.refund"):
+            raise ValueError("Only live refunds accept a refund reference")
         body = {
+            **({"refund_reference": _id(refund_reference)} if refund_reference is not None else {}),
             "intent": {
                 "tool": tool,
                 "order_id": _id(order_id),
@@ -187,6 +191,7 @@ class Blackbox:
         reason: str = "Customer request",
         sandbox: bool = False,
         model: Literal["local-v2", "remote"] = "local-v2",
+        refund_reference: str | None = None,
     ) -> Data:
         return self.submit(
             "payments.refund",
@@ -197,7 +202,12 @@ class Blackbox:
             reason=reason,
             sandbox=sandbox,
             model=model,
+            refund_reference=refund_reference,
         )
+
+    def resolve_refund(self, ref: str) -> Data:
+        """Look up a previously submitted operation. No business write is attempted."""
+        return cast(Data, self._request("/refunds/resolve", "POST", {"refund_reference": _id(ref)}))
 
     def lookup(self, order_id: str, *, key: str, agent: str = "refund-assistant") -> Data:
         return self.submit(

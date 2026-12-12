@@ -36,7 +36,14 @@ export type BudgetReport = {
   agents: Record<string, BudgetBalance>
 }
 export type PolicyChange = {
-  field: 'execution' | 'approval_seconds' | 'auto_cents' | 'hard_cents' | 'budget_cents' | 'access'
+  field:
+    | 'execution'
+    | 'without_reference'
+    | 'approval_seconds'
+    | 'auto_cents'
+    | 'hard_cents'
+    | 'budget_cents'
+    | 'access'
   agent: string | null
   before: number | 'none' | 'lookup' | 'refund' | null
   after: number | 'none' | 'lookup' | 'refund' | null
@@ -69,6 +76,7 @@ export type PolicyImpact = {
   newly_automatic: number
 }
 export type Policy = {
+  require_refund_reference?: boolean
   refund_budget?: RefundBudget | null
   agent_grants?: Record<string, AgentGrant>
   auto_limit_cents: number
@@ -130,6 +138,7 @@ export type RunSearch = {
 }
 export type Run = {
   id: string
+  refund_reference_hash: string | null
   status: Status
   step: string
   intent: Intent
@@ -157,6 +166,7 @@ export type Approval = {
   reviewer: string | null
   comment: string | null
   evidence: {
+    refund_reference_hash?: string | null
     snapshot: Snapshot
     intent: Intent
     policy: Policy
@@ -278,6 +288,7 @@ export type Comparison = {
   > | null
 }
 export type SubmitOptions = {
+  refundReference?: string
   key: string
   agent?: string
   reason?: string
@@ -421,10 +432,14 @@ export class Blackbox {
       throw new TypeError('Only refunds take positive integer cents')
     if (options.fault && options.fault !== 'none' && !options.sandbox)
       throw new TypeError('Faults require a sandbox')
+    if (options.refundReference !== undefined && (tool !== 'payments.refund' || options.sandbox))
+      throw new TypeError('Only live refunds accept a refund reference')
     return this.#request<Run>(
       '/runs',
       'POST',
       {
+        refund_reference:
+          options.refundReference === undefined ? undefined : resource(options.refundReference),
         intent: {
           tool,
           order_id: resource(orderId),
@@ -441,6 +456,9 @@ export class Blackbox {
   }
   refund(orderId: string, amountCents: number, options: SubmitOptions) {
     return this.submit('payments.refund', orderId, amountCents, options)
+  }
+  resolveRefund(reference: string) {
+    return this.#request<Run>('/refunds/resolve', 'POST', { refund_reference: resource(reference) })
   }
   lookup(orderId: string, options: SubmitOptions) {
     return this.submit('orders.lookup', orderId, 0, { reason: 'Query order status', ...options })

@@ -85,6 +85,11 @@ def test_official_client_observes_only_minimum_tool_contract():
         (
             "ORD-7829",
             111_111,
-            {"agent": "returns-desk", "key": "mcp:refund:CAD-21", "reason": "Refund"},
+            {
+                "agent": "returns-desk",
+                "key": "mcp:refund:CAD-21",
+                "refund_reference": "CAD-21",
+                "reason": "Refund",
+            },
         )
     ]

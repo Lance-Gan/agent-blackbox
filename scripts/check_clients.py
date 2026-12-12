@@ -54,10 +54,12 @@ def check(directory: Path, python: Path, node: Path) -> None:
         admission = cli("model-release")
         assert admission["state"] == "unconfigured" and not admission["allowed"]
         assert js("console.log(JSON.stringify(await bb.modelRelease()))") == admission
-        submitted = py("print(json.dumps(bb.refund('ORD-7829',500000,key='agent:ticket-123')))")
+        submitted = py(
+            "print(json.dumps(bb.refund('ORD-7829',500000,key='agent:ticket-123',refund_reference='case-A22')))"
+        )
         env["BB_RUN"] = submitted["id"]
         approval = js("""
-            const same=await bb.refund('ORD-7829',500000,{key:'agent:ticket-123'});
+            const same=await bb.refund('ORD-7829',500000,{key:'agent:ticket-123',refundReference:'case-A22'});
             if(same.id!==process.env.BB_RUN) throw Error('Duplicate execution');
             const task=await bb.wait(same.id);
             if(task.status!=='awaiting_approval')throw Error('Expected approval');
@@ -79,6 +81,23 @@ def check(directory: Path, python: Path, node: Path) -> None:
         assert receipt["amount_cents"] == 500000 and receipt["operation_id"] == submitted["id"]
         assert cli("get", submitted["id"])["receipt"] == receipt
         assert py("print(json.dumps(bb.get_run(os.environ['BB_RUN'])['receipt']))") == receipt
+        assert approval["evidence"]["refund_reference_hash"] == submitted["refund_reference_hash"]
+        resolved = cli("resolve-refund", "case-A22")
+        assert resolved["id"] == submitted["id"]
+        assert py("print(json.dumps(bb.resolve_refund('case-A22')))") == resolved
+        assert js("console.log(JSON.stringify(await bb.resolveRefund('case-A22')))") == resolved
+        repeated = cli(
+            "refund",
+            "ORD-7829",
+            "--amount-cents",
+            "500000",
+            "--key",
+            "agent:ticket-123",
+            "--reference",
+            "case-A22",
+        )
+        assert repeated == resolved
+        print("PASS · same refund reference and receipt across installed clients")
         trace = cli("trace", submitted["id"])
         assert sum(event["kind"] == "gateway.executed" for event in trace) == 1
         assert cli("verify")["valid"]
