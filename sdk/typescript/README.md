@@ -21,6 +21,17 @@ console.log(result.status, result.approval_id)
 
 自托管使用 `token` 替换 `demo`。令牌只从受信任的服务端环境注入。金额单位为分，重试相同业务请求时保留 `key`。收到待审批或待核对状态后等待独立处理。订阅事件时使用 `for await (const item of client.stream({after, signal}))`，断线后用最后收到的 sequence 恢复。
 
+`client.replay` 和 `client.caseFromRun` 支持可选的 `snapshotEvent`。传入 `order.read`、`evidence.changed` 或带 `data.snapshot` 的 `policy.blocked` 事件。SDK 只发送事件序号与哈希。省略时使用最近一次观察。更改引用要更换幂等键。
+
+```ts
+for await (const event of client.history({ runId: job.id })) {
+  if (event.kind !== 'order.read') continue
+  const fork = await client.replay(job.id, { key: 'ticket-42:first', snapshotEvent: event })
+  console.log((await client.wait(fork.id)).snapshot)
+  break
+}
+```
+
 可从带快照的历史任务建立[版本化回归集](../../docs/evaluations.md#从历史任务建立回归集)。以下流程分开创建本地平台的草稿、保存版本与提交评估。检查测试输入后再保存和使用。
 
 ```ts

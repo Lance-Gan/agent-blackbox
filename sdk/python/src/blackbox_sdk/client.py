@@ -36,6 +36,20 @@ def _id(value: str) -> str:
     return value
 
 
+def _point(event: Data | None) -> Data:
+    if event is None:
+        return {}
+    sequence, value = event.get("sequence"), event.get("hash")
+    if (
+        type(sequence) is not int
+        or not 0 < sequence < 2**63
+        or not isinstance(value, str)
+        or not re.fullmatch("[a-f0-9]{64}", value)
+    ):
+        raise ValueError("Invalid order observation reference")
+    return {"snapshot_event": {"sequence": sequence, "hash": value}}
+
+
 class Blackbox:
     def __init__(
         self,
@@ -291,10 +305,11 @@ class Blackbox:
             ),
         )
 
-    def replay(self, run_id: str, *, key: str, fault: Fault = "none") -> Data:
-        return cast(
-            Data, self._request("/runs/" + _id(run_id) + "/replay", "POST", {"fault": fault}, key)
-        )
+    def replay(
+        self, run_id: str, *, key: str, fault: Fault = "none", snapshot_event: Data | None = None
+    ) -> Data:
+        body = {"fault": fault, **_point(snapshot_event)}
+        return cast(Data, self._request("/runs/" + _id(run_id) + "/replay", "POST", body, key))
 
     def events(
         self,
@@ -372,10 +387,12 @@ class Blackbox:
         reason: str,
         expected: Literal["allow", "approval", "deny"],
         agent: str = "refund-assistant",
+        snapshot_event: Data | None = None,
     ) -> Data:
         """Create an unsaved, manually labelled draft with a new order identifier."""
         body = {
             "run_id": _id(run_id),
+            **_point(snapshot_event),
             "title": title,
             "reason": reason,
             "expected": expected,

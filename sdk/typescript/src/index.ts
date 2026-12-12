@@ -154,6 +154,7 @@ export type AuditEvent = {
   hash: string
   previous_hash: string
 }
+export type SnapshotEvent = Pick<AuditEvent, 'sequence' | 'hash'>
 export type TestCase = { title: string; intent: Intent; snapshot: Snapshot; expected: Verdict }
 export type SuiteRef = { id: string; revision: number; content_hash: string }
 export type SuiteSummary = {
@@ -266,6 +267,19 @@ export class BlackboxError extends Error {
     this.status = status
     this.requestId = requestId
   }
+}
+
+function observation(event?: SnapshotEvent) {
+  if (event === undefined) return {}
+  const { sequence, hash } = event
+  if (
+    !Number.isSafeInteger(sequence) ||
+    sequence < 1 ||
+    typeof hash !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(hash)
+  )
+    throw new TypeError('Invalid order observation reference')
+  return { snapshot_event: { sequence, hash } }
 }
 
 function resource(value: string) {
@@ -446,8 +460,16 @@ export class Blackbox {
   reconcile(id: string) {
     return this.#request<Run>('/runs/' + resource(id) + '/reconcile', 'POST')
   }
-  replay(id: string, { key, fault = 'none' }: { key: string; fault?: Fault }) {
-    return this.#request<Run>('/runs/' + resource(id) + '/replay', 'POST', { fault }, requestKey(key))
+  replay(
+    id: string,
+    { key, fault = 'none', snapshotEvent }: { key: string; fault?: Fault; snapshotEvent?: SnapshotEvent },
+  ) {
+    return this.#request<Run>(
+      '/runs/' + resource(id) + '/replay',
+      'POST',
+      { fault, ...observation(snapshotEvent) },
+      requestKey(key),
+    )
   }
   deliveries({
     state,
@@ -573,9 +595,16 @@ export class Blackbox {
       '/audit/verify',
     )
   }
-  caseFromRun(runId: string, fields: { title: string; reason: string; expected: Verdict; agent?: string }) {
+  caseFromRun(
+    runId: string,
+    {
+      snapshotEvent,
+      ...fields
+    }: { title: string; reason: string; expected: Verdict; agent?: string; snapshotEvent?: SnapshotEvent },
+  ) {
     return this.#request<TestCase>('/evaluation-suite/from-run', 'POST', {
       ...fields,
+      ...observation(snapshotEvent),
       run_id: resource(runId),
     })
   }

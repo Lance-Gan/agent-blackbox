@@ -33,6 +33,18 @@ blackbox --demo audit-export history.ndjson --checkpoint head.json
 blackbox audit-check history.ndjson --checkpoint head.json
 ```
 
+## 选择历史订单
+
+从 `trace` 输出中读取 `order.read`、`evidence.changed` 或带 `data.snapshot` 的 `policy.blocked` 的 `sequence`。在 `replay` 和 `case-from-run` 命令中传入 `--sequence "$SEQUENCE"` 可选择该时点的订单。未指定时使用最近一次观察。两种调用均由服务端读取审计事件，客户端不会上传订单快照。
+
+```python
+first = next(e for e in client.history(run["id"]) if e["kind"] == "order.read")
+fork = client.replay(run["id"], key="ticket-42:first", snapshot_event=first)
+print(client.wait(fork["id"])["snapshot"])
+```
+
+`client.case_from_run` 同样支持 `snapshot_event=first`。变更引用时使用新的复测键。
+
 ## 复用已审核的回归用例
 
 从有订单快照的运行生成单条用例数组。先检查金额、状态和说明是否适合共享。批准的历史操作不代表正确的测试标签。

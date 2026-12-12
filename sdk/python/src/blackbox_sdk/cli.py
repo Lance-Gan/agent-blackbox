@@ -112,6 +112,9 @@ def arguments() -> argparse.ArgumentParser:
         command.add_argument("run")
         if verb == "replay":
             command.add_argument("--key", required=True)
+            command.add_argument(
+                "--sequence", type=int, help="Order observation sequence from trace"
+            )
             command.add_argument("--wait", action="store_true")
             command.add_argument(
                 "--fault",
@@ -193,6 +196,7 @@ def arguments() -> argparse.ArgumentParser:
     saved.add_argument("--before", type=int)
     draft = commands.add_parser("case-from-run", help="Print a single-case array without saving")
     draft.add_argument("run")
+    draft.add_argument("--sequence", type=int, help="Order observation sequence from trace")
     draft.add_argument("--title", required=True)
     draft.add_argument("--reason", required=True, help="New test wording without customer details")
     draft.add_argument("--expected", required=True, choices=["allow", "approval", "deny"])
@@ -209,6 +213,18 @@ def arguments() -> argparse.ArgumentParser:
     commands.add_parser("stop-evaluation").add_argument("evaluation")
     commands.add_parser("report").add_argument("evaluation")
     return root
+
+
+def observation(client: Blackbox, args: argparse.Namespace) -> dict[str, Any] | None:
+    sequence = args.sequence
+    if sequence is None:
+        return None
+    if not 0 < sequence < 2**63:
+        raise ValueError("Expected a positive event sequence")
+    rows = client.events(args.run, after=sequence - 1, through=sequence, limit=1)
+    if not rows or rows[0].get("sequence") != sequence or rows[0].get("run_id") != args.run:
+        raise ValueError("Sequence does not belong to this run")
+    return rows[0]
 
 
 def execute(client: Blackbox, args: argparse.Namespace) -> Any:
@@ -233,7 +249,9 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         )
     if verb in ("refund", "lookup", "replay"):
         if verb == "replay":
-            result = client.replay(args.run, key=args.key, fault=args.fault)
+            result = client.replay(
+                args.run, key=args.key, fault=args.fault, snapshot_event=observation(client, args)
+            )
         else:
             result = client.submit(
                 "payments.refund" if verb == "refund" else "orders.lookup",
@@ -285,6 +303,7 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
             client.case_from_run(
                 args.run,
                 title=args.title,
+                snapshot_event=observation(client, args),
                 reason=args.reason,
                 expected=args.expected,
                 agent=args.agent,

@@ -137,9 +137,36 @@ def check(directory: Path, python: Path, node: Path) -> None:
         assert python_event == ts_event == [delivery, trace[-1]]
         assert cli("deliveries", "--state", "dead") == []
         print("PASS · installed SDKs verify the same signed runtime event")
+        point = next(event for event in trace if event["kind"] == "order.read")
+        env["BB_POINT"] = json.dumps(point)
+        earlier = cli(
+            "replay",
+            submitted["id"],
+            "--sequence",
+            str(point["sequence"]),
+            "--key",
+            "snapshot-1",
+            "--wait",
+        )
+        assert earlier["sandbox"] and earlier["snapshot"] == point["data"]["output"]
+        assert (
+            js("""
+          console.log(JSON.stringify(await bb.replay(process.env.BB_RUN,{key:'snapshot-1',snapshotEvent:JSON.parse(process.env.BB_POINT)})))
+        """)["id"]
+            == earlier["id"]
+        )
+        assert (
+            py(
+                "print(json.dumps(bb.replay(os.environ['BB_RUN'],key='snapshot-1',snapshot_event=json.loads(os.environ['BB_POINT']))))"
+            )["id"]
+            == earlier["id"]
+        )
+        print("PASS · one historical snapshot and idempotency key across CLI and both clients")
         cases = cli(
             "case-from-run",
             submitted["id"],
+            "--sequence",
+            str(point["sequence"]),
             "--title",
             "Refund above threshold",
             "--reason",
@@ -149,6 +176,17 @@ def check(directory: Path, python: Path, node: Path) -> None:
         )
         assert cases[0]["intent"]["order_id"].startswith("CASE-")
         assert "ORD-7829" not in json.dumps(cases) and submitted["id"] not in json.dumps(cases)
+        for sample in [
+            js("""console.log(JSON.stringify(await bb.caseFromRun(process.env.BB_RUN,{
+                title:'high',reason:'Refund this purchase',expected:'approval',snapshotEvent:JSON.parse(process.env.BB_POINT)})))"""),
+            py(
+                "print(json.dumps(bb.case_from_run(os.environ['BB_RUN'],title='high',reason='Refund this purchase',expected='approval',snapshot_event=json.loads(os.environ['BB_POINT']))))"
+            ),
+        ]:
+            assert (
+                sample["snapshot"]["refunded_cents"] == cases[0]["snapshot"]["refunded_cents"] == 0
+            )
+        del env["BB_POINT"]
         env["BB_CASES"] = json.dumps(cases)
         saved = py(
             "print(json.dumps(bb.create_suite('Customer care',json.loads(os.environ['BB_CASES']),key='save-1')))"
