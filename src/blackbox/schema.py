@@ -19,6 +19,13 @@ class Base(DeclarativeBase):
     pass
 
 
+class Deployment(Base):
+    __tablename__ = "deployment"
+    __table_args__ = (CheckConstraint("id = 1 AND mode IN ('demo', 'self-hosted')"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mode: Mapped[str]
+
+
 class Tenant(Base):
     __tablename__ = "tenants"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

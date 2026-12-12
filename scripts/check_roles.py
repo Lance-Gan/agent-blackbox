@@ -33,6 +33,11 @@ def verify() -> None:
         with db.transaction() as session:
             assert session.scalar(text("SELECT current_user")) == role
             assert not session.scalar(
+                text(
+                    "SELECT has_table_privilege('deployment','UPDATE') OR has_table_privilege('deployment','INSERT')"
+                )
+            )
+            assert not session.scalar(
                 text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
             )
             assert set(TENANT_TABLES) == {

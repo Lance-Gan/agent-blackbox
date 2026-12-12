@@ -10,7 +10,7 @@ make build
 uv run --locked python -m blackbox demo
 ```
 
-开发服务默认使用 `.data/blackbox.db`。浏览器访问 [本地服务](http://127.0.0.1:8787)。修改前端后重新构建并刷新。`make demo` 会先构建前端和 TypeScript SDK。浏览器自动化使用临时数据库和独立端口 18787。
+开发服务默认使用 `.data/blackbox.db`。独立 Python 进程通过 `BB_ENV_FILE` 选择配置文件，设为空字符串可禁止加载 `.env`。浏览器访问 [本地服务](http://127.0.0.1:8787)。修改前端后重新构建并刷新。`make demo` 会先构建前端和 TypeScript SDK。浏览器自动化使用临时数据库和独立端口 18787。
 
 常用目录如下。
 

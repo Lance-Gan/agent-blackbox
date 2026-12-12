@@ -6,7 +6,7 @@ from blackbox.schema import Base
 
 
 def migrate() -> None:
-    db = Database(Settings().database_url)
+    db = Database(context.config.attributes.get("database_url") or Settings().database_url)
     try:
         with db.engine.connect() as connection:
             context.configure(

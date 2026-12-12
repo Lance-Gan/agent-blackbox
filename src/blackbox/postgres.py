@@ -67,7 +67,7 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
     # Remove the original shared runtime grants when upgrading an existing install.
     conn.execute("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM blackbox_app, blackbox_worker")
     conn.execute(
-        "GRANT SELECT ON alembic_version, worker_heartbeats TO blackbox_app, blackbox_worker"
+        "GRANT SELECT ON deployment, alembic_version, worker_heartbeats TO blackbox_app, blackbox_worker"
     )
     conn.execute("GRANT SELECT, INSERT ON events TO blackbox_app, blackbox_worker")
     conn.execute("GRANT SELECT, INSERT, UPDATE ON deliveries TO blackbox_app, blackbox_worker")

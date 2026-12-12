@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from .domain import Policy, Problem, now_ms
-from .schema import AuditHead, Base, Order, Run, Tenant
+from .schema import AuditHead, Base, Deployment, Order, Run, Tenant
 
 
 class Database:
@@ -54,6 +54,24 @@ class Database:
 
     def dispose(self) -> None:
         self.engine.dispose()
+
+
+def check_mode(db: Database, mode: str, *, initialize: bool = False) -> None:
+    """Only migrations may bind an empty/legacy database to a deployment mode."""
+    mismatch = "Deployment mode mismatch. Use an independent database for each mode."
+    with db.transaction(write=initialize) as session:
+        stored = session.get(Deployment, 1)
+        if stored:
+            if stored.mode != mode:
+                raise RuntimeError(mismatch)
+            return
+        if not initialize:
+            raise RuntimeError("Database not initialized. Run python -m blackbox init.")
+        # A legacy installation may have workspaces predating the mode marker.
+        conflict = Tenant.id != "demo" if mode == "demo" else Tenant.id == "demo"
+        if session.scalar(sa.select(Tenant.id).where(conflict).limit(1)):
+            raise RuntimeError(mismatch)
+        session.add(Deployment(id=1, mode=mode))
 
 
 def tenant_for(session: Session, tenant_id: str, *, lock: bool = False) -> Tenant:

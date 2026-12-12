@@ -14,7 +14,7 @@ from pydantic import TypeAdapter
 from .api import create_app
 from .commands import Commands
 from .config import Settings
-from .db import Database, provision
+from .db import Database, check_mode, provision
 from .domain import Actor, AgentGrant, Fault, Intent, Policy, Role, Slug, Tool
 from .evaluations import Experiment, Lab, queue
 from .identity import DEMO_AGENT, issue
@@ -27,15 +27,18 @@ from .worker import Worker
 def initialize(settings: Settings) -> None:
     if settings.database_url.startswith("sqlite:///.data/"):
         Path(".data").mkdir(exist_ok=True, mode=0o700)
-    command.upgrade(Config("alembic.ini"), "head")
-    if settings.runtime_password_file:
-        grant_runtime(
-            settings.database_url, settings.runtime_password_file, settings.worker_password_file
-        )
-    if settings.mode != "demo":
-        return
+    migration = Config("alembic.ini")
+    migration.attributes["database_url"] = settings.database_url
+    command.upgrade(migration, "head")
     db = Database(settings.database_url)
     try:
+        check_mode(db, settings.mode, initialize=True)
+        if settings.runtime_password_file:
+            grant_runtime(
+                settings.database_url, settings.runtime_password_file, settings.worker_password_file
+            )
+        if settings.mode != "demo":
+            return
         with db.transaction(write=True) as session:
             if session.get(Tenant, "demo"):
                 return
@@ -101,6 +104,13 @@ def main() -> None:
     bootstrap.add_argument("--name", required=True)
     bootstrap.add_argument("--subject", default="owner", type=TypeAdapter(Slug).validate_python)
     bootstrap.add_argument("--example-orders", action="store_true")
+    recovery = sub.add_parser(
+        "issue-admin",
+        help="Issue a separate expiring admin credential for an existing self-hosted workspace",
+    )
+    recovery.add_argument("tenant", type=TypeAdapter(Slug).validate_python)
+    recovery.add_argument("--subject", required=True, type=TypeAdapter(Slug).validate_python)
+    recovery.add_argument("--ttl-days", type=int, default=30, metavar="1..90")
     for name in ("api", "demo"):
         server = sub.add_parser(
             name, help="Serve the API" if name == "api" else "Initialize and serve the local demo"
@@ -136,6 +146,12 @@ def main() -> None:
         )
         initialize(settings)
     if args.command in ("api", "demo"):
+        if (
+            settings.mode == "demo"
+            and not settings.managed_api
+            and args.host not in ("localhost", "127.0.0.1")
+        ):
+            parser.error("Standalone demo servers can only bind to loopback")
         # Do not log query strings such as single-use OIDC authorization codes.
         uvicorn.run(
             create_app(settings),
@@ -147,15 +163,29 @@ def main() -> None:
         return
     db = Database(settings.database_url)
     try:
-        if args.command == "bootstrap":
+        check_mode(db, settings.mode)
+        if args.command in ("bootstrap", "issue-admin"):
             if settings.mode != "self-hosted" or args.tenant == "demo":
                 parser.error("Use BB_MODE=self-hosted and a non-demo workspace ID")
             actor = Actor(tenant=args.tenant, subject=args.subject, role=Role.ADMIN)
             with db.transaction(write=True, tenant=actor.tenant) as session:
-                if session.get(Tenant, actor.tenant):
-                    parser.error("Workspace already exists")
-                provision(session, actor.tenant, args.name, demo_orders=args.example_orders)
-                _, raw = issue(session, actor, issuer="bootstrap", ttl_seconds=90 * 86400)
+                existing = session.get(Tenant, actor.tenant)
+                if args.command == "bootstrap":
+                    if existing:
+                        parser.error("Workspace already exists")
+                    if not 1 <= len(args.name.strip()) <= 120:
+                        parser.error("Workspace name must contain 1 to 120 characters")
+                    provision(
+                        session, actor.tenant, args.name.strip(), demo_orders=args.example_orders
+                    )
+                    days = 90
+                else:
+                    if not existing:
+                        parser.error("Workspace does not exist")
+                    if not 1 <= args.ttl_days <= 90:
+                        parser.error("Use a lifetime between 1 and 90 days")
+                    days = args.ttl_days
+                _, raw = issue(session, actor, issuer=args.command, ttl_seconds=days * 86400)
             print(raw)
         elif args.command == "worker":
             stop = threading.Event()

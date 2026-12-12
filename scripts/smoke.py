@@ -22,7 +22,8 @@ def demo_server():
         port = bound.getsockname()[1]
     with tempfile.TemporaryDirectory() as folder:
         env = {
-            **os.environ,
+            **{name: value for name, value in os.environ.items() if not name.startswith("BB_")},
+            "BB_ENV_FILE": "",
             "BB_DATABASE_URL": "sqlite:///" + str(Path(folder) / "smoke.db"),
             "BB_MODE": "demo",
             "BB_STEP_DELAY_MS": "35",

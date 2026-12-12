@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sdk" / "python" / "src"))
 from blackbox_sdk import Blackbox  # noqa: E402
 
-from blackbox.db import Database, provision  # noqa: E402
+from blackbox.db import Database, check_mode, provision  # noqa: E402
 from blackbox.domain import Actor, Role  # noqa: E402
 from blackbox.identity import issue  # noqa: E402
 
@@ -43,6 +43,7 @@ def identities(url):
     store = Database(url)
     try:
         store.create_schema()
+        check_mode(store, "self-hosted", initialize=True)
         with store.transaction(write=True) as session:
             provision(session, "merchant", "HTTPS test")
             tokens = []
@@ -88,6 +89,7 @@ def exercise(adapter):
         env = {
             **{k: v for k, v in os.environ.items() if not k.startswith("BB_")},
             "PYTHONPATH": str(ROOT / "src"),
+            "BB_ENV_FILE": "",
             "BB_DATABASE_URL": db_url,
             "BB_MODE": "self-hosted",
             "BB_PUBLIC_URL": address,

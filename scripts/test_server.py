@@ -5,9 +5,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-from blackbox.__main__ import main
-
 if __name__ == "__main__":
+    for name in list(os.environ):
+        if name.startswith("BB_"):
+            del os.environ[name]
+    os.environ["BB_ENV_FILE"] = ""
+    from blackbox.__main__ import main
+
     with tempfile.TemporaryDirectory(prefix="blackbox-browser-") as temp:
         os.environ.update(
             BB_MODE="demo",

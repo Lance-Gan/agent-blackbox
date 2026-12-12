@@ -125,9 +125,16 @@ def check_browser_write(request: Request, config: Settings) -> None:
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return
     origin = request.headers.get("origin")
-    if request.headers.get("x-blackbox-client") != "console" or (
-        origin and origin != config.public_url
-    ):
+    allowed = {config.public_url}
+    if config.mode == "demo":
+        # Permit the host's alternate loopback spelling, only on the same scheme and port.
+        address = urlsplit(config.public_url)
+        port = ":" + str(address.port) if address.port else ""
+        for host in ("localhost", "127.0.0.1"):
+            alias = f"{address.scheme}://{host}{port}"
+            if alias == str(request.base_url).rstrip("/"):
+                allowed.add(alias)
+    if request.headers.get("x-blackbox-client") != "console" or (origin and origin not in allowed):
         raise Problem("origin_denied", "Use the configured console origin and client header", 403)
 
 

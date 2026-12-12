@@ -18,7 +18,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .config import Settings
 from .contracts import AuthConfig
-from .db import Database
+from .db import Database, check_mode
 from .domain import Actor, Data, Problem, uid
 from .identity import COOKIE, authenticate, hosts, revoke, set_session
 from .oidc import OIDC
@@ -106,6 +106,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if db is None:
+            check_mode(database, cfg.mode)
         stop = threading.Event()
         thread = None
         if cfg.embedded_worker:

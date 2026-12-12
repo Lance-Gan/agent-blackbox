@@ -100,7 +100,33 @@ def main() -> None:
     with httpx.Client(base_url=base, trust_env=False, timeout=20) as admin:
         assert not admin.get("/auth/config").json()["demo"]
         assert admin.get("/v1/me").status_code == 401
-        admin.headers.update(bootstrap(tenant))
+        original = bootstrap(tenant)
+        admin.headers.update(original)
+        previous = admin.get("/v1/tokens").raise_for_status().json()
+        assert len(previous) == 1 and previous[0]["role"] == "admin"
+        successor = (
+            execute(
+                "api",
+                "python",
+                "-m",
+                "blackbox",
+                "issue-admin",
+                tenant,
+                "--subject",
+                "ops-rotation",
+                "--ttl-days",
+                "7",
+            )
+            .decode()
+            .strip()
+        )
+        assert successor.startswith("bb_")
+        admin.headers.update({"Authorization": "Bearer " + successor})
+        assert admin.get("/v1/me").raise_for_status().json()["subject"] == "ops-rotation"
+        assert admin.get("/v1/me", headers=original).status_code == 200
+        admin.delete("/v1/tokens/" + previous[0]["id"]).raise_for_status()
+        assert admin.get("/v1/me", headers=original).status_code == 401
+        print("PASS · administrator credential rotation, overlap and old-token revocation")
         second = bootstrap("beta-" + uuid.uuid4().hex[:10])
         assert (
             admin.post("/v1/demo/start", headers={"Idempotency-Key": "sample"}).status_code == 404

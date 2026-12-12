@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
@@ -12,13 +13,13 @@ from .domain import Slug, digest
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="BB_",
-        env_file=".env",
+        env_file=os.environ.get("BB_ENV_FILE", ".env") or None,
         extra="ignore",
         env_ignore_empty=True,
         hide_input_in_errors=True,
     )
 
-    database_url: str = "sqlite:///.data/blackbox.db"
+    database_url: str = Field(default="sqlite:///.data/blackbox.db", repr=False)
     database_password_file: str | None = None
     runtime_password_file: str | None = None
     worker_password_file: str | None = None
@@ -78,13 +79,15 @@ class Settings(BaseSettings):
         origin = urlsplit(self.public_url)
         if (
             not origin.hostname
-            or origin.username
-            or origin.password
+            or origin.username is not None
+            or origin.password is not None
             or origin.path
             or origin.query
             or origin.fragment
         ):
             raise ValueError("Public URL must be an origin without path or trailing slash")
+        if origin.port == 0:
+            raise ValueError("Choose a valid public port")
         loopback = origin.hostname in ("127.0.0.1", "localhost", "::1")
         if self.mode == "demo" and not loopback:
             raise ValueError("Demo mode requires a loopback URL")
