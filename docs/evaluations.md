@@ -53,6 +53,51 @@ blackbox --demo evaluate --key build-42 --cases cases.json --gate \
 
 ![发布条件与审计证据](images/gate.png)
 
+## 让评估结果约束远程模型
+
+自托管部署可启用 `BB_MODEL_RELEASE_REQUIRED=true`。默认关闭以兼容已有环境。启用后，API 和每个 worker 都要配置相同的开关和模型路由。只设置开关、留空 `BB_MODEL_RELEASE` 时，在线 `model=remote` 请求会留下拦截记录，管理员仍可评估测试集。该设置管控远程规划器，使用本地规划器的业务请求继续受原有网关策略约束。
+
+### 先在本机复验
+
+```sh
+uv run --locked python scripts/model_release_drill.py
+```
+
+演练在临时目录启动 HTTPS 模型替身、独立商户账本、API 与 worker。验证无证据时业务请求不触发外部调用，再跑 16 条隔离用例，从 CLI 导出证据。重启 API 和 worker 后，¥5,000 模拟退款须经独立审批，商户只记一笔。调整工作区自动额度后，新请求在读取订单前被拦截。此演练不依赖真实模型账号，也不衡量真实模型质量。
+
+### 审核与部署
+
+1. 按[模型接入说明](integrations.md#模型)设置 `BB_MODEL_NAME`、`BB_CANDIDATE_MODEL` 及各自单价，开启上述开关。仅对指定的 `BB_INTEGRATION_TENANT` 生效。先使用不含生产数据、已获授权的测试集。请求远程服务可能计费。
+2. 使用管理员身份和已安装的 CLI，准备匹配当前策略的留出样本。下面以 `jq` 提取策略。若工作区策略与默认策略不同，需要同步修改用例的预期结果。每次新评估分配新幂等键。
+
+```sh
+blackbox policy | jq -e '.policy' > reviewed-policy.json
+blackbox evaluate --key release-review-42 --baseline local-v2 --candidate candidate \
+  --policy reviewed-policy.json --cases held-out.json --wait > report.json
+EVALUATION_ID=$(jq -er '.id' report.json)
+blackbox gate "$EVALUATION_ID" --min-model-calls 10 --min-cases 16
+blackbox --compact release-pin "$EVALUATION_ID" --max-age-seconds 604800 > release.json
+```
+
+3. 独立审阅逐条结果、版本、计价、策略、数据摘要和事件哈希，必要时与[已封存的审计副本](audit.md)核对。`release-pin` 只是导出提案。只有管理员可以请求此导出，服务没有激活接口。安全边界在于谁能更改部署配置。请审查配置变更并限制写权限。
+4. 在变更窗口内暂停新请求，处理完已进入审批的任务。将通过评估的候选名称和两项单价复制为主模型的名称及两项单价。若候选侧直接评估了 `primary` 则保留配置。将审核过的 `release.json` 内容作为单行 JSON 设置为 `BB_MODEL_RELEASE`。Compose 的 `.env` 可在 JSON 外使用单引号。保留 `BB_MODEL_RELEASE_REQUIRED=true`，同步更新 API 和全部 worker，避免旧进程继续接单。
+5. 在恢复业务流量前运行 `blackbox model-release`，要求 `state=approved`。也可在控制台查看运行环境。`required=true` 且证据无效时命令退出码为 3。自动部署应显式检查状态，例如 `blackbox model-release | jq -e '.state == "approved"'`。使用已有测试租户复核后再接入真实业务。
+
+`release-pin` 默认至少 16 个用例、候选至少调用 10 次、成功率至少 95%，自完成事件起 7 天有效。支持 `--min-cases`、`--min-model-calls`、`--min-success-rate`、`--max-age-seconds`（60 至 7,776,000 秒）、`--max-p95-ms`、`--max-cost-usd`。任一模型的服务错误、候选安全违规或单项退步都会阻止导出和使用。迁移 `0009` 之前的旧报告缺少候选路由摘要，须重跑。导出只检查报告和时效，当前路由与策略在部署后核对。
+
+| 状态或错误 | 处理办法 |
+| --- | --- |
+| `unconfigured` 或 `open` | 此工作区未配置远程规划器，或未启用强制检查 |
+| `model.release_missing` | 部署经审核的证据，或继续隔离评估 |
+| `model.release_integrity` | 停止上线并查验租户、报告、审计事件及外部保存的两个哈希 |
+| `model.release_route` | 核对租户、模型、端点、输入结构、请求模板、工具声明和价格 |
+| `model.release_policy` | 在新策略下重新验证，或恢复经审查的原策略 |
+| `model.release_expired` | 检查时钟，核对有效期，重新评估 |
+| `model.release_criteria` | 查看 `failed_checks`，查明未满足的指标 |
+| `model.changed` | 任务进入队列后路由或发布配置变化。先检查业务状态，再用新键提交新请求 |
+
+运行时复算证据并绑定工作区的完整策略内容，单纯轮换 API 密钥不影响结果。提交、读取订单、发送模型请求和写入前分别检查。已跨过持久化写入边界的任务继续对账。正在发送的网络请求无法撤回。相同模型名在供应方可能指向不同实现，应尽量固定版本号并周期性复评。持有部署控制权的人可更改门槛或关闭开关，需配合独立的配置审计。控制台和 API 显示 API 实例的配置，工作进程仍独立验证。
+
 ## 复现一次修正
 
 提交 `3eaf3b9` 中，内置样本第 14 条明确排除退款，两个版本仍错误地提出了退款。平台因提议与只读请求冲突而拒绝。在同一组 16 个样本上，原 v1 通过 12 个，原 v2 通过 15 个。随后为 v2 添加只读约束，同时在共享预检中拒绝金额与明确否定语句冲突的退款。该检查覆盖有限的中英文表达，可能误拒绝，不能替代结构化授权。修正时已看过此样本，因此新的结果属于回归测试。

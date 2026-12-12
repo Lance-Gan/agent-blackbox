@@ -51,6 +51,9 @@ def check(directory: Path, python: Path, node: Path) -> None:
         with httpx.Client(base_url=url) as client:
             wait_for(client, "/readyz", "status", "ready")
         env["BB_URL"] = url
+        admission = cli("model-release")
+        assert admission["state"] == "unconfigured" and not admission["allowed"]
+        assert js("console.log(JSON.stringify(await bb.modelRelease()))") == admission
         submitted = py("print(json.dumps(bb.refund('ORD-7829',500000,key='agent:ticket-123')))")
         env["BB_RUN"] = submitted["id"]
         approval = js("""

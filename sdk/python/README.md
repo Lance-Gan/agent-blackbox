@@ -36,6 +36,8 @@ blackbox audit-check history.ndjson --checkpoint head.json
 
 CLI 通过 `BB_URL`、`BB_TOKEN` 读取连接和凭据。显式 `--demo` 忽略环境中的令牌。常规输出为 JSON，`trace --follow --after 123` 输出 JSON Lines。`audit-check` 无需服务连接或令牌，详见[离线审计](../../docs/audit.md)。退出码 1 表示 API 失败，2 表示参数、传输读取或等待错误，3 表示工作流被拦截、失败、待核对、哈希校验或[发布检查](../../docs/evaluations.md#在-ci-中设置发布条件)未通过。Python 可通过 `client.gate(evaluation_id, {"max_regressions": 0})["passed"]` 判断结果。
 
+[在线模型验证](../../docs/evaluations.md#让评估结果约束远程模型)使用 `client.model_release()` 或 `blackbox model-release`。启用强制检查且不允许调用时 CLI 退出码为 3。管理员使用 `client.release_pin(evaluation_id, {"max_age_seconds": 86400})` 或 `blackbox --compact release-pin "$EVALUATION_ID" --max-age-seconds 86400` 导出配置提案。部署前请单独审核，导出不会改变线上模型。
+
 ## Webhook
 
 在服务端调用 `verify_webhook(headers, raw_body, secret=..., tenant="team")` 获取验签后的投递。捕获 `WebhookError` 并拒绝处理失败的请求，成功时仍需按 `delivery_id` 持久化去重。管理员可调用 `client.deliveries(state="dead", limit=50)` 与 `client.retry_delivery(delivery_id)`。详见[接收与重试](../../docs/integrations.md#webhook)。

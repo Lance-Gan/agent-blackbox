@@ -60,6 +60,7 @@ print(state["status"], state["approval_id"])
 | [REST 与 OpenAPI](docs/api.md) | 其他语言、错误处理、工作流状态及幂等语义 |
 | [HTTP、MCP、模型与签名 Webhook](docs/integrations.md) | 对接条件写入、业务回执、受约束模型提议与事件接收端 |
 | [自定义评估](docs/evaluations.md) | 用经过授权的留出样本比较本地或远程模型 |
+| [模型上线检查](docs/evaluations.md#让评估结果约束远程模型) | 可要求在线远程模型匹配已审核的评估、策略、有效期和成本上限 |
 
 ## 执行架构
 

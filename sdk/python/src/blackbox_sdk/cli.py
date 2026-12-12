@@ -26,6 +26,17 @@ CRITERIA = {
 }
 
 
+RELEASE_POLICY = {
+    "max_age_seconds": int,
+    **{
+        name: kind
+        for name, kind in CRITERIA.items()
+        if name
+        in {"min_cases", "min_model_calls", "min_success_rate", "max_cost_usd", "max_p95_ms"}
+    },
+}
+
+
 def add_criteria(parser: argparse.ArgumentParser) -> None:
     section = parser.add_argument_group("Release checks (imply --gate for evaluate)")
     for name, kind in CRITERIA.items():
@@ -146,6 +157,16 @@ def arguments() -> argparse.ArgumentParser:
     gate = commands.add_parser("gate", help="Check a completed evaluation without running a model")
     gate.add_argument("evaluation")
     add_criteria(gate)
+    commands.add_parser(
+        "model-release",
+        help="Inspect live remote admission. Exit 3 if required evidence is invalid or missing",
+    )
+    pin = commands.add_parser(
+        "release-pin", help="Export proposed BB_MODEL_RELEASE JSON for deployment review"
+    )
+    pin.add_argument("evaluation")
+    for name, kind in RELEASE_POLICY.items():
+        pin.add_argument("--" + name.replace("_", "-"), type=kind)
     commands.add_parser("suite", help="Print the default cases")
     commands.add_parser("stop-evaluation").add_argument("evaluation")
     commands.add_parser("report").add_argument("evaluation")
@@ -213,6 +234,13 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.evaluation_suite()["cases"]
     if verb == "stop-evaluation":
         return client.cancel_evaluation(args.evaluation)
+    if verb == "model-release":
+        return client.model_release()
+    if verb == "release-pin":
+        settings = {
+            field: vars(args)[field] for field in RELEASE_POLICY if vars(args)[field] is not None
+        }
+        return client.release_pin(args.evaluation, settings)
     if verb in ("gate", "evaluate"):
         criteria = {field: vars(args)[field] for field in CRITERIA if vars(args)[field] is not None}
         if verb == "gate":
@@ -260,7 +288,12 @@ def main() -> int:
         if result is not None:
             print(json.dumps(result, ensure_ascii=False, indent=None if args.compact else 2))
         if isinstance(result, dict) and (
-            result.get("valid") is False
+            (
+                args.action == "model-release"
+                and result.get("required")
+                and not result.get("allowed")
+            )
+            or result.get("valid") is False
             or result.get("passed") is False
             or result.get("status")
             in (

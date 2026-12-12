@@ -48,6 +48,8 @@ jobs:
           uv run --locked python scripts/smoke.py
       - name: TLS REST, MCP and lost-response settlement drill
         run: uv run --locked python scripts/connector_drill.py
+      - name: Evaluate and promote a local HTTPS model with pinned evidence
+        run: uv run --locked python scripts/model_release_drill.py
       - name: Process loss at external dispatch and receipt recovery with two replacement workers
         run: uv run --locked python scripts/dispatch_drill.py
       - name: PostgreSQL migrations and multi-worker suite

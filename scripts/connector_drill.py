@@ -39,7 +39,7 @@ def process(folder, env, *arguments, entrypoint=("-m", "blackbox")):
                 child.wait()
 
 
-def identities(url):
+def identities(url, roles=(Role.OPERATOR, Role.REVIEWER)):
     store = Database(url)
     try:
         store.create_schema()
@@ -47,7 +47,7 @@ def identities(url):
         with store.transaction(write=True) as session:
             provision(session, "merchant", "HTTPS test")
             tokens = []
-            for role in (Role.OPERATOR, Role.REVIEWER):
+            for role in roles:
                 actor = Actor(
                     tenant="merchant",
                     role=role,

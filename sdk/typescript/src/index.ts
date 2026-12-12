@@ -142,6 +142,33 @@ export type GateResult = {
   results_hash: string
   event_sequence: number
   event_hash: string
+  candidate_target: string | null
+}
+export type ReleasePolicy = Pick<
+  ReleaseCriteria,
+  'min_cases' | 'min_model_calls' | 'min_success_rate' | 'max_cost_usd' | 'max_p95_ms'
+> & { max_age_seconds?: number }
+export type ReleasePin = {
+  evaluation_id: string
+  event_hash: string
+  dataset_hash: string
+  min_cases: number
+  min_model_calls: number
+  min_success_rate: number
+  max_age_seconds: number
+  max_p95_ms: number | null
+  max_cost_usd: number | null
+}
+export type ReleaseStatus = {
+  state: 'unconfigured' | 'open' | 'pending' | 'approved' | 'blocked'
+  required: boolean
+  allowed: boolean
+  model: string | null
+  reason: string | null
+  failed_checks: string[] | null
+  completed_at: number | null
+  expires_at: number | null
+  pin: ReleasePin | null
 }
 export type Comparison = {
   id: string
@@ -507,6 +534,12 @@ export class Blackbox {
   }
   gate(id: string, criteria: ReleaseCriteria = {}) {
     return this.#request<GateResult>('/evaluations/' + resource(id) + '/gate', 'POST', criteria)
+  }
+  modelRelease() {
+    return this.#request<ReleaseStatus>('/model-release')
+  }
+  releasePin(id: string, policy: ReleasePolicy = {}) {
+    return this.#request<ReleasePin>('/evaluations/' + resource(id) + '/release-pin', 'POST', policy)
   }
   cancelEvaluation(id: string) {
     return this.#request<Comparison>('/evaluations/' + resource(id) + '/cancel', 'POST')

@@ -25,6 +25,8 @@ console.log(result.status, result.approval_id)
 
 ## 评估与发布检查
 
+[在线模型验证](../../docs/evaluations.md#让评估结果约束远程模型)使用 `await client.modelRelease()` 查看当前工作区的强制检查状态。管理员可用 `await client.releasePin(evaluationId, { max_age_seconds: 86400 })` 导出待审核的配置提案。激活需要另行更改部署配置。
+
 可使用 `evaluationSuite()` 读取用例，`evaluate({ key, cases, policy })` 提交隔离评估，`evaluation(id)` 轮询，`cancelEvaluation(id)` 停止后续调用。对已完成的报告执行[发布检查](../../docs/evaluations.md#在-ci-中设置发布条件)。
 
 ```ts

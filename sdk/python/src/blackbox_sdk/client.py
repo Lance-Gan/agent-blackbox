@@ -368,3 +368,16 @@ class Blackbox:
             Data,
             self._request("/evaluations/" + _id(evaluation_id) + "/gate", "POST", criteria or {}),
         )
+
+    def model_release(self) -> Data:
+        """Inspect this tenant's current remote planning admission decision."""
+        return cast(Data, self._request("/model-release"))
+
+    def release_pin(self, evaluation_id: str, policy: Data | None = None) -> Data:
+        """Export deployment evidence for review without changing the live model."""
+        return cast(
+            Data,
+            self._request(
+                "/evaluations/" + _id(evaluation_id) + "/release-pin", "POST", policy or {}
+            ),
+        )

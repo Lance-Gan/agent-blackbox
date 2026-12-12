@@ -128,3 +128,27 @@ test('history captures an upper sequence and tolerates gaps between pages', asyn
   for await (const event of client.history({ runId: 'run_a' })) events.push(event)
   assert.deepEqual(events, rows.slice(0, -1))
 })
+
+test('inspects admission and exports a proposal only for a named evaluation', async () => {
+  const client = new Blackbox({
+    baseUrl,
+    demo: true,
+    fetch: async (url, opt) => {
+      if (opt.method === 'GET') {
+        assert.equal(url, baseUrl + '/v1/model-release')
+        return Response.json({ state: 'pending', required: true, allowed: false })
+      }
+      assert.equal(url, baseUrl + '/v1/evaluations/eval_1/release-pin')
+      assert.equal(opt.method, 'POST')
+      assert.deepEqual(JSON.parse(opt.body), { min_cases: 10, max_age_seconds: 7200 })
+      return Response.json({ evaluation_id: 'eval_1' })
+    },
+  })
+  assert.equal((await client.modelRelease()).allowed, false)
+  assert.equal(
+    (await client.releasePin('eval_1', { min_cases: 10, max_age_seconds: 7200 })).evaluation_id,
+    'eval_1',
+  )
+  assert.throws(() => client.releasePin('../other'), TypeError)
+  await assert.rejects(client.releasePin('eval_1', { max_p95_ms: Infinity }), TypeError)
+})
