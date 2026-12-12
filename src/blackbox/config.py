@@ -34,11 +34,44 @@ class Settings(BaseSettings):
     input_price_per_million: float = Field(default=0, ge=0)
     output_price_per_million: float = Field(default=0, ge=0)
     metrics_token: SecretStr | None = None
+    max_active_runs: int = Field(default=250, ge=1, le=50000)
+    oidc_issuer: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: SecretStr | None = None
+    oidc_tenant: Slug | None = None
+    oidc_groups: dict[str, Literal["admin", "operator", "reviewer", "viewer"]] = {}
+    session_ttl: int = Field(default=28800, ge=60, le=86400)
+
+    @property
+    def secure(self) -> bool:
+        return self.public_url.startswith("https://")
 
     @model_validator(mode="after")
     def validate_outbound(self) -> Self:
         if urlsplit(self.public_url).scheme not in {"http", "https"}:
             raise ValueError("Invalid public URL")
+        origin = urlsplit(self.public_url)
+        if (
+            not origin.hostname
+            or origin.username
+            or origin.password
+            or origin.path
+            or origin.query
+            or origin.fragment
+        ):
+            raise ValueError("Public URL must be an origin without path or trailing slash")
+        if not self.secure and origin.hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise ValueError("Use HTTPS outside localhost")
+        if self.oidc_issuer and (
+            not self.oidc_issuer.startswith("https://")
+            or not self.secure
+            or not self.oidc_tenant
+            or not self.oidc_client_id
+            or not self.oidc_client_secret
+            or not self.oidc_groups
+            or self.mode != "self-hosted"
+        ):
+            raise ValueError("Configure OIDC issuer, HTTPS, client, tenant and allowed groups")
         for endpoint in (self.connector_url, self.webhook_url, self.model_url):
             if not endpoint:
                 continue

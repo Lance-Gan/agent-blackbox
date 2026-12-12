@@ -1,6 +1,6 @@
 """The control plane mutates durable state exclusively through these commands."""
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .audit import record
@@ -110,6 +110,13 @@ class Commands:
                         "key_conflict", "Idempotency key already used for another request"
                     )
                 return prior, False
+            active = session.scalar(
+                select(func.count())
+                .select_from(Run)
+                .where(Run.tenant == actor.tenant, Run.status.not_in(FINAL))
+            )
+            if active and active >= self.config.max_active_runs:
+                raise Problem("too_many_runs", "Active workflow quota reached", 429)
             target = "sandbox" if sandbox else self.config.target(actor.tenant)
             snapshot = None
             if source_run:

@@ -35,6 +35,7 @@ from .gateway import apply_ledger, authorize, expected_receipt, read_ledger_rece
 from .policy import decide, preflight, simulate
 from .ports import BusinessConnector, LocalPlanner, Planner, Refused, Transient, Uncertain
 from .schema import Approval, Credential, Run, Tenant
+from .telemetry import heartbeat
 
 log = logging.getLogger(__name__)
 
@@ -430,8 +431,13 @@ class Worker:
         return True
 
     def serve(self, stop: StopEvent) -> None:
+        worker_id = uid("worker")
+        last_seen = 0
         while not stop.is_set():
             try:
+                if now_ms() - last_seen >= 5000:
+                    heartbeat(self.db, worker_id)
+                    last_seen = now_ms()
                 if self.tick():
                     continue
             except Exception as exc:

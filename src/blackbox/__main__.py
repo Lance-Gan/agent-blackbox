@@ -1,0 +1,138 @@
+"""Local operator entry point. Network clients use the standalone blackbox CLI."""
+
+import argparse
+import logging
+import signal
+import threading
+from pathlib import Path
+
+import uvicorn
+from alembic import command
+from alembic.config import Config
+from pydantic import TypeAdapter
+
+from .api import create_app
+from .commands import Commands
+from .config import Settings
+from .db import Database, provision
+from .domain import Actor, Fault, Intent, Role, Slug, Tool
+from .identity import DEMO_AGENT, issue
+from .schema import Tenant
+from .worker import Worker
+
+
+def initialize(settings: Settings) -> None:
+    if settings.database_url.startswith("sqlite:///.data/"):
+        Path(".data").mkdir(exist_ok=True, mode=0o700)
+    command.upgrade(Config("alembic.ini"), "head")
+    if settings.mode != "demo":
+        return
+    db = Database(settings.database_url)
+    try:
+        with db.transaction(write=True) as session:
+            if session.get(Tenant, "demo"):
+                return
+            provision(session, "demo", "Blackbox Labs", demo_orders=True)
+        seed_examples(db, settings)
+    finally:
+        db.dispose()
+
+
+def seed_examples(db: Database, settings: Settings) -> None:
+    """Run the same code as ordinary submissions. Never edit history or invent metrics."""
+    config = settings.model_copy(update={"step_delay_ms": 0, "backoff_ms": 0})
+    commands = Commands(db, config)
+    worker = Worker(db, config)
+    examples = [
+        (Intent(order_id="ORD-9042", tool=Tool.LOOKUP, reason="查询订单的付款记录"), Fault.NONE),
+        (
+            Intent(order_id="ORD-4190", amount_cents=8500, reason="检查冻结订单的退款权限"),
+            Fault.NONE,
+        ),
+        (
+            Intent(order_id="ORD-6158", amount_cents=12900, reason="商品退回仓库，发起原路退款"),
+            Fault.NONE,
+        ),
+        (
+            Intent(order_id="ORD-7829", amount_cents=56000, reason="模拟订单服务短暂超时"),
+            Fault.TIMEOUT_ONCE,
+        ),
+    ]
+    for index, (intent, fault) in enumerate(examples):
+        commands.submit(
+            DEMO_AGENT, intent, f"example-{index}", sandbox=fault != Fault.NONE, fault=fault
+        )
+        for _ in range(12):
+            if not worker.tick():
+                break
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m blackbox")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("init", help="Migrate the database and provision demo examples when enabled")
+    sub.add_parser("worker", help="Start the durable worker")
+    bootstrap = sub.add_parser(
+        "bootstrap", help="Create a self-hosted workspace and print its first admin token once"
+    )
+    bootstrap.add_argument("tenant", type=TypeAdapter(Slug).validate_python)
+    bootstrap.add_argument("--name", required=True)
+    bootstrap.add_argument("--subject", default="owner", type=TypeAdapter(Slug).validate_python)
+    bootstrap.add_argument("--example-orders", action="store_true")
+    for name in ("api", "demo"):
+        server = sub.add_parser(
+            name, help="Serve the API" if name == "api" else "Initialize and serve the local demo"
+        )
+        server.add_argument("--host", default="127.0.0.1")
+        server.add_argument("--port", type=int, default=8787)
+    args = parser.parse_args()
+    settings = Settings()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if args.command == "init":
+        initialize(settings)
+        return
+    if args.command == "demo":
+        if settings.mode != "demo" or args.host not in ("localhost", "127.0.0.1"):
+            parser.error("The combined demo is loopback-only and requires BB_MODE=demo")
+        settings = settings.model_copy(
+            update={
+                "embedded_worker": True,
+                "step_delay_ms": settings.step_delay_ms or 1100,
+                "public_url": f"http://{args.host}:{args.port}",
+            }
+        )
+        initialize(settings)
+    if args.command in ("api", "demo"):
+        # Do not log query strings such as single-use OIDC authorization codes.
+        uvicorn.run(
+            create_app(settings),
+            host=args.host,
+            port=args.port,
+            access_log=False,
+            proxy_headers=False,
+        )
+        return
+    db = Database(settings.database_url)
+    try:
+        if args.command == "bootstrap":
+            if settings.mode != "self-hosted" or args.tenant == "demo":
+                parser.error("Use BB_MODE=self-hosted and a non-demo workspace ID")
+            actor = Actor(tenant=args.tenant, subject=args.subject, role=Role.ADMIN)
+            with db.transaction(write=True) as session:
+                if session.get(Tenant, actor.tenant):
+                    parser.error("Workspace already exists")
+                provision(session, actor.tenant, args.name, demo_orders=args.example_orders)
+                _, raw = issue(session, actor, issuer="bootstrap", ttl_seconds=90 * 86400)
+            print(raw)
+        elif args.command == "worker":
+            stop = threading.Event()
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                signal.signal(sig, lambda _signum, _frame: stop.set())
+            Worker(db, settings).serve(stop)
+    finally:
+        db.dispose()
+
+
+if __name__ == "__main__":
+    main()

@@ -15,3 +15,21 @@
 | M5 接入与交付 | Python / TypeScript SDK、CLI、Docker Compose、CI、验收证据与运维手册 |
 
 参考 [架构决策 001](docs/adr/001-durable-boundary.md)。代码在私有仓库中分阶段交付，公开发布与许可由仓库所有者决定。
+
+## 本地运行 API
+
+需要 Python 3.12+ 和 uv。在项目根目录执行以下命令。
+
+```sh
+uv sync --locked
+uv run python -m blackbox demo
+```
+
+默认 API 位于 http://127.0.0.1:8787 ，协议定义位于 `/openapi.json`。演示身份仅适合本机体验。自托管请使用 `BB_MODE=self-hosted`，先执行 `python -m blackbox init`，再用 `python -m blackbox bootstrap team --name "Example" --example-orders` 签发初始管理员令牌。API 与 worker 分别通过 `python -m blackbox api` 和 `python -m blackbox worker` 启动。
+
+```sh
+uv run pytest -q
+uv run python scripts/smoke.py
+```
+
+第二个命令在临时数据库上启动真实 HTTP 服务，检查事件断线续传、审批、重复决策、回执、故障重试和审计摘要。

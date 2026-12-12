@@ -176,3 +176,17 @@ class Delivery(Base):
     attempts: Mapped[int] = mapped_column(default=0)
     error: Mapped[str | None]
     lease: Mapped[str | None]
+
+
+class LoginAttempt(Base):
+    __tablename__ = "login_attempts"
+    state: Mapped[str] = mapped_column(primary_key=True)
+    nonce: Mapped[str]
+    verifier: Mapped[str]
+    expires_at: Mapped[int] = mapped_column(BigInteger, index=True)
+
+
+class WorkerHeartbeat(Base):
+    __tablename__ = "worker_heartbeats"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    last_seen: Mapped[int] = mapped_column(BigInteger, index=True)
