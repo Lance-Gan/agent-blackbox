@@ -145,6 +145,8 @@ jobs:
           docker compose up -d --wait --wait-timeout 180
           uv run --locked python scripts/self_hosted_check.py --fresh-cluster
           uv run --locked python scripts/mcp_bridge_check.py
+          docker compose up -d --no-deps --scale worker=3 --wait --wait-timeout 120 worker
+          uv run --locked python scripts/settlement_race.py
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
