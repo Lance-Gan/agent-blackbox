@@ -1,0 +1,129 @@
+name: agent-blackbox
+
+x-service: &service
+  image: agent-blackbox:0.1.0
+  pull_policy: never
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  init: true
+  stop_grace_period: 35s
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-common: &common
+  BB_MODE: ${BB_MODE:-demo}
+  BB_PUBLIC_URL: ${BB_PUBLIC_URL:-http://127.0.0.1:${BB_PORT:-8787}}
+  BB_DATABASE_URL: postgresql+psycopg://blackbox_app@database:5432/blackbox
+  BB_DATABASE_PASSWORD_FILE: /run/blackbox/runtime/password
+  BB_EMBEDDED_WORKER: "false"
+
+x-running: &running
+  <<: *service
+  restart: unless-stopped
+  depends_on:
+    database: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
+  volumes:
+    - runtime_secret:/run/blackbox/runtime:ro
+  env_file:
+    - path: .env
+      required: false
+
+services:
+  secrets:
+    image: python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - owner_secret:/owner
+      - runtime_secret:/runtime
+    command:
+      - python
+      - -c
+      - |
+        import os, secrets
+        from pathlib import Path
+        for role in ('owner','runtime'):
+            path = Path('/') / role / 'password'
+            if not path.exists():
+                tmp = path.with_suffix('.new')
+                tmp.write_text(secrets.token_hex(32))
+                tmp.chmod(0o444)
+                os.replace(tmp, path)
+            if len(path.read_text().strip()) != 64:
+                raise RuntimeError('Invalid database password file')
+    restart: "no"
+    network_mode: none
+
+  database:
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    restart: unless-stopped
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    environment:
+      POSTGRES_DB: blackbox
+      POSTGRES_USER: blackbox_owner
+      POSTGRES_PASSWORD_FILE: /run/blackbox/owner/password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - owner_secret:/run/blackbox/owner:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "blackbox_owner", "-d", "blackbox"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    shm_size: 128mb
+
+  migrate:
+    <<: *service
+    build: .
+    command: ["init"]
+    restart: "no"
+    depends_on:
+      database: { condition: service_healthy }
+    environment:
+      <<: *common
+      BB_DATABASE_URL: postgresql+psycopg://blackbox_owner@database:5432/blackbox
+      BB_DATABASE_PASSWORD_FILE: /run/blackbox/owner/password
+      BB_RUNTIME_PASSWORD_FILE: /run/blackbox/runtime/password
+    volumes:
+      - owner_secret:/run/blackbox/owner:ro
+      - runtime_secret:/run/blackbox/runtime:ro
+
+  api:
+    <<: *running
+    command: ["api","--host","0.0.0.0","--port","8787"]
+    environment:
+      <<: *common
+    ports:
+      - "127.0.0.1:${BB_PORT:-8787}:8787"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/readyz',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *running
+    command: ["worker"]
+    environment:
+      <<: *common
+      BB_HEARTBEAT_FILE: /tmp/blackbox-heartbeat
+      BB_STEP_DELAY_MS: ${BB_STEP_DELAY_MS:-950}
+      BB_TICK_MS: ${BB_TICK_MS:-180}
+      BB_LEASE_MS: ${BB_LEASE_MS:-60000}
+    healthcheck:
+      test: ["CMD","python","-c","import os,time,sys; sys.exit(time.time()-os.path.getmtime('/tmp/blackbox-heartbeat') > 75)"]
+      interval: 8s
+      timeout: 3s
+      retries: 8
+
+volumes:
+  postgres_data:
+  owner_secret:
+  runtime_secret:

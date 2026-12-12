@@ -18,6 +18,7 @@ from .db import Database, provision
 from .domain import Actor, Fault, Intent, Role, Slug, Tool
 from .evaluations import Experiment, Lab, queue
 from .identity import DEMO_AGENT, issue
+from .postgres import grant_runtime
 from .schema import Tenant
 from .service import serve_worker
 from .worker import Worker
@@ -27,6 +28,8 @@ def initialize(settings: Settings) -> None:
     if settings.database_url.startswith("sqlite:///.data/"):
         Path(".data").mkdir(exist_ok=True, mode=0o700)
     command.upgrade(Config("alembic.ini"), "head")
+    if settings.runtime_password_file:
+        grant_runtime(settings.database_url, settings.runtime_password_file)
     if settings.mode != "demo":
         return
     db = Database(settings.database_url)

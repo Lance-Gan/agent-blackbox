@@ -438,6 +438,8 @@ class Worker:
             try:
                 if now_ms() - last_seen >= 5000:
                     heartbeat(self.db, worker_id)
+                    if self.config.heartbeat_file:
+                        self.config.heartbeat_file.touch()
                     last_seen = now_ms()
                 if self.tick():
                     continue

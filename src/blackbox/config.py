@@ -1,8 +1,10 @@
+from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 from .domain import Slug, digest
 
@@ -11,9 +13,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BB_", env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///.data/blackbox.db"
+    database_password_file: str | None = None
+    runtime_password_file: str | None = None
     mode: Literal["demo", "self-hosted"] = "demo"
     public_url: str = "http://127.0.0.1:8787"
     web_dir: str = "web/dist"
+    heartbeat_file: Path | None = None
     embedded_worker: bool = False
     tick_ms: int = Field(default=200, ge=20, le=60_000)
     step_delay_ms: int = Field(default=0, ge=0, le=10_000)
@@ -50,6 +55,15 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_outbound(self) -> Self:
+        if self.database_password_file:
+            password = Path(self.database_password_file).read_text().strip()
+            if not password:
+                raise ValueError("Empty database password file")
+            self.database_url = (
+                make_url(self.database_url)
+                .set(password=password)
+                .render_as_string(hide_password=False)
+            )
         if urlsplit(self.public_url).scheme not in {"http", "https"}:
             raise ValueError("Invalid public URL")
         origin = urlsplit(self.public_url)
