@@ -12,11 +12,13 @@ from .domain import (
     Policy,
     Proposal,
     Receipt,
+    Role,
     Snapshot,
     Tool,
     Verdict,
     now_ms,
 )
+from .identity import active_role
 from .policy import decide
 from .ports import Refused
 from .schema import LedgerEntry, Order, Run, Tenant
@@ -54,7 +56,14 @@ class Gate:
     action: str
 
 
-def authorize(session: Session, run: Run, workspace: Tenant, observed: Snapshot | None) -> Gate:
+def authorize(
+    session: Session,
+    run: Run,
+    workspace: Tenant,
+    observed: Snapshot | None,
+    *,
+    require_credential: bool,
+) -> Gate:
     """Called inside the fenced transaction. A changed snapshot cannot inherit an approval."""
     intent = Intent.model_validate(run.intent)
     snap = observed if observed else read_local(session, run, lock=True)
@@ -97,6 +106,20 @@ def authorize(session: Session, run: Run, workspace: Tenant, observed: Snapshot 
         if approval.expires_at <= now_ms():
             invalidate(session, run, "expired")
             return Gate(decision, snap, "expired")
+        key = approval.reviewer_credential
+        if (require_credential and not key) or (
+            key
+            and not active_role(
+                session,
+                key,
+                tenant=run.tenant,
+                subject=approval.reviewer,
+                role=Role.REVIEWER,
+                lock=True,
+            )
+        ):
+            invalidate(session, run)
+            return Gate(decision, snap, "reviewer_inactive")
     if intent.tool != Tool.REFUND:
         return Gate(decision, snap, "deny")
     return Gate(decision, snap, "dispatch" if observed else "ledger")

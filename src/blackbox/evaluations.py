@@ -28,11 +28,11 @@ from .domain import (
     scrub,
     uid,
 )
-from .identity import human
+from .identity import active_role, human
 from .local_model import EXTRA, TRAIN, LocalPlanner
 from .policy import decide, preflight, simulate
 from .ports import Planner, Refused, Transient
-from .schema import Credential, Evaluation
+from .schema import Evaluation
 
 Model = Literal["local-v1", "local-v2", "primary", "candidate"]
 SIDES = ("baseline", "candidate")
@@ -355,12 +355,21 @@ class Lab:
                 return None
             if job.lease:
                 job.recoveries += 1
-            if job.credential:
-                key = session.get(Credential, job.credential)
-                if not key or key.revoked_at or (key.expires_at and key.expires_at <= now_ms()):
-                    self._fail(session, job, "credential.inactive")
-                    return None
             versions = (job.baseline, job.candidate)
+            metered = any(not v.startswith("local-") for v in versions)
+            if self.config.mode == "self-hosted" and not job.credential:
+                self._fail(session, job, "credential.inactive")
+                return None
+            if job.credential and not active_role(
+                session,
+                job.credential,
+                tenant=job.tenant,
+                subject=job.submitter,
+                role=Role.ADMIN if metered else Role.OPERATOR,
+                lock=True,
+            ):
+                self._fail(session, job, "credential.inactive")
+                return None
             if job.recoveries > 3:
                 self._fail(session, job, "lease.exhausted")
                 return None

@@ -32,6 +32,7 @@ def configured(**kwargs):
 
 
 def remote(platform, config, connector=None, planner=None):
+    platform.bind_credentials()
     platform.cmd.config = config
     platform.worker = Worker(platform.db, config, connector=connector, planner=planner)
 

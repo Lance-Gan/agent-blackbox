@@ -258,3 +258,55 @@ def test_oidc_pkce_nonce_signature_and_single_use(database, bad_claim):
             )
             assert test.get("/v1/me").status_code == 401
         assert test.get(url).status_code == 400
+
+
+@pytest.mark.parametrize("change", ["revoke", "expire", "role", "legacy", "unchanged"])
+def test_recheck_review_authority_at_dispatch(database, client, change):
+    from blackbox.schema import Approval, Credential, Order
+
+    _, admin = token(database, Role.ADMIN, "admin")
+    reviewer_id, reviewer = token(database, Role.REVIEWER, "finance")
+    _, actor = token(database, Role.OPERATOR, "support")
+    worker = Worker(database, client.app.state.settings)
+    run = (
+        client.post("/v1/runs", json=PAYLOAD, headers={**actor, "Idempotency-Key": "after-review"})
+        .raise_for_status()
+        .json()
+    )
+    for _ in range(4):
+        assert worker.tick()
+    path = "/v1/runs/" + run["id"]
+    waiting = client.get(path, headers=admin).raise_for_status().json()
+    review = "/v1/approvals/" + waiting["approval_id"]
+    evidence = client.get(review, headers=reviewer).raise_for_status().json()
+    client.post(
+        review + "/decision",
+        headers=reviewer,
+        json={"decision": "approve", "fingerprint": evidence["fingerprint"]},
+    ).raise_for_status()
+    if change == "revoke":
+        client.delete("/v1/tokens/" + reviewer_id, headers=admin).raise_for_status()
+    with database.transaction(write=True) as session:
+        key = session.get(Credential, reviewer_id)
+        approval = session.get(Approval, evidence["id"])
+        assert approval.reviewer_credential == reviewer_id
+        if change == "expire":
+            key.expires_at = 1
+        elif change == "role":
+            key.role = Role.VIEWER
+        elif change == "legacy":
+            approval.reviewer_credential = None
+    assert worker.tick()
+    if change == "unchanged":
+        assert worker.tick()
+    result = client.get(path, headers=admin).raise_for_status().json()
+    with database.transaction() as session:
+        amount = session.get(Order, ("alpha", "ORD-7829")).refunded_cents
+        state = session.get(Approval, evidence["id"]).state
+    if change == "unchanged":
+        assert amount == 500_000 and state == "approved" and result["output"]["verified"]
+    else:
+        assert result["status"] == "blocked" and result["error"] == "approval.credential_inactive"
+        assert not result["receipt"] and not result["dispatched_at"]
+        assert state == "invalidated" and amount == 0
+    assert client.get("/v1/audit/verify", headers=admin).json()["valid"]

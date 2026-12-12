@@ -71,6 +71,29 @@ def revoke(session: Session, actor: Actor, key_id: str, *, own_session: bool = F
         record(session, actor.tenant, f"{key.kind}.revoked", actor.subject, {"id": key.id})
 
 
+def active_role(
+    session: Session,
+    credential_id: str,
+    *,
+    tenant: str,
+    subject: str,
+    role: Role,
+    agent: str | None = None,
+    lock: bool = False,
+) -> bool:
+    """Recheck a persisted principal, including its live role and agent binding."""
+    key = session.get(Credential, credential_id, with_for_update=lock)
+    return bool(
+        key
+        and key.tenant == tenant
+        and key.subject == subject
+        and key.role in (role, Role.ADMIN)
+        and (key.agent is None or key.agent == agent)
+        and not key.revoked_at
+        and (key.expires_at is None or key.expires_at > now_ms())
+    )
+
+
 def resolve(db: Database, raw: str, kind: str) -> Actor:
     if not raw or len(raw) > 256:
         raise Problem("unauthenticated", "Sign in required", 401)

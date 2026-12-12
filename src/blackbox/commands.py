@@ -201,6 +201,7 @@ class Commands:
             approved = choice.decision == "approve"
             approval.state = "approved" if approved else "rejected"
             approval.reviewer = actor.subject
+            approval.reviewer_credential = actor.credential
             approval.comment = scrub(choice.comment)
             approval.decided_at = now
             if approved:

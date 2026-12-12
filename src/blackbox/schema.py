@@ -122,6 +122,7 @@ class Approval(Base):
     # Preserve the exact reviewed evidence even after invalidation.
     evidence: Mapped[Data] = mapped_column(JSON)
     reviewer: Mapped[str | None]
+    reviewer_credential: Mapped[str | None]
     comment: Mapped[str | None]
     created_at: Mapped[int] = mapped_column(BigInteger)
     expires_at: Mapped[int] = mapped_column(BigInteger)

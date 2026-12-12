@@ -22,6 +22,7 @@ from .domain import (
     Policy,
     Proposal,
     Receipt,
+    Role,
     Snapshot,
     Status,
     Step,
@@ -32,10 +33,11 @@ from .domain import (
     uid,
 )
 from .gateway import apply_ledger, authorize, expected_receipt, read_ledger_receipt, read_local
+from .identity import active_role
 from .local_model import LocalPlanner
 from .policy import decide, preflight, simulate
 from .ports import BusinessConnector, Planner, Refused, Transient, Uncertain
-from .schema import Approval, Credential, Run, Tenant
+from .schema import Approval, Run, Tenant
 from .telemetry import heartbeat
 
 log = logging.getLogger(__name__)
@@ -120,16 +122,18 @@ class Worker:
     def _check_access(
         self, session: Session, run: Run, workspace: Tenant, *, lock: bool
     ) -> str | None:
-        if run.credential:
-            auth = session.get(Credential, run.credential, with_for_update=lock)
-            if (
-                not auth
-                or auth.tenant != run.tenant
-                or auth.subject != run.submitter
-                or auth.revoked_at
-                or (auth.expires_at and auth.expires_at <= now_ms())
-            ):
-                return "credential.inactive"
+        if self.config.mode == "self-hosted" and not run.credential:
+            return "credential.inactive"
+        if run.credential and not active_role(
+            session,
+            run.credential,
+            tenant=run.tenant,
+            subject=run.submitter,
+            role=Role.OPERATOR,
+            agent=run.intent["agent"],
+            lock=lock,
+        ):
+            return "credential.inactive"
         if not run.sandbox and self.config.target(run.tenant) != run.target:
             return "connector.changed"
         return preflight(Intent.model_validate(run.intent), Policy.model_validate(workspace.policy))
@@ -342,9 +346,18 @@ class Worker:
             raise Refused("gateway.already_dispatched")
         if run.target not in ("ledger", "sandbox") and not obs.snapshot:
             raise Refused("order.missing")
-        gate = authorize(session, run, workspace, obs.snapshot)
+        gate = authorize(
+            session,
+            run,
+            workspace,
+            obs.snapshot,
+            require_credential=self.config.mode == "self-hosted",
+        )
         run.decision = gate.result.model_dump(mode="json")
-        if gate.action == "deny":
+        if gate.action == "reviewer_inactive":
+            finish(run, Status.BLOCKED, "approval.credential_inactive")
+            self._event(session, run, "policy.blocked", rule=run.error, output=run.decision)
+        elif gate.action == "deny":
             reason = gate.result.rule if gate.result.verdict == Verdict.DENY else "approval.invalid"
             finish(run, Status.BLOCKED, reason)
             self._event(session, run, "policy.blocked", rule=reason, output=run.decision)

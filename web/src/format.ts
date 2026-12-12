@@ -102,6 +102,8 @@ const rules: Record<string, string> = {
   'intent.conflicting_instructions': '工单明确要求不退款，与提交操作冲突',
   'order.timeout': '订单查询超时',
   'credential.inactive': '执行凭据已失效',
+  'approval.credential_inactive': '审批人的授权已失效，需重新提交',
+  'approval.invalid': '审批与当前操作不匹配',
   'provider.timeout': '外部服务连接超时',
   'model.invalid_call': '模型未生成有效的工具提议',
 }

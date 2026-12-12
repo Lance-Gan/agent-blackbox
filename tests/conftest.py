@@ -12,6 +12,7 @@ from blackbox.commands import Commands
 from blackbox.config import Settings
 from blackbox.db import Database, provision, run_for
 from blackbox.domain import Actor, DecisionInput, Intent, Role
+from blackbox.identity import issue
 from blackbox.schema import Run
 from blackbox.worker import Worker
 
@@ -52,6 +53,13 @@ class Platform:
     operator: ClassVar[Actor] = Actor(tenant="alpha", subject="cs-agent", role=Role.OPERATOR)
     reviewer: ClassVar[Actor] = Actor(tenant="alpha", subject="reviewer", role=Role.REVIEWER)
     admin: ClassVar[Actor] = Actor(tenant="alpha", subject="owner", role=Role.ADMIN)
+
+    def bind_credentials(self) -> None:
+        with self.db.transaction(write=True) as session:
+            for field in ("operator", "reviewer", "admin"):
+                actor = getattr(self, field)
+                key, _ = issue(session, actor, issuer="fixture", ttl_seconds=600)
+                setattr(self, field, actor.model_copy(update={"credential": key.id}))
 
     def submit(self, amount=500_000, key="one", **kwargs) -> Run:
         return self.cmd.submit(

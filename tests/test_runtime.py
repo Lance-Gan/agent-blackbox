@@ -285,6 +285,7 @@ def test_unknown_remote_outcome_never_reissues_write(platform):
             "integration_tenant": "alpha",
         }
     )
+    p.bind_credentials()
     p.cmd.config = settings
     p.worker = Worker(p.db, settings, connector=remote)
     run = p.drain(p.submit(10_000))
