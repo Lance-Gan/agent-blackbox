@@ -26,6 +26,24 @@ uv run --locked python scripts/check_offline.py dist/offline/agent-blackbox-*-li
 3. 将一个归档放入独立目录，把外层摘要通过受信任渠道交给接收方。接收方先独立核验，再按[离线启动指南](offline-quickstart.md)导入。同一路径已经存在时打包脚本会拒绝覆盖，使用其他输出目录区分构建。校验和不能代替签名或供应链身份验证。
 4. 离线包只交付程序。迁移已有工作区还要进行[备份与恢复](#备份)。若要分发可选的 Python MCP 扩展，另行准备其依赖源。
 
+### 从私有仓库提取 Linux AMD64 验收包
+
+常规 push 只会运行离线构建与启动测试。需要保留可下载镜像时，在私有仓库的 [Verify Agent Blackbox](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml) 选择 `main` 分支，点击「Run workflow」并选中 `retain_offline_kit`。也可以在仓库内使用已授权的 GitHub CLI。
+
+```sh
+gh workflow run verify.yml --ref main -f retain_offline_kit=true
+```
+
+打开本次手动运行，核对提交号及四项作业的结果。在 Artifacts 内下载 `blackbox-offline-linux-amd64-<完整提交号>`。也可以将本次运行的数字 ID 和完整提交号分别写入 `RUN_ID` 与 `COMMIT` 后执行下列命令。
+
+```sh
+gh run download "$RUN_ID" --name "blackbox-offline-linux-amd64-$COMMIT" --dir "dist/$COMMIT/amd64"
+cd "dist/$COMMIT/amd64"
+sha256sum -c *.tar.gz.sha256
+```
+
+macOS 可改用 `shasum -a 256 -c *.tar.gz.sha256`。请将外层压缩包的 SHA-256 与可信构建记录中的 `Verified offline kit` 输出独立比对。验收产物包含源代码和运行镜像，按仓库权限管理，配置的保留期为 7 天。普通 push、PR、非主分支和公开仓库均不会执行该离线包上传步骤。仓库公开前也应检查之前生成的产物及日志的可见范围。[工作流输入文档](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs)与[产物保留配置](https://github.com/actions/upload-artifact#retention-period)说明了相应选项。
+
 ## 自托管
 
 请为自托管使用独立的 Compose 项目名与全新数据卷。迁移 `0005` 添加部署模式标记。初始化时会检查旧工作区，API 和 worker 在启动时检查数据库标记。不兼容的模式会导致启动失败。用另一套数据库建立演示环境，禁止把业务库重用为演示库。以下示例先在本机验收，部署到远程前使用独立网络、反向代理和 TLS。将 `.env.example` 中所需配置写入仅管理员可读的 `.env`。也可由部署平台向服务提供环境变量。
