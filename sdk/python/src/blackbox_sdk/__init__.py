@@ -1,5 +1,6 @@
 """Python SDK for Agent Blackbox. Network calls are explicit and synchronous."""
 
+from .attestation import verify_signed_export
 from .audit import AuditIntegrityError, export_audit, verify_export
 from .client import Blackbox, BlackboxError, DeliveryState, Fault, Tool
 from .webhook import VerifiedWebhook, WebhookError, verify_webhook
@@ -15,5 +16,6 @@ __all__ = [
     "WebhookError",
     "export_audit",
     "verify_export",
+    "verify_signed_export",
     "verify_webhook",
 ]

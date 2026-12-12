@@ -112,17 +112,22 @@ def verify_export(path: Path | str, *, checkpoint: Path | str | None = None) -> 
         trusted = _anchor(_parse(raw))
     with Path(path).open("rb") as stream:
         header = _anchor(_read_record(stream, 0))
-        tenant, count = header["tenant"], header["sequence"]
-        if trusted and (trusted["tenant"] != tenant or trusted["sequence"] > count):
-            raise AuditIntegrityError("checkpoint_outside_export")
-        previous = GENESIS
-        for seq in range(1, count + 1):
-            event = _read_record(stream, seq)
-            previous = _check_event(event, tenant, seq, previous)
-            if trusted and seq == trusted["sequence"] and trusted["hash"] != previous:
-                raise AuditIntegrityError("checkpoint_mismatch", seq)
-        if previous != header["hash"] or stream.read(1):
-            raise AuditIntegrityError("head_mismatch", count)
+        return _verify_events(stream, header, trusted)
+
+
+def _verify_events(stream: BinaryIO, header: Data, trusted: Data | None) -> Data:
+    """Continue from a parsed header on the same open file, without re-reading its path."""
+    tenant, count = header["tenant"], header["sequence"]
+    if trusted and (trusted["tenant"] != tenant or trusted["sequence"] > count):
+        raise AuditIntegrityError("checkpoint_outside_export")
+    previous = GENESIS
+    for seq in range(1, count + 1):
+        event = _read_record(stream, seq)
+        previous = _check_event(event, tenant, seq, previous)
+        if trusted and seq == trusted["sequence"] and trusted["hash"] != previous:
+            raise AuditIntegrityError("checkpoint_mismatch", seq)
+    if previous != header["hash"] or stream.read(1):
+        raise AuditIntegrityError("head_mismatch", count)
     return {
         "valid": True,
         "tenant": tenant,

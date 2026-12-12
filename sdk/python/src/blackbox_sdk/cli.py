@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .attestation import verify_signed_export
 from .audit import AuditIntegrityError, export_audit, verify_export
 from .client import Blackbox, BlackboxError
 
@@ -83,6 +84,21 @@ def arguments() -> argparse.ArgumentParser:
     audit_check.add_argument(
         "--checkpoint", type=Path, help="Verify the prefix against a trusted saved head"
     )
+    signed = commands.add_parser(
+        "audit-check-signed",
+        help="Require an OpenSSH signature over the exact offline archive head",
+    )
+    signed.add_argument("file", type=Path)
+    signed.add_argument("--signature", type=Path, required=True)
+    signed.add_argument(
+        "--allowed-signers", type=Path, required=True, help="Independent OpenSSH trust policy"
+    )
+    signed.add_argument("--signer", required=True, help="Expected signer identity")
+    signed.add_argument(
+        "--tenant", required=True, help="Expected workspace, obtained independently"
+    )
+    signed.add_argument("--min-sequence", type=int, default=0, help="Reject older signed archives")
+    signed.add_argument("--revocations", type=Path, help="OpenSSH KRL or revoked public keys")
     tasks = commands.add_parser("runs")
     tasks.add_argument("--status")
     tasks.add_argument("--limit", type=int, default=50)
@@ -412,6 +428,16 @@ def main() -> int:
     try:
         if args.action == "audit-check":
             result = verify_export(args.file, checkpoint=args.checkpoint)
+        elif args.action == "audit-check-signed":
+            result = verify_signed_export(
+                args.file,
+                tenant=args.tenant,
+                signer=args.signer,
+                allowed_signers=args.allowed_signers,
+                signature=args.signature,
+                min_sequence=args.min_sequence,
+                revocations=args.revocations,
+            )
         else:
             client = Blackbox(
                 args.url, token=None if args.demo else os.environ.get("BB_TOKEN"), demo=args.demo

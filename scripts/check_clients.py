@@ -322,6 +322,62 @@ def check(directory: Path, python: Path, node: Path) -> None:
     )
     assert checked["valid"] and checked["independently_pinned_through"] == exported["checked"]
     print("PASS · independent offline CLI verification after server shutdown")
+    # Only ephemeral test keys inside the temporary package consumer. Never use the user's agent.
+    no_agent = {k: v for k, v in env.items() if k != "SSH_AUTH_SOCK"}
+    subprocess.run(
+        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", "ephemeral"],
+        cwd=directory,
+        env=no_agent,
+        check=True,
+        timeout=10,
+    )
+    subprocess.run(
+        [
+            "ssh-keygen",
+            "-Y",
+            "sign",
+            "-f",
+            "ephemeral",
+            "-n",
+            "agent-blackbox-audit-v1",
+            "anchor.json",
+        ],
+        cwd=directory,
+        env=no_agent,
+        check=True,
+        timeout=10,
+    )
+    public = (directory / "ephemeral.pub").read_text()
+    (directory / "allowed_signers").write_text(
+        'witness@audit.example namespaces="agent-blackbox-audit-v1" ' + public
+    )
+    options = [
+        str(python / "bin/blackbox"),
+        "audit-check-signed",
+        "history.ndjson",
+        "--tenant",
+        exported["tenant"],
+        "--signer",
+        "witness@audit.example",
+        "--min-sequence",
+        str(exported["checked"]),
+        "--allowed-signers",
+        "allowed_signers",
+        "--signature",
+        "anchor.json.sig",
+    ]
+    verified = run(*options)
+    assert verified["signature_verified"] and verified["hash"] == exported["hash"]
+    revoked = subprocess.run(
+        [*options, "--revocations", "ephemeral.pub"],
+        env=no_agent,
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert revoked.returncode == 3 and json.loads(revoked.stdout)["code"] == "signature_not_trusted"
+    print("PASS · OpenSSH signed audit verified offline, revoked signer rejected")
 
 
 def main() -> None:
