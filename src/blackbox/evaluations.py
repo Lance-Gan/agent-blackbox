@@ -134,7 +134,7 @@ def config_hash(config: Settings, tenant: str, versions: tuple[str, str]) -> str
     return digest(
         {
             "models": [(name, models.get(name)) for name in versions],
-            "algorithm": "tfidf-1.0",
+            "algorithm": "tfidf-1.1",
             "corpus": [TRAIN, EXTRA],
             "endpoint": config.model_url if external else None,
             "rates": [

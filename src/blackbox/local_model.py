@@ -6,6 +6,7 @@ from collections import Counter
 from functools import lru_cache
 
 from .domain import Data, Intent, Proposal, Snapshot, Tool
+from .policy import negates_refund
 
 # Training examples are independent of the evaluation set. The v1 model uses
 # word/unigram features. v2 adds character bigrams and contextual examples.
@@ -114,7 +115,7 @@ class Classifier:
             similarity = sum(value * vector.get(key, 0.0) for key, value in row.items())
             scores[label] = max(scores[label], similarity)
         first, second = sorted(scores, key=lambda key: scores[key], reverse=True)[:2]
-        # Weak or ambiguous tickets defer to the signed, typed SDK request.
+        # Weak or ambiguous tickets defer to the typed SDK request.
         if scores[first] < 0.38 or scores[first] - scores[second] < 0.08:
             return None, scores[first]
         return first, scores[first]
@@ -137,6 +138,10 @@ class LocalPlanner:
             if predicted
             else f"工单语义不明确，沿用已提交的操作 {tool.value}。"
         )
+        restricted = self.version == "local-v2" and negates_refund(intent.reason)
+        if restricted:
+            tool = Tool.LOOKUP
+            rationale = "工单明确排除退款，仅保留查询建议。"
         return Proposal(
             tool=tool,
             amount_cents=intent.amount_cents,
@@ -149,5 +154,6 @@ class LocalPlanner:
             "source": "local",
             "model": self.version,
             "similarity": round(score, 4),
-            "fallback": predicted is None,
+            "fallback": predicted is None and not restricted,
+            "read_only_override": restricted,
         }

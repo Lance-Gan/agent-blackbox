@@ -45,3 +45,27 @@ def test_model_cannot_change_scope():
     result = decide(intent, snap, proposal, Policy(), 1, "ledger", "op")
     assert result.verdict == Verdict.DENY
     assert result.rule == "plan.outside_intent"
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "Do not issue a refund, only email me the receipt",
+        "Don't refund the order",
+        "NO REFUNDS",
+        "请不要给我发起退款",
+        "无需办理退款，只查到账时间",
+        "请别再退钱",
+    ],
+)
+def test_negation_can_only_remove_write_permission(reason):
+    from blackbox.domain import Tool
+    from blackbox.policy import preflight
+
+    intent = Intent(order_id="order", amount_cents=100, reason=reason)
+    assert preflight(intent, Policy()) == "intent.conflicting_instructions"
+    read = Intent(order_id="order", tool=Tool.LOOKUP, reason=reason)
+    proposal, _ = LocalPlanner().plan(
+        read, Snapshot(order_id="order", paid_cents=100, refunded_cents=0, version=1)
+    )
+    assert proposal.tool == Tool.LOOKUP

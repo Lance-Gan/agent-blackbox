@@ -1,6 +1,24 @@
 """Pure policy evaluation. No model, network, database or clock dependencies."""
 
+import re
+import unicodedata
+
 from .domain import Data, Decision, Intent, Policy, Proposal, Snapshot, Tool, Verdict, digest
+
+# A conservative ambiguity check, never an authorizing signal. The API still
+# requires an explicit typed request and enforces the full policy on every write.
+NEGATION = re.compile(
+    r"\b(?:do not|don['’]t|never|no|without)\s+(?:(?:issue|process|make|send|give|initiate)\s+)?"
+    r"(?:(?:a|any|another|the|me|my)\s+){0,2}refund(?:ing|s)?\b"
+    r"|(?:不要|无需|不用|不需要|禁止|别|不想|不允许|不可)(?:再|给我|发起|处理|申请|执行|办理|进行|直接|自动|任何|新的|重复|原路){0,4}退(?:款|钱|费)"
+)
+
+
+def negates_refund(text: str) -> bool:
+    return (
+        NEGATION.search(" ".join(unicodedata.normalize("NFKC", text).casefold().split()))
+        is not None
+    )
 
 
 def preflight(intent: Intent, rules: Policy) -> str | None:
@@ -10,6 +28,8 @@ def preflight(intent: Intent, rules: Policy) -> str | None:
         return "agent.not_allowed"
     if intent.tool not in (Tool.REFUND, Tool.LOOKUP):
         return "tool.denied"
+    if intent.tool == Tool.REFUND and negates_refund(intent.reason):
+        return "intent.conflicting_instructions"
     return None
 
 
