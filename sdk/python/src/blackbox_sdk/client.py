@@ -376,8 +376,18 @@ class Blackbox:
     def policy(self) -> Data:
         return cast(Data, self._request("/policy"))
 
-    def update_policy(self, policy: Data, *, revision: int) -> Data:
-        return cast(Data, self._request("/policy", "PUT", {"policy": policy, "revision": revision}))
+    def preview_policy(self, policy: Data, *, revision: int, limit: int = 50) -> Data:
+        """Reclassify recent non-sandbox requests without contacting a model or tool."""
+        body = {"policy": policy, "revision": revision, "limit": limit}
+        return cast(Data, self._request("/policy/preview", "POST", body))
+
+    def update_policy(
+        self, policy: Data, *, revision: int, expected_hash: str | None = None
+    ) -> Data:
+        body: Data = {"policy": policy, "revision": revision}
+        if expected_hash is not None:
+            body["expected_hash"] = expected_hash
+        return cast(Data, self._request("/policy", "PUT", body))
 
     def case_from_run(
         self,

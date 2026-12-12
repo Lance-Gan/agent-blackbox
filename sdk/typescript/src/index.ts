@@ -35,6 +35,39 @@ export type BudgetReport = {
   workspace: BudgetBalance
   agents: Record<string, BudgetBalance>
 }
+export type PolicyChange = {
+  field: 'execution' | 'approval_seconds' | 'auto_cents' | 'hard_cents' | 'budget_cents' | 'access'
+  agent: string | null
+  before: number | 'none' | 'lookup' | 'refund' | null
+  after: number | 'none' | 'lookup' | 'refund' | null
+  effect: 'relaxed' | 'tightened'
+}
+export type ImpactFinding = { verdict: Verdict | null; rule: string }
+export type ImpactComparison = {
+  run_id: string
+  agent: string
+  tool: Tool
+  amount_cents: number
+  before: ImpactFinding
+  after: ImpactFinding
+  effect: 'relaxed' | 'tightened' | 'unchanged' | 'unknown'
+}
+export type PolicyImpact = {
+  revision: number
+  current_hash: string
+  proposed_hash: string
+  sample_hash: string
+  at: number
+  changes: PolicyChange[]
+  rows: ImpactComparison[]
+  more: boolean
+  examined: number
+  relaxed: number
+  tightened: number
+  unchanged: number
+  unknown: number
+  newly_automatic: number
+}
 export type Policy = {
   refund_budget?: RefundBudget | null
   agent_grants?: Record<string, AgentGrant>
@@ -512,8 +545,15 @@ export class Blackbox {
   policy() {
     return this.#request<{ revision: number; policy: Policy }>('/policy')
   }
-  updatePolicy(policy: Policy, revision: number) {
-    return this.#request<{ revision: number; policy: Policy }>('/policy', 'PUT', { policy, revision })
+  previewPolicy(policy: Policy, revision: number, limit = 50) {
+    return this.#request<PolicyImpact>('/policy/preview', 'POST', { policy, revision, limit })
+  }
+  updatePolicy(policy: Policy, revision: number, expectedHash?: string) {
+    return this.#request<{ revision: number; policy: Policy }>('/policy', 'PUT', {
+      policy,
+      revision,
+      expected_hash: expectedHash,
+    })
   }
   events({
     runId,

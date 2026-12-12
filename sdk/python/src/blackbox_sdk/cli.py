@@ -155,6 +155,19 @@ def arguments() -> argparse.ArgumentParser:
     )
     update = commands.add_parser("policy-apply", help="Apply a JSON file with revision and policy")
     update.add_argument("file", type=Path)
+    update.add_argument(
+        "--expected-hash", help="Require this reviewed proposed_hash on publication"
+    )
+    preview = commands.add_parser(
+        "policy-preview", help="Compare a revision and policy file with recent runs"
+    )
+    preview.add_argument("file", type=Path)
+    preview.add_argument("--limit", type=int, default=50)
+    preview.add_argument(
+        "--no-relaxations",
+        action="store_true",
+        help="Exit 3 on any individual control or sampled verdict becoming less restrictive",
+    )
     assess = commands.add_parser("evaluate")
     assess.add_argument("--key", required=True)
     assess.add_argument("--baseline", default="local-v1")
@@ -295,9 +308,22 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.refund_budget()
     if verb == "policy":
         return client.policy()
-    if verb == "policy-apply":
+    if verb in ("policy-preview", "policy-apply"):
         body = load_document(args.file)
-        return client.update_policy(body["policy"], revision=body["revision"])
+        if not isinstance(body, dict) or set(body) != {"policy", "revision"}:
+            raise ValueError("Expected a JSON object with only policy and revision")
+        if verb == "policy-preview":
+            report = client.preview_policy(
+                body["policy"], revision=body["revision"], limit=args.limit
+            )
+            if args.no_relaxations:
+                report["passed"] = not report["relaxed"] and not any(
+                    change["effect"] == "relaxed" for change in report["changes"]
+                )
+            return report
+        return client.update_policy(
+            body["policy"], revision=body["revision"], expected_hash=args.expected_hash
+        )
     if verb == "case-from-run":
         return [
             client.case_from_run(

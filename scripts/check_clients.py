@@ -216,6 +216,38 @@ def check(directory: Path, python: Path, node: Path) -> None:
         print(
             "PASS · CLI labelled an example, Python saved v1, TS added v2 and reran v1 by exact reference"
         )
+        policy = cli("policy")
+        policy["policy"]["auto_limit_cents"] = 500_000
+        env["PROPOSED_POLICY"] = json.dumps(policy)
+        (directory / "policy.json").write_text(env["PROPOSED_POLICY"])
+        forecast = cli("policy-preview", "policy.json")
+        assert forecast["examined"] == 4 and forecast["newly_automatic"] == 1
+        for item in [
+            py("print(json.dumps(bb.preview_policy(**json.loads(os.environ['PROPOSED_POLICY']))))"),
+            js("""const proposal=JSON.parse(process.env.PROPOSED_POLICY);
+            console.log(JSON.stringify(await bb.previewPolicy(proposal.policy,proposal.revision)))"""),
+        ]:
+            item["at"] = forecast["at"]
+            assert item == forecast
+        stop = subprocess.run(
+            [
+                str(python / "bin/blackbox"),
+                "--demo",
+                "policy-preview",
+                "policy.json",
+                "--no-relaxations",
+            ],
+            cwd=directory,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert stop.returncode == 3 and json.loads(stop.stdout)["passed"] is False
+        assert cli("policy")["revision"] == policy["revision"]
+        print(
+            "PASS · three identical policy comparisons, one new automatic action, widening check exits 3"
+        )
         exported = cli("audit-export", "history.ndjson", "--checkpoint", "anchor.json")
         assert exported["valid"] and exported["checked"] >= len(trace)
         events = py("print(json.dumps(next(bb.stream(after=0))))")
@@ -260,6 +292,10 @@ def check(directory: Path, python: Path, node: Path) -> None:
         denied = json.loads(negative.stdout)
         assert not denied["passed"] and denied["regressions"] == result["improvements"]
         print("PASS · release gate agrees across SDKs, negative control correctly exits 3")
+        saved_policy = cli(
+            "policy-apply", "policy.json", "--expected-hash", forecast["proposed_hash"]
+        )
+        assert saved_policy["revision"] == policy["revision"] + 1
 
     # The HTTP server has stopped and no credential is passed to the verifier.
     checked = run(
