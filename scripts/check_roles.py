@@ -1,4 +1,4 @@
-"""Feed via stdin to the Compose API and worker containers in isolated test projects."""
+"""Feed via stdin to the API and worker containers in isolated test projects."""
 
 import os
 import sys

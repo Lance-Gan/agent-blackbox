@@ -1,4 +1,4 @@
-"""Managed PostgreSQL identities for the dedicated Compose database."""
+"""Managed PostgreSQL identities for the dedicated application database."""
 
 from pathlib import Path
 from typing import Any
@@ -150,7 +150,7 @@ def grant_runtime(
         or parsed.username != "blackbox_owner"
         or not worker_password_file
     ):
-        raise ValueError("Managed roles require the dedicated Compose database and secrets")
+        raise ValueError("Managed roles require the dedicated application database and secrets")
     dsn = parsed.set(drivername="postgresql").render_as_string(hide_password=False)
     with psycopg.connect(dsn) as conn:
         _role(conn, "blackbox_app", password_file)

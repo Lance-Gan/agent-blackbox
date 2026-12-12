@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: blackbox-api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: agent-blackbox
+    app.kubernetes.io/component: api
+  ports:
+    - {name: http, port: 8787, targetPort: http}
