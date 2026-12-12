@@ -84,6 +84,7 @@ export const events: Record<string, string> = {
   'webhook.requeued': '重新投递事件',
 }
 const rules: Record<string, string> = {
+  'evidence.missing': '没有订单快照或工具提议',
   'agent.not_allowed': 'Agent 未获得执行许可',
   'agent.read_only': '此 Agent 仅可查询订单，不能提交退款',
   'tool.denied': '工具不在许可范围内',

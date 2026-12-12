@@ -229,7 +229,7 @@ function Watch({
             <span>{runTitle(run)}</span>
             <ChevronDown size={14} />
             <select aria-label="切换追踪任务" value={run.id} onChange={(e) => onPick(e.target.value)}>
-              {board.runs.map((r) => (
+              {(board.runs.some((r) => r.id === run.id) ? board.runs : [run, ...board.runs]).map((r) => (
                 <option key={r.id} value={r.id}>
                   {runTitle(r) + ' · ' + shortId(r.id) + (r.sandbox ? ' · 沙箱' : '')}
                 </option>
@@ -273,7 +273,7 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
   const [mode, setMode] = useState<'all' | 'active' | 'sandbox'>('all')
   const newest = board.runs.find((run) => run.id === pinned)
   const byId = useRun(pinned && !newest ? pinned : undefined)
-  const current = newest ?? byId.data ?? board.runs.find(active) ?? board.runs[0]
+  const current = pinned ? (newest ?? byId.data) : (board.runs.find(active) ?? board.runs[0])
   const rows = board.runs.filter((run) =>
     mode === 'active' ? active(run) : mode === 'sandbox' ? run.sandbox : true,
   )
@@ -284,7 +284,11 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
   return (
     <>
       <Metrics />
-      {current ? (
+      {pinned && !newest && byId.error ? (
+        <ErrorNote error={byId.error} retry={() => void byId.refetch()} />
+      ) : pinned && !current ? (
+        <Loading text="正在获取所选任务" />
+      ) : current ? (
         <Watch
           run={current}
           onPick={focus}

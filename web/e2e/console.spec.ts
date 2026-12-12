@@ -150,12 +150,80 @@ test('reject and block, search, verify event chain, export', async ({ page }) =>
   expect(errors).toEqual([])
 })
 
+test('first visit waits for the browser sample and reload keeps it despite another pending run', async ({
+  page,
+}) => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/v1/demo/start', async (route) => {
+    await held
+    await route.continue()
+  })
+  const own = page.waitForResponse((r) => r.url().endsWith('/v1/demo/start'))
+  await page.goto('/')
+  await expect(page.getByText('正在准备本次演示订单')).toBeVisible()
+  await expect(page.locator('.run-picker select')).toHaveCount(0)
+  release()
+  const current = await (await own).json()
+  await expect(page.locator('.run-picker select')).toHaveValue(current.id)
+  const another = await page.request.post('/v1/demo/start', {
+    headers: { 'X-Blackbox-Client': 'console', 'Idempotency-Key': 'other-' + current.id },
+  })
+  const other = await another.json()
+  expect(other.id).not.toBe(current.id)
+  await expect
+    .poll(async () => (await (await page.request.get('/v1/runs/' + other.id)).json()).status)
+    .toBe('awaiting_approval')
+  await page.reload()
+  await expect(page.locator('.run-picker select')).toHaveValue(current.id)
+  await expect(page.locator('.inspector')).toContainText(current.intent.order_id)
+})
+
+test('policy preview identifies a new automatic refund without publication', async ({ page }) => {
+  const errors = await open(page)
+  const source = await page.locator('.run-picker select').inputValue()
+  await page.getByRole('link', { name: '安全策略' }).click()
+  const before = await (await page.request.get('/v1/policy')).json()
+  await page.getByLabel('自动退款上限').fill('5000')
+  const pending = page.waitForResponse((r) => r.url().endsWith('/v1/policy/preview'))
+  await page.getByRole('button', { name: '保存策略' }).click()
+  const report = await (await pending).json()
+  expect(report.newly_automatic).toBeGreaterThan(0)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('策略影响预览')
+  const row = dialog
+    .locator('.impact-row.sample')
+    .filter({ has: page.locator('a[href="#runs/' + source + '/replay"]') })
+  await expect(row).toContainText('需审批')
+  await expect(row).toContainText('允许')
+  await expect(row).toContainText('放宽')
+  await dialog.getByRole('button', { name: '显示全部' }).click()
+  await expect(dialog.locator('.sample')).toHaveCount(report.examined)
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '导出预览' }).click()
+  const saved = JSON.parse(await readFile(await (await download).path(), 'utf8'))
+  expect(saved).toEqual(report)
+  expect(JSON.stringify(saved)).not.toContain('order_id')
+  await page.setViewportSize({ width: 360, height: 780 })
+  expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
+  await dialog.getByRole('button', { name: '取消' }).click()
+  expect(await (await page.request.get('/v1/policy')).json()).toEqual(before)
+  expect((await (await page.request.get('/v1/runs/' + source)).json()).status).toBe('awaiting_approval')
+  expect(errors).toEqual([])
+})
+
 test('policy changes, run evaluations and inspect evidence', async ({ page }) => {
   const errors = await open(page)
   await page.getByRole('link', { name: '安全策略' }).click()
   await page.getByLabel('自动退款上限').fill('800')
+  const preview = page.waitForResponse((r) => r.url().endsWith('/v1/policy/preview'))
   await page.getByRole('button', { name: '保存策略' }).click()
+  const proposed = await (await preview).json()
+  const publication = page.waitForRequest((r) => r.url().endsWith('/v1/policy') && r.method() === 'PUT')
   await page.getByRole('button', { name: '确认生效' }).click()
+  expect((await publication).postDataJSON().expected_hash).toBe(proposed.proposed_hash)
   await expect(page.locator('.panel-head h2')).toContainText('v2')
   await page.getByRole('button', { name: '暂停执行' }).click()
   await page.getByRole('button', { name: '确认生效' }).click()

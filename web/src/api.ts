@@ -26,6 +26,8 @@ const errors: Record<string, string> = {
   suite_not_found: '找不到该测试集或版本。',
   suite_changed: '版本与内容摘要不符，请重新加载并核对测试集。',
   suite_unchanged: '本次内容与上一版相同，无需重复保存。',
+  snapshot_event_invalid: '无法核对历史事件，请重新加载运行记录。',
+  policy_hash_mismatch: '待发布策略与预览时不同，请重新核对。',
   snapshot_mismatch: '任务和订单快照不一致，无法生成用例。',
   invalid_case: '用例未通过校验，请检查订单号、整数分金额、快照和预期结果。',
   body_too_large: '内容超过 64 KiB，请缩小测试集。',

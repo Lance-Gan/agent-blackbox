@@ -16,7 +16,8 @@ import {
 } from 'lucide-react'
 import { refresh, request, useApi } from './api'
 import { BudgetDialog, cap, filterBudget } from './Budgets'
-import { GrantEditor, loadGrants, scopeLabel, serializeGrants, validGrant } from './grants'
+import { GrantEditor, loadGrants, serializeGrants, validGrant } from './grants'
+import { PolicyPreview } from './PolicyPreview'
 import {
   agentLabel,
   canReview,
@@ -213,11 +214,12 @@ export function Policies() {
     setBudget(policy.refund_budget ?? null)
     setLoaded(rev)
   }
-  function save() {
+  function save(policy: Policy, expected_hash?: string) {
     void act(async () => {
       const data = await request<{ policy: Policy; revision: number }>('/v1/policy', 'PUT', {
         revision: loaded,
-        policy: confirm === 'toggle' ? { ...initial, suspended: !initial.suspended } : proposed,
+        policy,
+        expected_hash,
       })
       sync(data.policy, data.revision)
       setConfirm(null)
@@ -375,51 +377,43 @@ export function Policies() {
           ))}
         </div>
       </section>
-      {confirm && (
+      {confirm === 'save' && (
+        <PolicyPreview
+          revision={loaded}
+          proposal={proposed}
+          removingBudget={!!initial.refund_budget && !nextBudget}
+          busy={busy}
+          stale={stale}
+          error={error}
+          save={save}
+          close={() => setConfirm(null)}
+        />
+      )}
+      {confirm === 'toggle' && (
         <Modal
-          title={
-            confirm === 'save'
-              ? '发布新版本策略？'
-              : initial.suspended
-                ? '恢复工作区执行？'
-                : '暂停工作区执行？'
-          }
-          onClose={() => setConfirm(null)}
+          title={initial.suspended ? '恢复工作区执行？' : '暂停工作区执行？'}
+          onClose={() => {
+            if (!busy) setConfirm(null)
+          }}
         >
           <div className="modal-content">
             <Callout tone="warn">
-              {confirm === 'save'
-                ? '新版本将立即生效。未执行的任务将按新策略重新判定。'
-                : initial.suspended
-                  ? '恢复后可处理新任务，已拦截的任务不会重新启动。'
-                  : '未执行的操作将被拦截。已派发的写入仍可能完成，平台会继续核验回执。'}
+              {initial.suspended
+                ? '恢复后可处理新任务，已拦截的任务不会重新启动。'
+                : '未执行的操作将被拦截。已派发的写入仍可能完成，平台会继续核验回执。'}
             </Callout>
-            {confirm === 'save' && (
-              <Fields
-                rows={[
-                  ['版本', 'v' + loaded + ' → v' + (loaded + 1)],
-                  ['自动额度', money(cents(auto))],
-                  ['硬上限', money(cents(hard))],
-                  ['有效期', ttl + ' 秒'],
-                  ['工作区 24 小时预算', cap(nextBudget?.workspace_cents)],
-                  ...Object.entries(nextBudget?.agent_cents ?? {}).map(([agent, value]): [string, string] => [
-                    agent + ' · 24 小时',
-                    cap(value),
-                  ]),
-                  ...names.map((name): [string, string] => [name, scopeLabel(proposed, name)]),
-                ]}
-              />
-            )}
-            {confirm === 'save' && initial.refund_budget && !nextBudget && (
-              <Callout tone="warn">本次保存将关闭工作区和所有 Agent 的跨订单预算限制。</Callout>
-            )}
+            {stale && <Callout tone="warn">策略已更新，请关闭并加载最新版本。</Callout>}
             {error != null && <ErrorNote error={error} />}
           </div>
           <footer className="modal-actions">
-            <button className="btn" onClick={() => setConfirm(null)}>
+            <button className="btn" disabled={busy} onClick={() => setConfirm(null)}>
               取消
             </button>
-            <button className="btn primary" disabled={busy} onClick={save}>
+            <button
+              className="btn primary"
+              disabled={busy || stale}
+              onClick={() => save({ ...initial, suspended: !initial.suspended })}
+            >
               确认生效
             </button>
           </footer>

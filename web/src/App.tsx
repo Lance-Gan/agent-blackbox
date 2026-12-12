@@ -230,28 +230,29 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     document.title = current.name + ' · Blackbox'
   }, [current])
   const welcome = useRef(false)
+  const [demoReady, setDemoReady] = useState(me.mode !== 'demo')
   useEffect(() => {
     if (!board || me.mode !== 'demo' || welcome.current || page !== 'overview' || board.policy.suspended)
       return
     welcome.current = true
     const seen = localStorage.getItem('bb:demo-run')
-    if (
-      seen &&
-      board.runs.length &&
-      board.runs.some(
-        (r) => r.id === seen || (r.submitter === 'demo-agent' && r.intent.amount_cents === 500000),
-      )
-    )
+    if (seen && board.runs.some((r) => r.id === seen)) {
+      setPinned((current) => current ?? seen)
+      setDemoReady(true)
       return
+    }
+    // The overview is bounded. Reuse the same key to recover this browser's
+    // own sample even if it has moved beyond the most recent page.
     const key = localStorage.getItem('bb:demo-key') || crypto.randomUUID()
     localStorage.setItem('bb:demo-key', key)
     void request<Run>('/v1/demo/start', 'POST', undefined, key)
       .then((run) => {
         localStorage.setItem('bb:demo-run', run.id)
-        setPinned(run.id)
+        setPinned((current) => current ?? run.id)
         void refresh()
       })
       .catch(() => notify('启动演示失败，请使用新建任务重试。', true))
+      .finally(() => setDemoReady(true))
   }, [board, me.mode, page, notify])
   if (!board)
     return (
@@ -463,6 +464,8 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               <Audit />
             ) : page === 'settings' ? (
               <Settings />
+            ) : page === 'overview' && !board.policy.suspended && !demoReady && !pinned ? (
+              <Loading text="正在准备本次演示订单" />
             ) : (
               <OverviewPage pinned={pinned} setPinned={setPinned} />
             )}
