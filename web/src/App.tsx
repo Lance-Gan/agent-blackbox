@@ -35,7 +35,8 @@ import type { Me, Overview, Run } from './types'
 import { Context, ErrorNote, Fields, Loading, Logo, Modal, StatusPill, useAction, useWorkspace } from './ui'
 import { CreateTask, ReplayDialog, ReviewDialog } from './actions'
 import { OverviewPage, RunPage, RunsPage } from './overview'
-import { Approvals, Audit, Policies, Settings } from './governance'
+import { Approvals, Audit, Policies } from './governance'
+import { Settings } from './Settings'
 import { Lab } from './lab'
 
 const navigation = [
@@ -315,7 +316,9 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               <Building2 size={18} />
             </span>
             <span className="workspace-title">
-              {board.workspace}
+              <span className="side-value" title={board.workspace}>
+                {board.workspace}
+              </span>
               <small>{me.mode === 'demo' ? '演示工作区' : '企业工作区'}</small>
             </span>
             <ChevronDown size={15} />
@@ -353,7 +356,9 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 {me.mode === 'demo' ? 'AD' : me.subject.slice(0, 2).toUpperCase()}
               </span>
               <span>
-                {me.mode === 'demo' ? '演示管理员' : me.subject}
+                <span className="side-value" title={me.subject}>
+                  {me.mode === 'demo' ? '演示管理员' : me.subject}
+                </span>
                 <small>{me.mode === 'demo' ? 'Administrator' : roles[me.role]}</small>
               </span>
               {me.mode !== 'demo' && (

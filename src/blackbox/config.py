@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     metrics_token: SecretStr | None = None
     max_active_runs: int = Field(default=250, ge=1, le=50000)
     oidc_issuer: str | None = None
+    oidc_ca_file: Path | None = None
     oidc_client_id: str | None = None
     oidc_client_secret: SecretStr | None = None
     oidc_tenant: Slug | None = None

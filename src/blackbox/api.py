@@ -1,6 +1,7 @@
 """HTTP interface, browser authentication and same-origin console hosting."""
 
 import logging
+import ssl
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -129,7 +130,12 @@ def create_app(
 ) -> FastAPI:
     cfg = config or Settings()
     database = db or Database(cfg.database_url, managed_api=cfg.managed_api)
-    client = identity_client or httpx.Client(timeout=8.0, follow_redirects=False, trust_env=False)
+    client = identity_client or httpx.Client(
+        timeout=8.0,
+        follow_redirects=False,
+        trust_env=False,
+        verify=ssl.create_default_context(cafile=cfg.oidc_ca_file) if cfg.oidc_ca_file else True,
+    )
     oidc = OIDC(database, cfg, client)
 
     @asynccontextmanager

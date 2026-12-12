@@ -1,10 +1,11 @@
 import { defineConfig } from '@playwright/test'
-import { resolve } from 'node:path'
+import { delimiter, resolve } from 'node:path'
 const external = process.env.BB_E2E_URL
 const baseURL = external || 'http://127.0.0.1:18787'
 const python = process.env.BB_TEST_PYTHON || resolve('..', '.venv', 'bin', 'python')
 export default defineConfig({
   testDir: 'e2e',
+  testIgnore: external ? /identity\.spec\.ts/ : undefined,
   timeout: 60000,
   expect: { timeout: 15000 },
   forbidOnly: true,
@@ -23,13 +24,25 @@ export default defineConfig({
   },
   webServer: external
     ? undefined
-    : {
-        cwd: resolve('..'),
-        command: '"' + python + '" scripts/test_server.py',
-        url: baseURL + '/readyz',
-        timeout: 40000,
-        reuseExistingServer: false,
-        gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 },
-        env: { PYTHONPATH: 'src' },
-      },
+    : [
+        {
+          cwd: resolve('..'),
+          command: '"' + python + '" scripts/test_server.py',
+          url: baseURL + '/readyz',
+          timeout: 40000,
+          reuseExistingServer: false,
+          gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 },
+          env: { PYTHONPATH: 'src' },
+        },
+        {
+          cwd: resolve('..'),
+          command: '"' + python + '" scripts/identity_server.py',
+          url: 'https://127.0.0.1:18788/readyz',
+          ignoreHTTPSErrors: true,
+          timeout: 40000,
+          reuseExistingServer: false,
+          gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 },
+          env: { PYTHONPATH: ['src', 'sdk/python/src'].join(delimiter) },
+        },
+      ],
 })

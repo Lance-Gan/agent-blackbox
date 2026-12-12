@@ -94,7 +94,19 @@ Compose 首次启动时生成 3 个独立随机密码。API 与 worker 以 UID 1
 
 ### OIDC
 
-使用 [OpenID Connect 授权码流程](https://openid.net/specs/openid-connect-core-1_0.html)，采用 PKCE S256、state、nonce 以及签名与受众校验。仅支持 HTTPS、一个签发者和一个目标租户。身份提供方必须支持 client_secret_basic，返回包含 `groups` 列表的 RS256 或 ES256 ID Token。把 `BB_PUBLIC_URL/auth/callback` 注册为精确回调。映射必须唯一匹配一个角色。会话寿命不超过 ID Token 有效期与 `BB_SESSION_TTL` 中的较短者。应用登出会撤销本地会话。外部身份源移除用户后，既有会话在本地到期前可能继续有效。
+使用 [OpenID Connect 授权码流程](https://openid.net/specs/openid-connect-core-1_0.html)，采用 PKCE S256、state、nonce 以及签名与受众校验。仅支持 HTTPS、一个签发者和一个目标租户。身份提供方必须支持 client_secret_basic，返回包含 `groups` 列表的 RS256 或 ES256 ID Token。把 `BB_PUBLIC_URL/auth/callback` 注册为精确回调。映射必须唯一匹配一个角色。会话寿命不超过 ID Token 有效期与 `BB_SESSION_TTL` 中的较短者。应用登出会撤销本地会话。外部身份源移除用户后，既有会话在本地到期前可能继续有效。身份源使用私有 CA 时，向 API 容器只读挂载 PEM 证书包，设置 `BB_OIDC_CA_FILE` 为容器内的路径。该配置独立于 worker 的 `BB_OUTBOUND_CA_FILE`。浏览器与入口网关也需要各自信任相应证书。
+
+### 令牌与会话处置
+
+在「接入设置 → 凭据管理」按主体 ID 或有效状态筛选。管理员可签发 1 小时、24 小时、7 天或 30 天的令牌。原始令牌仅在创建完成时显示一次。新建操作员令牌默认绑定名单中的第一个 Agent，请先核实对应的权限。控制台的开发者示例在自托管环境默认提交只读查询。发起受限写入前，先验证凭据角色与审批条件。
+
+选择「登录会话」可查看本工作区 SSO 会话。终止会话后，服务会拒绝用该会话认证的后续请求，已打开的控制台在事件流或下一次请求检测到失效时退出。过期或撤销不会撤回已经派发的业务操作。结束本地会话不会禁用外部账号，人员离职时应同步处理身份源、所有本地会话和独立服务令牌。
+
+- `GET /v1/tokens` 默认只返回令牌元数据。传 `kind=session` 单独查看会话。支持 `state=active|revoked|expired`、`q` 主体搜索和 `limit`、`offset` 分页。`current` 标记当前登录凭据。
+- `DELETE /v1/tokens/{id}` 撤销指定令牌或会话。不能从此入口撤销当前登录使用的凭据。浏览器会话可通过「退出」结束自身登录。管理员轮换请先用第二个身份确认新令牌可用。
+- 登录主体格式为 `sso-` 加签发者与稳定主体标识摘要的前 32 位。该标识可从当前工作区信息或审计事件核对。令牌主体为签发时指定的服务名，不代表身份源的人事账号。
+
+![自托管接入、登录会话与 Webhook 失败队列](images/settings.png)
 
 ## 维护
 

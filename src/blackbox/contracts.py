@@ -186,7 +186,8 @@ class TokenView(Contract):
     created_at: int
     expires_at: int | None
     revoked_at: int | None
-    kind: Literal["token"]
+    kind: Literal["token", "session"]
+    current: bool = False
 
 
 class IssuedToken(TokenView):

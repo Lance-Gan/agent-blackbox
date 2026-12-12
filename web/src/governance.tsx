@@ -5,26 +5,18 @@ import {
   BookCheck,
   CheckCircle2,
   ChevronRight,
-  Code2,
   Download,
-  FileJson,
-  KeyRound,
-  LockKeyhole,
   Pause,
   Play,
-  Plus,
-  RefreshCw,
   Save,
   Search,
   ShieldAlert,
   ShieldCheck,
-  SquareTerminal,
-  Webhook,
 } from 'lucide-react'
 import { refresh, request, useApi } from './api'
 import { cents } from './actions'
 import { GrantEditor, loadGrants, scopeLabel, serializeGrants, validGrant } from './grants'
-import { agentLabel, clock, events, explain, limitsFor, money, roles, shortId, timeLabel } from './format'
+import { agentLabel, canReview, clock, events, explain, limitsFor, money, shortId, timeLabel } from './format'
 import {
   Callout,
   CopyButton,
@@ -39,7 +31,7 @@ import {
   useAction,
   useWorkspace,
 } from './ui'
-import type { Approval, AuditEvent, Delivery, Policy, Role, Token } from './types'
+import type { Approval, AuditEvent, Policy } from './types'
 
 const reviewLabels: Record<string, string> = {
   pending: '待审批',
@@ -51,7 +43,7 @@ const reviewLabels: Record<string, string> = {
 }
 
 export function Approvals() {
-  const { review } = useWorkspace()
+  const { review, me } = useWorkspace()
   const [state, setState] = useState('pending'),
     [offset, setOffset] = useState(0)
   const page = useApi<Approval[]>('/v1/approvals?state=' + state + '&limit=25&offset=' + offset)
@@ -142,7 +134,9 @@ export function Approvals() {
                   className={'btn compact ' + (item.state === 'pending' ? 'primary' : '')}
                   onClick={() => review(item.id)}
                 >
-                  {item.state === 'pending' ? '审核操作' : '查看依据'}
+                  {item.state === 'pending' && canReview(me.role) && me.subject !== item.evidence.submitter
+                    ? '审核操作'
+                    : '查看依据'}
                   <ChevronRight size={14} />
                 </button>
               </div>
@@ -573,302 +567,6 @@ export function Audit() {
             />
             <Json label="审计内容" value={selected.data} />
           </div>
-        </Modal>
-      )}
-    </>
-  )
-}
-
-export function Settings() {
-  const { me, board, notify } = useWorkspace()
-  const admin = me.role === 'admin' && me.mode !== 'demo'
-  const tokens = useApi<Token[]>('/v1/tokens', admin)
-  const deliveries = useApi<Delivery[]>('/v1/deliveries', admin)
-  const [dialog, setDialog] = useState<'issue' | Token | null>(null)
-  const [secret, setSecret] = useState('')
-  const [subject, setSubject] = useState('')
-  const [agent, setAgent] = useState('')
-  const [role, setRole] = useState<Role>('operator')
-  const { busy, error, act } = useAction()
-  const [example, setExample] = useState<'python' | 'curl'>('python')
-  const snippet =
-    example === 'curl'
-      ? "curl -X POST '" +
-        location.origin +
-        "/v1/runs' \\\n  -H 'Content-Type: application/json' \\\n  -H 'Idempotency-Key: demo-order-001' \\\n  " +
-        (me.mode === 'demo' ? "-H 'X-Blackbox-Client: console'" : '-H "Authorization: Bearer $BB_TOKEN"') +
-        ' \\\n  -d \'{"intent":{"order_id":"ORD-7829","amount_cents":500000}}\''
-      : "from blackbox_sdk import Blackbox\n\nclient = Blackbox('" +
-        location.origin +
-        "'" +
-        (me.mode === 'demo' ? ', demo=True' : ', token=token') +
-        ")\nrun = client.refund('ORD-7829', 500000, key='demo-order-001')\nprint(client.get_run(run['id']))"
-  function submit() {
-    void act(async () => {
-      if (dialog === 'issue') {
-        const result = await request<Token & { token: string }>('/v1/tokens', 'POST', {
-          subject,
-          role,
-          agent: role === 'operator' && agent ? agent : null,
-          ttl_seconds: 86400,
-        })
-        setSecret(result.token)
-      } else if (dialog) {
-        await request('/v1/tokens/' + dialog.id, 'DELETE')
-        setDialog(null)
-        notify('访问令牌已撤销。')
-      }
-      void refresh()
-    })
-  }
-  return (
-    <>
-      <div className="governance-grid">
-        <section className="panel pad">
-          <h2>
-            <SquareTerminal size={18} />
-            开发者接入
-          </h2>
-          <p className="subtext">示例使用整数分提交退款。同一业务请求重试时复用相同的幂等键。</p>
-          <div className="segmented">
-            {(['python', 'curl'] as const).map((value) => (
-              <button key={value} aria-pressed={example === value} onClick={() => setExample(value)}>
-                {value === 'python' ? 'Python SDK' : 'cURL'}
-              </button>
-            ))}
-          </div>
-          <section className="json code-block">
-            <header>
-              <Code2 size={14} />
-              <CopyButton value={snippet} />
-            </header>
-            <pre>{snippet}</pre>
-          </section>
-          <a className="text-button" href="/openapi.json" target="_blank" rel="noreferrer">
-            <FileJson size={15} />
-            OpenAPI 定义
-            <ArrowUpRight size={13} />
-          </a>
-        </section>
-        <section className="panel pad">
-          <h2>
-            <LockKeyhole size={18} />
-            运行环境
-          </h2>
-          <Fields
-            rows={[
-              ['组织', board.workspace],
-              ['租户 ID', me.tenant],
-              ['部署模式', me.mode === 'demo' ? '演示环境' : '自托管'],
-              ['当前角色', roles[me.role]],
-              ['业务连接', me.target === 'ledger' ? '本地账本' : me.target.split(':')[0].toUpperCase()],
-              ['规划器', me.remote_model ?? '本地分类器 v2'],
-              ['单点登录', me.sso ? 'OIDC 已配置' : '未配置'],
-              ['执行器心跳', board.worker_seen ? clock(board.worker_seen, true) : '尚未接收'],
-            ]}
-          />
-          <Callout>
-            {me.mode === 'demo'
-              ? '演示工作区不启用外部业务连接、付费模型及令牌签发。'
-              : '模型、网关和 Webhook 端点由部署环境配置。'}
-          </Callout>
-        </section>
-      </div>
-      {admin && (
-        <>
-          <section className="panel">
-            <header className="panel-head">
-              <h2>
-                <KeyRound size={17} />
-                访问令牌
-              </h2>
-              <span className="spacer" />
-              <button
-                className="btn compact"
-                onClick={() => {
-                  setDialog('issue')
-                  setSubject('')
-                  setAgent('')
-                  setRole('operator')
-                }}
-              >
-                <Plus size={15} />
-                创建令牌
-              </button>
-            </header>
-            {tokens.error ? (
-              <ErrorNote error={tokens.error} />
-            ) : (
-              <div className="scroll-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>主体</th>
-                      <th>权限</th>
-                      <th>绑定 Agent</th>
-                      <th>到期时间</th>
-                      <th>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {tokens.data?.map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.subject}</td>
-                        <td>{roles[item.role]}</td>
-                        <td>{item.agent ?? '—'}</td>
-                        <td>{clock(item.expires_at, true)}</td>
-                        <td>
-                          {item.revoked_at ? (
-                            '已撤销'
-                          ) : (
-                            <button className="text-button red-text" onClick={() => setDialog(item)}>
-                              撤销
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-          <section className="panel">
-            <header className="panel-head">
-              <h2>
-                <Webhook size={18} />
-                Webhook 投递
-              </h2>
-            </header>
-            {deliveries.error ? (
-              <ErrorNote error={deliveries.error} />
-            ) : !deliveries.data?.length ? (
-              <Empty title="暂无投递记录" />
-            ) : (
-              <div className="scroll-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>事件</th>
-                      <th>状态</th>
-                      <th>尝试次数</th>
-                      <th>错误</th>
-                      <th>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {deliveries.data.map((d) => (
-                      <tr key={d.id}>
-                        <td>#{d.sequence}</td>
-                        <td>{d.state}</td>
-                        <td>{d.attempts}</td>
-                        <td>{d.error ?? '—'}</td>
-                        <td>
-                          {d.state === 'dead' && (
-                            <button
-                              className="text-button"
-                              disabled={busy}
-                              onClick={() =>
-                                void act(async () => {
-                                  await request('/v1/deliveries/' + d.id + '/retry', 'POST')
-                                  notify('已重新入队')
-                                  void refresh()
-                                })
-                              }
-                            >
-                              <RefreshCw size={14} />
-                              重新投递
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {!dialog && error != null && <ErrorNote error={error} />}
-          </section>
-        </>
-      )}
-      {dialog && (
-        <Modal
-          title={dialog === 'issue' ? '创建访问令牌' : '撤销访问令牌'}
-          onClose={() => {
-            setSecret('')
-            setDialog(null)
-          }}
-        >
-          <div className="modal-content">
-            {secret ? (
-              <>
-                <Callout tone="warn">仅展示一次。请立即将令牌保存在密钥管理系统中。</Callout>
-                <div className="secret">
-                  <code>{secret}</code>
-                  <CopyButton value={secret} />
-                </div>
-              </>
-            ) : dialog === 'issue' ? (
-              <>
-                <label>
-                  主体 ID
-                  <input
-                    value={subject}
-                    maxLength={64}
-                    onChange={(e) => setSubject(e.target.value)}
-                    placeholder="service-refund"
-                  />
-                </label>
-                <label>
-                  角色
-                  <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                    {(['viewer', 'operator', 'reviewer'] as Role[]).map((r) => (
-                      <option key={r} value={r}>
-                        {roles[r]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {role === 'operator' && (
-                  <label>
-                    限制 Agent
-                    <select value={agent} onChange={(e) => setAgent(e.target.value)}>
-                      <option value="">不限制</option>
-                      {board.policy.allowed_agents.map((a) => (
-                        <option key={a}>{a}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <Callout>令牌将在 24 小时后到期。服务接入建议绑定单个 Agent。</Callout>
-              </>
-            ) : (
-              <Callout tone="warn">
-                撤销 {dialog.subject} 的访问权限并阻止该令牌尚未执行的写入。此操作无法撤回。
-              </Callout>
-            )}
-            {error != null && <ErrorNote error={error} />}
-          </div>
-          <footer className="modal-actions">
-            <button
-              className="btn"
-              onClick={() => {
-                setDialog(null)
-                setSecret('')
-              }}
-            >
-              {secret ? '关闭' : '取消'}
-            </button>
-            {!secret && (
-              <button
-                className="btn primary"
-                disabled={busy || (dialog === 'issue' && !subject.trim())}
-                onClick={submit}
-              >
-                确认{dialog === 'issue' ? '创建' : '撤销'}
-              </button>
-            )}
-          </footer>
         </Modal>
       )}
     </>

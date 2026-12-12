@@ -180,18 +180,20 @@ export type Evaluation = Pair<string> & {
 }
 export type Report = Evaluation & { results: Pair<Result[]>; dataset: { cases: Case[]; policy: Policy } }
 export type Token = {
+  kind: 'token' | 'session'
+  current: boolean
   id: string
   subject: string
   agent: string | null
   role: Role
   created_at: number
-  expires_at: number
+  expires_at: number | null
   revoked_at: number | null
 }
 export type Delivery = {
   id: string
   sequence: number
-  state: string
+  state: 'pending' | 'sending' | 'dead' | 'delivered'
   attempts: number
   due_at: number
   error: string | null

@@ -357,3 +357,63 @@ def test_paginated_search_is_tenant_scoped_and_stable_during_appends(client, dat
     ).json() == list(reversed(first[1:6]))
     assert client.get("/v1/events?through=-1", headers=alpha).status_code == 422
     assert client.get("/v1/events?q=%00", headers=alpha).status_code == 422
+
+
+def test_admin_can_find_and_end_sessions_without_disclosing_secrets(database, client):
+    from blackbox.domain import now_ms
+    from blackbox.schema import Credential
+
+    key_id, admin = token(database, Role.ADMIN, "owner")
+    _, beta = token(database, Role.ADMIN, "other", tenant="beta")
+    _, operator = token(database, Role.OPERATOR, "operator")
+    roles = [Role.ADMIN, Role.REVIEWER, Role.VIEWER]
+    pairs = []
+    with database.transaction(write=True) as session:
+        for index, role in enumerate(roles):
+            row, raw = issue(
+                session,
+                Actor(tenant="alpha", subject="sso-user-" + str(index), role=role),
+                issuer="fixture",
+                ttl_seconds=600,
+                kind="session",
+            )
+            row.created_at = now_ms() - index * 1000
+            if index == 2:
+                row.expires_at = now_ms() - 1
+            pairs.append((row.id, raw))
+        assert session.get(Credential, key_id)
+    assert all(row["kind"] == "token" for row in client.get("/v1/tokens", headers=admin).json())
+    listed = client.get("/v1/tokens?kind=session", headers=admin)
+    assert listed.status_code == 200 and [row["id"] for row in listed.json()] == [
+        p[0] for p in pairs
+    ]
+    assert all(raw not in listed.text for _, raw in pairs)
+    assert all("digest" not in row and not row["current"] for row in listed.json())
+    assert len(client.get("/v1/tokens?kind=session&state=active", headers=admin).json()) == 2
+    assert (
+        client.get("/v1/tokens?kind=session&state=expired", headers=admin).json()[0]["id"]
+        == pairs[2][0]
+    )
+    assert client.get("/v1/tokens?kind=session&limit=1&offset=1", headers=admin).json() == [
+        listed.json()[1]
+    ]
+    assert client.get("/v1/tokens?kind=session&q=USER-1", headers=admin).json() == [
+        listed.json()[1]
+    ]
+    assert client.get("/v1/tokens?kind=session&q=%25", headers=admin).json() == []
+    assert client.get("/v1/tokens?kind=session", headers=beta).json() == []
+    assert client.get("/v1/tokens?kind=session", headers=operator).status_code == 403
+    endpoint = "/v1/tokens/" + pairs[1][0]
+    assert client.delete(endpoint, headers=beta).status_code == 404
+    assert client.delete(endpoint, headers=operator).status_code == 403
+    client.cookies.set("bb_session", pairs[0][1])
+    assert client.get("/v1/tokens?kind=session").json()[0]["current"]
+    assert client.delete("/v1/tokens/" + pairs[0][0], headers=HEADERS).status_code == 409
+    client.cookies.set("bb_session", pairs[1][1])
+    assert client.get("/v1/me").json()["role"] == "reviewer"
+    assert client.delete(endpoint, headers=admin).status_code == 204
+    assert client.get("/v1/me").status_code == 401
+    revoked = client.get("/v1/tokens?kind=session&state=revoked", headers=admin).json()
+    assert len(revoked) == 1 and revoked[0]["id"] == pairs[1][0]
+    events = client.get("/v1/events", headers=admin).json()
+    assert events[-1]["kind"] == "session.revoked" and events[-1]["data"] == {"id": pairs[1][0]}

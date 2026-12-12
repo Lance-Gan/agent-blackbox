@@ -308,6 +308,11 @@ time,
   white-space: nowrap;
   line-height: 1.5;
 }
+.side-value {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
 .workspace-title small,
 .profile small {
   font-size: 11px;

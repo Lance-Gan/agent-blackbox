@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from fastapi.security import APIKeyCookie, HTTPBearer
 from pydantic import Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from starlette.concurrency import run_in_threadpool
 
 from . import contracts as views
@@ -32,6 +32,7 @@ from .domain import (
     Snapshot,
     Status,
     canonical,
+    now_ms,
 )
 from .gateway import snapshot_of
 from .identity import DEMO_AGENT, authenticate, describe_key, human, issue, revoke
@@ -451,16 +452,42 @@ def audit_verify(request: Request, actor: Principal) -> Data:
     response_model=list[views.TokenView],
     response_model_exclude_unset=True,
 )
-def tokens(request: Request, actor: Principal) -> list[Data]:
+def tokens(
+    request: Request,
+    actor: Principal,
+    kind: Literal["token", "session"] = "token",
+    state: Literal["active", "expired", "revoked"] | None = None,
+    q: str | None = Query(None, min_length=1, max_length=64),
+    limit: int | None = Query(None, ge=1, le=200),
+    offset: int = Query(0, ge=0, le=2**31 - 1),
+) -> list[Data]:
+    """List redacted credential metadata. OIDC sessions are an explicit opt-in."""
     actor.require(Role.ADMIN)
+    now = now_ms()
+    query = select(Credential).where(Credential.tenant == actor.tenant, Credential.kind == kind)
+    if q:
+        query = query.where(Credential.subject.icontains(q, autoescape=True))
+    if state == "active":
+        query = query.where(
+            Credential.revoked_at.is_(None),
+            or_(
+                Credential.expires_at.is_(None),
+                Credential.expires_at > now,
+            ),
+        )
+    elif state == "expired":
+        query = query.where(Credential.revoked_at.is_(None), Credential.expires_at <= now)
+    elif state == "revoked":
+        query = query.where(Credential.revoked_at.is_not(None))
+    query = (
+        query.order_by(Credential.created_at.desc(), Credential.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
     with db_for(request).transaction(tenant=actor.tenant) as session:
         return [
-            describe_key(row)
-            for row in session.scalars(
-                select(Credential)
-                .where(Credential.tenant == actor.tenant, Credential.kind == "token")
-                .order_by(Credential.created_at.desc())
-            )
+            {**describe_key(row), "current": row.id == actor.credential}
+            for row in session.scalars(query)
         ]
 
 

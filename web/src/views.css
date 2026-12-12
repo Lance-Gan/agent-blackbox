@@ -904,3 +904,23 @@ select.compact-select,
     display: none;
   }
 }
+
+.snippet-tabs {
+  flex-wrap: wrap;
+}
+.key-subject {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.key-subject > span {
+  max-width: 196px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.table-detail {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
