@@ -217,7 +217,11 @@ def main() -> None:
             "workspace_cents": 700_000,
             "agent_cents": {"refund-assistant": 750_000},
         }
-        admin.put("/v1/policy", json=policy).raise_for_status()
+        check = admin.post("/v1/policy/preview", json=policy).raise_for_status().json()
+        assert check["changes"] and check["examined"] == 0
+        admin.put(
+            "/v1/policy", json={**policy, "expected_hash": check["proposed_hash"]}
+        ).raise_for_status()
         robot, key = issue("operator", "refund-assistant")
         reviewer, _ = issue("reviewer")
         with httpx.Client(base_url=base, headers=robot, trust_env=False, timeout=20) as worker:
@@ -244,6 +248,25 @@ def main() -> None:
             ).raise_for_status()
             done = wait_for(worker, path, "status", "succeeded")
             assert done["output"]["verified"]
+            proposed = admin.get("/v1/policy").raise_for_status().json()
+            proposed["policy"]["auto_limit_cents"] = 500_000
+            assert worker.post("/v1/policy/preview", json=proposed).status_code == 403
+            compared = admin.post("/v1/policy/preview", json=proposed).raise_for_status().json()
+            assert compared["newly_automatic"] == 1 and compared["rows"][0]["run_id"] == done["id"]
+            elsewhere = admin.get("/v1/policy", headers=second).raise_for_status().json()
+            isolated = (
+                admin.post("/v1/policy/preview", headers=second, json=elsewhere)
+                .raise_for_status()
+                .json()
+            )
+            assert isolated["examined"] == 0 and not isolated["rows"]
+            assert (
+                admin.get("/v1/policy").raise_for_status().json()["revision"]
+                == proposed["revision"]
+            )
+            print(
+                "PASS · reviewed policy digest, read-only impact, machine denied, no cross-workspace samples"
+            )
             assert worker.get("/v1/refund-budget").status_code == 403
             spend = admin.get("/v1/refund-budget").raise_for_status().json()
             assert spend["workspace"] == {

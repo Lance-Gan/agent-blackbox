@@ -11,7 +11,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import or_, select
 from starlette.concurrency import run_in_threadpool
 
-from . import budgets, evaluations, gates, release, suites
+from . import budgets, evaluations, gates, impact, release, suites
 from . import contracts as views
 from .audit import verify_chain
 from .commands import Commands, approval_for
@@ -23,6 +23,7 @@ from .domain import (
     Data,
     DecisionInput,
     Fault,
+    Hash,
     IdempotencyKey,
     Intent,
     Policy,
@@ -103,8 +104,9 @@ class ReplayRequest(Contract):
 
 
 class PolicyUpdate(Contract):
-    revision: int = Field(ge=1)
+    revision: int = Field(ge=1, strict=True)
     policy: Policy
+    expected_hash: Hash | None = None
 
 
 class TokenRequest(Contract):
@@ -411,6 +413,13 @@ def refund_budget(request: Request, actor: Principal) -> budgets.BudgetReport:
         return budgets.report(session, tenant_for(session, actor.tenant))
 
 
+@router.post("/policy/preview", tags=["Governance"], response_model=impact.Report)
+def preview_policy(request: Request, actor: Principal, body: impact.Candidate) -> impact.Report:
+    """Compare a policy with recent non-sandbox inputs as new requests, without side effects."""
+    human(actor)
+    return impact.preview(db_for(request), actor, body)
+
+
 @router.put(
     "/policy",
     tags=["Governance"],
@@ -418,7 +427,9 @@ def refund_budget(request: Request, actor: Principal) -> budgets.BudgetReport:
     response_model_exclude_unset=True,
 )
 def update_policy(request: Request, actor: Principal, body: PolicyUpdate) -> Data:
-    tenant = commands(request).update_policy(actor, body.policy, body.revision)
+    tenant = commands(request).update_policy(
+        actor, body.policy, body.revision, expected_hash=body.expected_hash
+    )
     return {"revision": tenant.revision, "policy": tenant.policy}
 
 

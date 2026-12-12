@@ -25,6 +25,7 @@ from .domain import (
     uid,
 )
 from .evidence import captured_snapshot, matches, reviewer_binding
+from .impact import validate_replacement
 from .readside import visible_run
 from .release import inspect_release
 from .schema import Approval, Order, Run, Tenant
@@ -309,23 +310,14 @@ class Commands:
             )
             return run
 
-    def update_policy(self, actor: Actor, policy: Policy, revision: int) -> Tenant:
+    def update_policy(
+        self, actor: Actor, policy: Policy, revision: int, *, expected_hash: str | None = None
+    ) -> Tenant:
         actor.require(Role.ADMIN)
         with self.db.transaction(write=True, tenant=actor.tenant) as session:
             tenant = tenant_for(session, actor.tenant, lock=True)
-            if tenant.revision != revision:
-                raise Problem("revision_conflict", "Policy has changed. Reload before saving.")
             before = tenant.policy
-            if before.get("refund_budget") and "refund_budget" not in policy.model_fields_set:
-                raise Problem(
-                    "budget_required",
-                    "Preserve budget limits or explicitly set refund_budget to null",
-                )
-            if before.get("agent_grants") and "agent_grants" not in policy.model_fields_set:
-                raise Problem(
-                    "agent_grants_required",
-                    "Preserve per-agent grants or explicitly provide a replacement",
-                )
+            validate_replacement(before, tenant.revision, policy, revision, expected_hash)
             tenant.policy = policy.model_dump(mode="json")
             tenant.revision += 1
             record(
@@ -333,6 +325,12 @@ class Commands:
                 actor.tenant,
                 "policy.updated",
                 actor.subject,
-                {"revision": tenant.revision, "before": before, "after": tenant.policy},
+                {
+                    "revision": tenant.revision,
+                    "before": before,
+                    "after": tenant.policy,
+                    "before_hash": digest(Policy.model_validate(before).model_dump(mode="json")),
+                    "after_hash": digest(tenant.policy),
+                },
             )
             return tenant
