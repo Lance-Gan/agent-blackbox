@@ -1,6 +1,6 @@
 """Tenant-scoped reads and stable, explicitly selected API fields."""
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from .audit import serialize_event
@@ -83,6 +83,9 @@ def fetch_events(
     run_id: str | None = None,
     *,
     descending: bool = False,
+    through: int | None = None,
+    search: str | None = None,
+    kinds: list[str] | None = None,
 ) -> list[Data]:
     with db.transaction(tenant=actor.tenant) as session:
         query = select(Event).where(Event.tenant == actor.tenant, Event.sequence > after)
@@ -91,6 +94,22 @@ def fetch_events(
             query = query.where(Event.run_id == run_id)
         elif actor.agent:
             query = query.where(Event.run_id.in_(runs_query(actor).with_only_columns(Run.id)))
+        if through is not None:
+            query = query.where(Event.sequence <= through)
+        # Search metadata only. Never move order details into the URL or a full-text index.
+        filters = []
+        if search and (term := search.strip()):
+            number = term.removeprefix("#")
+            if number.isascii() and number.isdigit() and int(number) <= 2**63 - 1:
+                filters.append(Event.sequence == int(number))
+            filters.extend(
+                column.icontains(term, autoescape=True)
+                for column in (Event.kind, Event.actor, Event.run_id, Event.hash)
+            )
+        if kinds:
+            filters.append(Event.kind.in_(kinds))
+        if filters:
+            query = query.where(or_(*filters))
         ordering = Event.sequence.desc() if descending else Event.sequence.asc()
         return [
             serialize_event(event)

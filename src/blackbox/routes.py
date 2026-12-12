@@ -362,8 +362,24 @@ def events(
     after: int = Query(0, ge=0, le=9_223_372_036_854_775_807),
     limit: PageSize = 100,
     descending: bool = False,
+    through: int | None = Query(default=None, ge=0, le=9_223_372_036_854_775_807),
+    q: str | None = Query(
+        default=None, min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$"
+    ),
+    kind: list[Slug] | None = Query(default=None, max_length=48),
 ) -> list[Data]:
-    return fetch_events(db_for(request), actor, after, limit, run_id, descending=descending)
+    """Sequence in (after, through]. Match q in metadata or any of the supplied kinds."""
+    return fetch_events(
+        db_for(request),
+        actor,
+        after,
+        limit,
+        run_id,
+        descending=descending,
+        through=through,
+        search=q,
+        kinds=kind,
+    )
 
 
 @router.get(

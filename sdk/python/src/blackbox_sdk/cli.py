@@ -178,7 +178,7 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.reconcile(args.run)
     if verb == "trace":
         if not args.follow:
-            return client.events(args.run, after=args.after)
+            return list(client.history(args.run, after=args.after))
         for event in client.stream(after=args.after):
             if not args.run or args.run == event["run_id"]:
                 print(json.dumps(event, ensure_ascii=False), flush=True)

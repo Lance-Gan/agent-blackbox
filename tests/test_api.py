@@ -310,3 +310,50 @@ def test_recheck_review_authority_at_dispatch(database, client, change):
         assert not result["receipt"] and not result["dispatched_at"]
         assert state == "invalidated" and amount == 0
     assert client.get("/v1/audit/verify", headers=admin).json()["valid"]
+
+
+def test_paginated_search_is_tenant_scoped_and_stable_during_appends(client, database):
+    from blackbox.audit import record
+
+    _, alpha = token(database, Role.VIEWER, "auditor")
+    _, beta = token(database, Role.VIEWER, "other-auditor", tenant="beta")
+    with database.transaction(write=True) as session:
+        for index in range(207):
+            record(session, "alpha", "experiment.test", "auditor-A", {"index": index})
+        record(session, "alpha", "control.test", "reviewer-B", {})
+        record(session, "beta", "beta.only", "reviewer-c", {})
+    first = (
+        client.get("/v1/events?descending=true&limit=200", headers=alpha).raise_for_status().json()
+    )
+    assert len(first) == 200 and first[0]["sequence"] == 209
+    with database.transaction(write=True) as session:
+        record(session, "alpha", "experiment.test", "late", {})
+    second = (
+        client.get(
+            "/v1/events",
+            headers=alpha,
+            params={"descending": "true", "through": first[-1]["sequence"] - 1},
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert [e["sequence"] for e in first + second] == list(range(209, 0, -1))
+    for term in ["#209", "REVIEWER-b", "control.test", first[0]["hash"]]:
+        found = (
+            client.get("/v1/events", headers=alpha, params={"q": term}).raise_for_status().json()
+        )
+        assert len(found) == 1 and found[0]["kind"] == "control.test"
+    for term in ["%", "_", "beta.only"]:
+        assert client.get("/v1/events", headers=alpha, params={"q": term}).json() == []
+    assert client.get("/v1/events?q=control.test", headers=beta).json() == []
+    found = client.get(
+        "/v1/events", headers=alpha, params={"q": "审批", "kind": ["control.test", "token.issued"]}
+    ).json()
+    assert [e["sequence"] for e in found] == [1, 209]
+    assert client.get(
+        "/v1/events",
+        headers=alpha,
+        params={"after": 203, "through": 209, "kind": "experiment.test"},
+    ).json() == list(reversed(first[1:6]))
+    assert client.get("/v1/events?through=-1", headers=alpha).status_code == 422
+    assert client.get("/v1/events?q=%00", headers=alpha).status_code == 422

@@ -28,7 +28,7 @@ curl --fail-with-body -sS "$base/v1/runs" \
 响应中保存 `id`。按工作区、提交主体和幂等键去重。首次受理返回 201，重复且内容一致返回 200，键相同但请求不同返回 409。评估任务初次受理返回 202。运营方应将稳定的业务流水号映射到幂等键，避免两名操作员通过不同身份重复提交同一笔业务。服务不允许传入工具地址或指定租户。
 
 - `GET /v1/runs/{id}` 查询任务，`GET /v1/runs?limit=50&offset=0` 分页列出近期运行。
-- `GET /v1/events?run_id={id}&after=0&limit=200` 按工作区序号升序读取。记录消费成功的最后一个 `sequence`，下一页传入 `after`。单任务流的序号可以不连续。
+- `GET /v1/events?run_id={id}&after=0&limit=200` 按工作区序号升序读取。记录消费成功的最后一个 `sequence`，下一页传入 `after`。单任务流的序号可以不连续。`through` 可指定包含在内的上限。查看旧事件时使用 `descending=true`，下一页将 `through` 设为本页最小序号减一。`q` 搜索事件类型、主体、运行 ID、哈希或精确序号，`kind` 可重复指定事件类型。提供两者时满足任一条件即匹配，始终受已有工作区和 Agent 范围约束。
 - `GET /v1/events/stream` 返回 SSE。使用 `Last-Event-ID` 或 `after` 续传。客户端以租户和序号去重。收到 `revoked` 或 401 时重新认证。代理应关闭流式响应缓冲。
 - `POST /v1/runs/{id}/cancel` 仅在跨越写入边界之前有效。
 
@@ -58,7 +58,7 @@ curl --fail-with-body -sS "$base/v1/runs" \
 
 ## 异常与重试
 
-错误体提供 `code`、`message` 和 `request_id`。422 会附带字段位置和问题类型。响应还带 `X-Request-Id`，用于故障定位。请求体限制为 64 KiB。
+错误体提供 `code`、`message` 和 `request_id`。字段校验错误通常会附带字段位置和问题类型。响应还带 `X-Request-Id`，用于故障定位。请求体限制为 64 KiB。
 
 | HTTP | 处理方式 |
 | --- | --- |

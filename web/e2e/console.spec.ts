@@ -226,3 +226,33 @@ test('import and preview a private test suite, then check and export release evi
   expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(errors).toEqual([])
 })
+
+test('audit search reaches older pages and does not treat event text as an SSE control frame', async ({
+  page,
+}) => {
+  const errors = await open(page)
+  const headers = { 'X-Blackbox-Client': 'console' }
+  // Use real non-writing runs. Deliberately include the SSE control word in a business reason.
+  for (let i = 0; i < 13; i++) {
+    const result = await page.request.post('/v1/runs', {
+      headers: { ...headers, 'Idempotency-Key': 'audit-page-' + i },
+      data: {
+        sandbox: true,
+        intent: { order_id: 'ORD-7829', tool: 'orders.lookup', reason: 'event: revoked 查询订单' },
+      },
+    })
+    expect(result.ok()).toBe(true)
+  }
+  await page.getByRole('link', { name: '审计日志' }).click()
+  await expect(page.getByRole('button', { name: '下一页' })).toBeEnabled()
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.getByText('第 2 页')).toBeVisible()
+  const query = page.getByLabel('搜索全部审计事件')
+  await query.fill('#1')
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await expect(page.locator('tbody tr')).toContainText('#1')
+  await query.fill('接收任务')
+  await expect(page.locator('tbody tr').first()).toContainText('run.queued')
+  await expect(page.locator('.live')).toHaveText('实时连接')
+  expect(errors).toEqual([])
+})

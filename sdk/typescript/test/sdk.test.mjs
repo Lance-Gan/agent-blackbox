@@ -103,3 +103,28 @@ test('checks an existing report without submitting an experiment or dropping inv
   await assert.rejects(client.gate('eval_1', { max_cost_usd: NaN }), TypeError)
   assert.throws(() => client.gate('../other'), TypeError)
 })
+
+test('history captures an upper sequence and tolerates gaps between pages', async () => {
+  const rows = Array.from({ length: 407 }, (_, i) => ({ run_id: 'run_a', sequence: (i + 1) * 3 }))
+  const client = new Blackbox({
+    baseUrl,
+    demo: true,
+    fetch: async (url) => {
+      const query = new URL(url).searchParams
+      assert.equal(query.get('run_id'), 'run_a')
+      if (query.get('descending')) {
+        const last = rows.at(-1)
+        rows.push({ run_id: 'run_a', sequence: last.sequence + 3 })
+        return Response.json([last])
+      }
+      const after = Number(query.get('after')),
+        through = Number(query.get('through'))
+      return Response.json(
+        rows.filter((item) => item.sequence > after && item.sequence <= through).slice(0, 200),
+      )
+    },
+  })
+  const events = []
+  for await (const event of client.history({ runId: 'run_a' })) events.push(event)
+  assert.deepEqual(events, rows.slice(0, -1))
+})

@@ -109,7 +109,24 @@ export function useRun(id: string | undefined) {
 }
 
 export function useTrace(id: string | undefined) {
-  return useApi<AuditEvent[]>('/v1/events?limit=200&run_id=' + (id ?? ''), Boolean(id))
+  return useQuery<AuditEvent[]>({
+    queryKey: ['run-events', id],
+    enabled: Boolean(id),
+    queryFn: async ({ signal }) => {
+      // Newest page first. Concurrent appends cannot shift any earlier page.
+      const params = new URLSearchParams({ limit: '200', descending: 'true', run_id: id! })
+      const rows: AuditEvent[] = []
+      while (true) {
+        const page = await request<AuditEvent[]>('/v1/events?' + params, 'GET', undefined, undefined, signal)
+        const last = page.at(-1)
+        if (rows.length && page.length && page[0].sequence >= rows.at(-1)!.sequence)
+          throw Error('事件游标异常，请刷新后重试。')
+        rows.push(...page)
+        if (page.length < 200 || !last || last.sequence <= 1) return rows.reverse()
+        params.set('through', String(last.sequence - 1))
+      }
+    },
+  })
 }
 
 export function useRealtime(board: Overview | undefined) {
@@ -148,10 +165,10 @@ export function useRealtime(board: Overview | undefined) {
           const chunk = await reader.read()
           if (chunk.done) break
           buffer += chunk.value
-          const frames = buffer.split('\n\n')
+          const frames = buffer.split(/\r?\n\r?\n/)
           buffer = frames.pop() ?? ''
           for (const frame of frames) {
-            if (frame.includes('event: revoked')) {
+            if (/^event: revoked$/m.test(frame)) {
               window.dispatchEvent(new Event('blackbox:revoked'))
               return
             }

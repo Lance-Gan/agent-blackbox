@@ -369,10 +369,48 @@ export class Blackbox {
   updatePolicy(policy: Policy, revision: number) {
     return this.#request<{ revision: number; policy: Policy }>('/policy', 'PUT', { policy, revision })
   }
-  events({ runId, after = 0, limit = 100 }: { runId?: string; after?: number; limit?: number } = {}) {
+  events({
+    runId,
+    after = 0,
+    limit = 100,
+    through,
+    descending,
+    search,
+  }: {
+    runId?: string
+    after?: number
+    limit?: number
+    through?: number
+    descending?: boolean
+    search?: string
+  } = {}) {
     const query = new URLSearchParams({ after: String(after), limit: String(limit) })
+    if (through !== undefined) query.set('through', String(through))
+    if (descending) query.set('descending', 'true')
+    if (search) query.set('q', search)
     if (runId) query.set('run_id', resource(runId))
     return this.#request<AuditEvent[]>('/events?' + query)
+  }
+  async *history({ runId, after = 0 }: { runId?: string; after?: number } = {}): AsyncGenerator<AuditEvent> {
+    const [latest] = await this.events({ runId, after, descending: true, limit: 1 })
+    if (!latest) return
+    const through = latest.sequence
+    while (after < through) {
+      const page = await this.events({ runId, after, through, limit: 200 })
+      if (!page.length)
+        throw new BlackboxError('truncated_events', 'Event history did not reach the captured sequence')
+      for (const event of page) {
+        if (
+          !Number.isSafeInteger(event.sequence) ||
+          event.sequence <= after ||
+          event.sequence > through ||
+          (runId && event.run_id !== runId)
+        )
+          throw new BlackboxError('invalid_events', 'Event cursor or run did not match')
+        after = event.sequence
+        yield event
+      }
+    }
   }
   async *stream({
     after = 0,

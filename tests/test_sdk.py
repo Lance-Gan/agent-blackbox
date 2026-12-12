@@ -63,3 +63,26 @@ def test_sdk_errors(monkeypatch):
     monkeypatch.setattr(client._client, "open", disconnected)
     with pytest.raises(BlackboxError, match="original key"):
         client.evidence("a")
+
+
+def test_history_freezes_a_sparse_run_and_rejects_truncated_pages(monkeypatch):
+    client = Blackbox(demo=True)
+    items = [{"run_id": "run_a", "sequence": i * 3} for i in range(1, 406)]
+
+    def batch(run_id, after, limit, through=None, descending=False):
+        assert run_id == "run_a"
+        if descending:
+            assert limit == 1
+            latest = items[-1]
+            items.append({"run_id": "run_a", "sequence": latest["sequence"] + 3})
+            return [latest]
+        return [item for item in items if after < item["sequence"] <= through][:limit]
+
+    monkeypatch.setattr(client, "events", batch)
+    assert list(client.history("run_a", after=0)) == items[:-1]
+    monkeypatch.setattr(
+        client, "events", lambda *args, **kwargs: [items[-1]] if kwargs.get("descending") else []
+    )
+    with pytest.raises(BlackboxError) as error:
+        list(client.history("run_a"))
+    assert error.value.code == "truncated_events"

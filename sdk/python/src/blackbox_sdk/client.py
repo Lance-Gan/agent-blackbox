@@ -250,11 +250,45 @@ class Blackbox:
             Data, self._request("/runs/" + _id(run_id) + "/replay", "POST", {"fault": fault}, key)
         )
 
-    def events(self, run_id: str | None = None, *, after: int = 0, limit: int = 100) -> list[Data]:
+    def events(
+        self,
+        run_id: str | None = None,
+        *,
+        after: int = 0,
+        limit: int = 100,
+        through: int | None = None,
+        descending: bool = False,
+        search: str | None = None,
+    ) -> list[Data]:
         query: Data = {"after": after, "limit": limit}
+        if through is not None:
+            query["through"] = through
+        if descending:
+            query["descending"] = "true"
+        if search:
+            query["q"] = search
         if run_id:
             query["run_id"] = _id(run_id)
         return cast(list[Data], self._request("/events?" + urlencode(query)))
+
+    def history(self, run_id: str | None = None, *, after: int = 0) -> Iterator[Data]:
+        """Read all visible events through a fixed upper sequence, oldest first."""
+        latest = self.events(run_id, after=after, descending=True, limit=1)
+        if not latest:
+            return
+        through = latest[0]["sequence"]
+        while after < through:
+            page = self.events(run_id, after=after, through=through, limit=200)
+            if not page:
+                raise BlackboxError(
+                    "truncated_events", "Event history did not reach the captured sequence"
+                )
+            for event in page:
+                sequence = event["sequence"]
+                if not after < sequence <= through or (run_id and event.get("run_id") != run_id):
+                    raise BlackboxError("invalid_events", "Event cursor or run did not match")
+                after = sequence
+                yield event
 
     def stream(self, *, after: int = 0) -> Iterator[Data]:
         """Resume using the last event sequence as after. Does not silently reconnect."""

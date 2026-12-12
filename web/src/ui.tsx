@@ -216,13 +216,15 @@ export function Pager({
   size,
   count,
   onPage,
+  hasNext = count >= size,
 }: {
   offset: number
   size: number
   count: number
   onPage: (offset: number) => void
+  hasNext?: boolean
 }) {
-  if (offset === 0 && count < size) return null
+  if (offset === 0 && !hasNext) return null
   return (
     <div className="pager">
       <span>第 {Math.floor(offset / size) + 1} 页</span>
@@ -234,7 +236,7 @@ export function Pager({
         <ChevronLeft size={15} />
         上一页
       </button>
-      <button className="btn compact" disabled={count < size} onClick={() => onPage(offset + size)}>
+      <button className="btn compact" disabled={!hasNext} onClick={() => onPage(offset + size)}>
         下一页
         <ChevronRight size={15} />
       </button>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -384,17 +384,36 @@ export function Policies() {
 type Integrity = { valid: boolean; checked: number; hash?: string; first_invalid: number | null }
 export function Audit() {
   const { me } = useWorkspace()
-  const page = useApi<AuditEvent[]>('/v1/events?limit=200&descending=true')
   const [selected, setSelected] = useState<AuditEvent | null>(null)
   const [query, setQuery] = useState('')
+  const [term, setTerm] = useState('')
+  const [cursors, setCursors] = useState<number[]>([])
   const [integrity, setIntegrity] = useState<Integrity | null>(null)
   const { busy, error, act } = useAction()
-  const list = (page.data ?? []).filter((e) =>
-    [e.kind, e.actor, e.run_id, events[e.kind], e.sequence]
-      .join(' ')
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  )
+  const searching = query.trim() !== term
+  useEffect(() => {
+    if (!searching) return
+    const timer = window.setTimeout(() => {
+      setTerm(query.trim())
+      setCursors([])
+    }, 230)
+    return () => window.clearTimeout(timer)
+  }, [query, searching])
+  const size = 50
+  const params = new URLSearchParams({ limit: String(size + 1), descending: 'true' })
+  if (cursors.length) params.set('through', String(cursors.at(-1)))
+  if (term) {
+    params.set('q', term)
+    for (const [kind, label] of Object.entries(events)) {
+      if (label.includes(term)) params.append('kind', kind)
+    }
+  }
+  const page = useApi<AuditEvent[]>('/v1/events?' + params)
+  const list = (page.data ?? []).slice(0, size)
+  const changePage = (offset: number) => {
+    if (offset < cursors.length * size) setCursors(cursors.slice(0, -1))
+    else if (list.length) setCursors([...cursors, list.at(-1)!.sequence - 1])
+  }
   const verify = () => void act(async () => setIntegrity(await request<Integrity>('/v1/audit/verify')))
   return (
     <>
@@ -411,10 +430,16 @@ export function Audit() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="筛选最近 200 条事件"
+              placeholder="事件、主体、序号或运行 ID"
+              aria-label="搜索全部审计事件"
+              maxLength={128}
             />
           </div>
-          <button className="btn compact" disabled={!list.length} onClick={() => exportJson('audit', list)}>
+          <button
+            className="btn compact"
+            disabled={!list.length || searching}
+            onClick={() => exportJson('audit', list)}
+          >
             <Download size={15} />
             导出当前列表
           </button>
@@ -461,7 +486,7 @@ export function Audit() {
         )}
         {page.error ? (
           <ErrorNote error={page.error} />
-        ) : page.isPending ? (
+        ) : page.isPending || searching ? (
           <Loading />
         ) : !list.length ? (
           <Empty title="没有匹配的事件" />
@@ -509,6 +534,15 @@ export function Audit() {
               </tbody>
             </table>
           </div>
+        )}
+        {page.data && !searching && (
+          <Pager
+            count={list.length}
+            size={size}
+            offset={cursors.length * size}
+            hasNext={page.data.length > size}
+            onPage={changePage}
+          />
         )}
       </section>
       {selected && (
