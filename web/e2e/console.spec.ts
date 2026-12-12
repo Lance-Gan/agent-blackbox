@@ -16,7 +16,7 @@ test('live graph, independent review, reload, timeline and fault replay', async 
   const order = await page.locator('.inspector code').innerText()
   await page.reload()
   await expect(page.locator('.run-picker select')).toHaveValue(original)
-  await page.getByRole('button', { name: '支付记录 · 已完成' }).click()
+  await page.getByRole('button', { name: /支付记录.*已完成/ }).click()
   await expect(page.getByRole('dialog')).toContainText('¥8,500.00')
   await expect(page.getByRole('dialog')).toContainText('paid_cents')
   await page.keyboard.press('Escape')
@@ -298,7 +298,7 @@ test('per-agent grant editing, effective cap and read-only denial', async ({ pag
   await page.getByRole('button', { name: '提交任务' }).click()
   const current = (await (await request).json()).id
   await expect(page.locator('.inspector')).toContainText('此 Agent 仅可查询订单')
-  await page.getByRole('button', { name: '订单查询 · 未执行' }).click()
+  await page.getByRole('button', { name: /订单查询.*未执行/ }).click()
   await expect(page.getByRole('dialog')).toContainText('未读取业务数据')
   await page.keyboard.press('Escape')
   const proof = await (await page.request.get('/v1/runs/' + current)).json()

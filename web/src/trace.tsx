@@ -365,7 +365,6 @@ export function TraceGraph({
             <button
               type="button"
               key={node.key}
-              aria-label={node.label + ' · ' + readable[node.state]}
               title={node.description}
               className={'node ' + node.key + ' ' + node.state}
               style={{ left: node.x + '%', top: node.y + '%' }}
@@ -393,6 +392,9 @@ export function TraceGraph({
               <span className="node-text">
                 <b>{node.label}</b>
                 <small>{node.sub}</small>
+                {node.sub !== readable[node.state] && (
+                  <span className="sr-only"> · {readable[node.state]}</span>
+                )}
               </span>
             </button>
           )
@@ -740,6 +742,9 @@ export function Replay({
         </button>
         <input
           aria-label="历史事件位置"
+          aria-valuetext={
+            '第 ' + (index + 1) + ' 项，共 ' + trace.length + ' 项，' + (labels[event.kind] || event.kind)
+          }
           type="range"
           min={0}
           max={trace.length - 1}
@@ -752,7 +757,12 @@ export function Replay({
       </div>
       <div className="timeline">
         {trace.map((entry, i) => (
-          <button key={entry.sequence} onClick={() => seek(i)} className={index === i ? 'current' : ''}>
+          <button
+            key={entry.sequence}
+            aria-current={index === i ? 'step' : undefined}
+            onClick={() => seek(i)}
+            className={index === i ? 'current' : ''}
+          >
             <span>{String(i + 1).padStart(2, '0')}</span>
             <b>{labels[entry.kind] || entry.kind}</b>
             <code>{entry.kind}</code>

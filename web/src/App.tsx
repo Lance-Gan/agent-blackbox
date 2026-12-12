@@ -12,6 +12,7 @@ import {
   Command,
   FlaskConical,
   History,
+  Keyboard,
   KeyRound,
   Layers,
   LayoutDashboard,
@@ -42,7 +43,7 @@ import {
 } from './api'
 import { canSubmit, roles, runTitle, shortId } from './format'
 import type { Case, Me, Observation, Overview, Run } from './types'
-import { Context, ErrorNote, Fields, Loading, Logo, Modal, StatusPill, useAction } from './ui'
+import { Context, DialogSurface, ErrorNote, Fields, Loading, Logo, Modal, StatusPill, useAction } from './ui'
 import { CreateTask, ReplayDialog, ReviewDialog } from './actions'
 import { OverviewPage, RunPage, RunsPage } from './overview'
 import { Approvals, Audit, Policies } from './governance'
@@ -135,7 +136,7 @@ function SearchDialog({ close }: { close: () => void }) {
       <div className="search-field big">
         <Search size={18} />
         <input
-          autoFocus
+          data-focus-on-open
           maxLength={128}
           aria-label="快速查找运行"
           placeholder="搜索任务、订单号、Agent 或运行 ID"
@@ -191,6 +192,23 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   const current = navigation.find((item) => item.id === page) ?? navigation[0]
   const [modal, setModal] = useState<Dialog | null>(null)
   const [mobile, setMobile] = useState(false)
+  const content = useRef<HTMLElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const previousHash = useRef(hash)
+  useEffect(() => {
+    if (previousHash.current === hash) return
+    previousHash.current = hash
+    heading.current?.focus({ preventScroll: true })
+  }, [hash])
+  useEffect(() => {
+    if (!mobile) return
+    const desktop = window.matchMedia('(min-width: 901px)')
+    const resize = () => {
+      if (desktop.matches) setMobile(false)
+    }
+    desktop.addEventListener('change', resize)
+    return () => desktop.removeEventListener('change', resize)
+  }, [mobile])
   const [mini, setMini] = useState(() => localStorage.getItem('bb:mini') === 'true')
   const [pinned, setPinned] = useState<string>()
   const [pendingCase, stageCase] = useState<Case>()
@@ -217,7 +235,6 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         event.preventDefault()
         if (!document.querySelector('dialog[open]')) setModal({ type: 'search' })
       }
-      if (event.key === 'Escape') setMobile(false)
     }
     window.addEventListener('hashchange', changed)
     window.addEventListener('keydown', hotkey)
@@ -298,6 +315,89 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
       </Modal>
     )
   }
+  const sidebar = (
+    <aside className="side" aria-label="工作区导航">
+      <div className="brand-row">
+        <Logo onSelect={() => setMobile(false)} />
+        <button
+          className="icon-button collapse"
+          aria-label={mini ? '展开导航' : '折叠导航'}
+          onClick={() => {
+            setMini(!mini)
+            localStorage.setItem('bb:mini', String(!mini))
+          }}
+        >
+          {mini ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+        </button>
+        <button className="icon-button mobile-only" aria-label="关闭导航" onClick={() => setMobile(false)}>
+          <X size={18} />
+        </button>
+      </div>
+      <button
+        className="workspace-switch"
+        aria-label={'当前工作区 ' + board.workspace + (me.mode === 'demo' ? ' 演示工作区' : ' 企业工作区')}
+        onClick={() => setModal({ type: 'workspace' })}
+      >
+        <span className="workspace-icon">
+          <Building2 size={18} />
+        </span>
+        <span className="workspace-title">
+          <span className="side-value" title={board.workspace}>
+            {board.workspace}
+          </span>
+          <small>{me.mode === 'demo' ? '演示工作区' : '企业工作区'}</small>
+        </span>
+        <ChevronDown size={15} />
+      </button>
+      <nav>
+        {navigation.map((item, i) => (
+          <div key={item.id} className="nav-item">
+            {i === 0 || i === 3 || i === 6 ? (
+              <small className="nav-group">{i === 0 ? '运行监控' : i === 3 ? '治理与验证' : '开发者'}</small>
+            ) : null}
+            <a
+              href={'#' + item.id}
+              onClick={() => setMobile(false)}
+              className={current.id === item.id ? 'active' : ''}
+              aria-current={current.id === item.id ? 'page' : undefined}
+              aria-label={
+                item.name +
+                (item.id === 'approvals' && board.pending_count
+                  ? ' ' + board.pending_count + ' 条待审批'
+                  : '')
+              }
+              title={item.name}
+            >
+              <item.icon size={18} />
+              <span>{item.name}</span>
+              {item.id === 'approvals' && board.pending_count > 0 && <b>{board.pending_count}</b>}
+            </a>
+          </div>
+        ))}
+      </nav>
+      <div className="side-tail">
+        <button className="side-help" onClick={() => setModal({ type: 'help' })} title="使用帮助">
+          <CircleHelp size={18} />
+          <span>使用帮助</span>
+          <ArrowUpRight size={15} />
+        </button>
+        <div className="profile">
+          <span className="avatar">{me.mode === 'demo' ? 'AD' : me.subject.slice(0, 2).toUpperCase()}</span>
+          <span>
+            <span className="side-value" title={me.subject}>
+              {me.mode === 'demo' ? '演示管理员' : me.subject}
+            </span>
+            <small>{me.mode === 'demo' ? 'Administrator' : roles[me.role]}</small>
+          </span>
+          {me.mode !== 'demo' && (
+            <button className="icon-button" onClick={logout} title="退出" aria-label="退出">
+              <LogOut size={17} />
+            </button>
+          )}
+        </div>
+      </div>
+    </aside>
+  )
   return (
     <Context.Provider
       value={{
@@ -310,98 +410,32 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         replay: (key, point) => setModal({ type: 'replay', id: key, point }),
       }}
     >
-      <div className={'app' + (mini ? ' mini' : '') + (mobile ? ' mobile-open' : '')}>
-        {mobile && <button aria-label="收起导航" className="nav-overlay" onClick={() => setMobile(false)} />}
-        <aside className="side" aria-label="工作区导航">
-          <div className="brand-row">
-            <Logo />
-            <button
-              className="icon-button collapse"
-              aria-label={mini ? '展开导航' : '折叠导航'}
-              onClick={() => {
-                setMini(!mini)
-                localStorage.setItem('bb:mini', String(!mini))
-              }}
-            >
-              {mini ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-            </button>
-            <button
-              className="icon-button mobile-only"
-              aria-label="关闭导航"
-              onClick={() => setMobile(false)}
-            >
-              <X size={18} />
-            </button>
-          </div>
-          <button
-            className="workspace-switch"
-            aria-label="当前工作区"
-            onClick={() => setModal({ type: 'workspace' })}
-          >
-            <span className="workspace-icon">
-              <Building2 size={18} />
-            </span>
-            <span className="workspace-title">
-              <span className="side-value" title={board.workspace}>
-                {board.workspace}
-              </span>
-              <small>{me.mode === 'demo' ? '演示工作区' : '企业工作区'}</small>
-            </span>
-            <ChevronDown size={15} />
-          </button>
-          <nav>
-            {navigation.map((item, i) => (
-              <div key={item.id} className="nav-item">
-                {i === 0 || i === 3 || i === 6 ? (
-                  <small className="nav-group">
-                    {i === 0 ? '运行监控' : i === 3 ? '治理与验证' : '开发者'}
-                  </small>
-                ) : null}
-                <a
-                  href={'#' + item.id}
-                  onClick={() => setMobile(false)}
-                  className={current.id === item.id ? 'active' : ''}
-                  aria-current={current.id === item.id ? 'page' : undefined}
-                  title={item.name}
-                >
-                  <item.icon size={18} />
-                  <span>{item.name}</span>
-                  {item.id === 'approvals' && board.pending_count > 0 && <b>{board.pending_count}</b>}
-                </a>
-              </div>
-            ))}
-          </nav>
-          <div className="side-tail">
-            <button className="side-help" onClick={() => setModal({ type: 'help' })} title="使用帮助">
-              <CircleHelp size={18} />
-              <span>使用帮助</span>
-              <ArrowUpRight size={15} />
-            </button>
-            <div className="profile">
-              <span className="avatar">
-                {me.mode === 'demo' ? 'AD' : me.subject.slice(0, 2).toUpperCase()}
-              </span>
-              <span>
-                <span className="side-value" title={me.subject}>
-                  {me.mode === 'demo' ? '演示管理员' : me.subject}
-                </span>
-                <small>{me.mode === 'demo' ? 'Administrator' : roles[me.role]}</small>
-              </span>
-              {me.mode !== 'demo' && (
-                <button className="icon-button" onClick={logout} title="退出" aria-label="退出">
-                  <LogOut size={17} />
-                </button>
-              )}
-            </div>
-          </div>
-        </aside>
+      <div className={'app' + (mini ? ' mini' : '')}>
+        <button className="skip-main btn" onClick={() => content.current?.focus()}>
+          跳至主要内容
+        </button>
+        {mobile ? (
+          <DialogSurface label="工作区导航" className="nav-drawer" onClose={() => setMobile(false)}>
+            {sidebar}
+          </DialogSurface>
+        ) : (
+          sidebar
+        )}
         <div className="workspace">
           <header className="topbar">
-            <button className="icon-button mobile-only" aria-label="打开导航" onClick={() => setMobile(true)}>
+            <button
+              className="icon-button mobile-only"
+              aria-label="打开导航"
+              aria-expanded={mobile}
+              aria-haspopup="dialog"
+              onClick={() => setMobile(true)}
+            >
               <Menu size={21} />
             </button>
             <div className="page-heading">
-              <h1>{current.name}</h1>
+              <h1 ref={heading} tabIndex={-1}>
+                {current.name}
+              </h1>
               {id && page === 'runs' && (
                 <>
                   <ChevronRight size={16} />
@@ -417,10 +451,15 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 <Radio size={16} />
                 {live ? '实时连接' : connection !== 'live' ? '连接中' : '等待执行器'}
               </span>
-              <button className="command" aria-label="搜索运行" onClick={() => setModal({ type: 'search' })}>
+              <button
+                className="command"
+                aria-label="搜索运行 K"
+                aria-keyshortcuts="Control+K Meta+K"
+                onClick={() => setModal({ type: 'search' })}
+              >
                 <Search size={16} />
                 <span>搜索运行</span>
-                <kbd>
+                <kbd aria-hidden="true">
                   <Command size={11} /> K
                 </kbd>
               </button>
@@ -432,7 +471,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               )}
             </div>
           </header>
-          <main className="content">
+          <main ref={content} className="content" tabIndex={-1}>
             {board.policy.suspended && (
               <a href="#policies" className="alert warn">
                 <TriangleAlert size={17} />
@@ -498,6 +537,16 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 <span>
                   <strong>安全复测</strong>
                   <p>从运行记录进入详情。拖动时间轴还原过去，或使用沙箱注入异常，原始账本不会被改动。</p>
+                </span>
+              </div>
+              <div>
+                <Keyboard />
+                <span>
+                  <strong>键盘操作</strong>
+                  <p>
+                    按 Ctrl 或 ⌘ 加 K 查找任务，Esc 关闭当前弹窗。在回放滑块上用方向键切换事件，Home 和 End
+                    跳至首尾。
+                  </p>
                 </span>
               </div>
               <a className="btn" onClick={close} href="#settings">

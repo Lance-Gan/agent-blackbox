@@ -144,7 +144,7 @@
 }
 .node-text small {
   font-size: 11px;
-  color: #778097;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .node.agent .node-icon {
@@ -189,7 +189,7 @@
 .node.skip b,
 .node.off small,
 .node.skip small {
-  color: #858fa5;
+  color: var(--muted);
 }
 .node.running .node-icon {
   outline: 4px solid #6653ed1c;
@@ -218,7 +218,7 @@
   background: #ed9a11;
 }
 .node.waiting small {
-  color: #ae6806;
+  color: #975806;
   font-weight: 510;
 }
 .node.waiting .node-icon:before,
@@ -257,7 +257,7 @@
   align-items: center;
   gap: 14px;
   min-height: 43px;
-  color: #7c859a;
+  color: var(--muted);
   font-size: 11px;
   padding: 4px 17px 10px;
 }
@@ -314,7 +314,7 @@
 }
 .inspector > p {
   font-size: 13px;
-  color: #727b8f;
+  color: var(--muted);
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -343,7 +343,7 @@
 }
 .big-money span {
   font-size: 12.5px;
-  color: #69758c;
+  color: var(--muted);
   flex: none;
 }
 .big-money strong {
@@ -375,15 +375,15 @@
   stroke-width: 2;
 }
 .pulse-line code {
-  color: #7c8598;
+  color: var(--muted);
 }
 .pulse-line .event-key {
   font-family: monospace;
   font-size: 11px;
-  color: #7b849a;
+  color: var(--muted);
 }
 .pulse-line a {
-  color: #69758c;
+  color: var(--muted);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -420,7 +420,7 @@
   align-items: center;
 }
 .fields dt {
-  color: #6c758b;
+  color: var(--muted);
   flex: none;
 }
 .fields dd {
@@ -497,7 +497,7 @@
 .timeline button > span,
 .timeline button > svg,
 .timeline button code {
-  color: #828ba0;
+  color: var(--muted);
   font-size: 12px;
 }
 .timeline button.current > span {

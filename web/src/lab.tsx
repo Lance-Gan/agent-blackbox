@@ -241,6 +241,12 @@ export function Lab({ incoming }: { incoming?: Case }) {
   if (suite.error) return <ErrorNote error={suite.error} />
   if (!suite.data) return <Loading />
   const selectedCases = selection.cases || suite.data.cases
+  const suiteName = selection.saved
+    ? selection.saved.name + ' · v' + selection.saved.ref.revision
+    : selection.cases
+      ? '自定义测试集'
+      : '退款与安全策略'
+  const suiteLabel = suiteName + ' · ' + selectedCases.length + ' 项'
   const options = Object.entries(suite.data.models).filter(
     ([key]) => key.startsWith('local-') || me.role === 'admin',
   )
@@ -307,18 +313,12 @@ export function Lab({ incoming }: { incoming?: Case }) {
             <button
               type="button"
               className="fake-input suite-button"
-              aria-label="配置测试集"
+              aria-label={'配置测试集 ' + suiteLabel}
+              aria-haspopup="dialog"
               disabled={busy || !canSubmit(me.role)}
               onClick={() => setConfigure(true)}
             >
-              <span>
-                {selection.saved
-                  ? selection.saved.name + ' · v' + selection.saved.ref.revision
-                  : selection.cases
-                    ? '自定义测试集'
-                    : '退款与安全策略'}{' '}
-                · {selectedCases.length} 项
-              </span>
+              <span>{suiteLabel}</span>
               <SlidersHorizontal size={15} />
             </button>
           </label>

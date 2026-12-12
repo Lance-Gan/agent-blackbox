@@ -1,7 +1,7 @@
 import {
   createContext,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   useState,
@@ -49,12 +49,57 @@ export function StatusPill({ status }: { status: Status }) {
     </span>
   )
 }
-export function Logo() {
+export function Logo({ onSelect }: { onSelect?: () => void }) {
   return (
-    <a className="brand" href="#overview" aria-label="Blackbox 运行总览">
+    <a className="brand" onClick={onSelect} href="#overview" aria-label="Blackbox 运行总览">
       <img width="34" height="34" src={mark} alt="" />
       <span>Blackbox</span>
     </a>
+  )
+}
+export function DialogSurface({
+  children,
+  onClose,
+  className,
+  id,
+  label,
+}: {
+  children: ReactNode
+  onClose: () => void
+  className: string
+  id?: string
+  label?: string
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const node = dialog.current!
+    node.showModal()
+    node.querySelector<HTMLElement>('[data-focus-on-open]')?.focus({ preventScroll: true })
+    return () => {
+      node.close()
+    }
+  }, [])
+  function outside(e: MouseEvent<HTMLDialogElement>) {
+    if (e.target === dialog.current) {
+      const rect = dialog.current!.getBoundingClientRect()
+      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)
+        onClose()
+    }
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className={className}
+      aria-label={label}
+      aria-labelledby={id}
+      onClick={outside}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+    >
+      {children}
+    </dialog>
   )
 }
 export function Modal({
@@ -70,36 +115,9 @@ export function Modal({
   size?: 'normal' | 'wide' | 'search' | 'fullscreen'
   subtitle?: string
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
-  useEffect(() => {
-    const node = dialog.current!
-    const before = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    node.showModal()
-    return () => {
-      node.close()
-      document.body.style.overflow = before
-    }
-  }, [])
-  function outside(e: MouseEvent<HTMLDialogElement>) {
-    if (e.target === dialog.current) {
-      const rect = dialog.current!.getBoundingClientRect()
-      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)
-        onClose()
-    }
-  }
   return (
-    <dialog
-      ref={dialog}
-      className={'modal ' + size}
-      aria-labelledby={id}
-      onClick={outside}
-      onCancel={(event) => {
-        event.preventDefault()
-        onClose()
-      }}
-    >
+    <DialogSurface id={id} className={'modal ' + size} onClose={onClose}>
       <header className="modal-head">
         <div>
           <h2 id={id}>{title}</h2>
@@ -110,7 +128,7 @@ export function Modal({
         </button>
       </header>
       {children}
-    </dialog>
+    </DialogSurface>
   )
 }
 export function Loading({ text = '正在读取数据' }: { text?: string }) {
@@ -195,7 +213,9 @@ export function Json({ value, label }: { value: unknown; label?: string }) {
         <span>{label ?? 'JSON'}</span>
         <CopyButton value={json} />
       </header>
-      <pre>{json}</pre>
+      <pre tabIndex={0} role="region" aria-label={(label ?? 'JSON') + ' 内容'}>
+        {json}
+      </pre>
     </section>
   )
 }
