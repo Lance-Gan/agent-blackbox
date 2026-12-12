@@ -104,6 +104,7 @@ const rules: Record<string, string> = {
   'order.timeout': '订单查询超时',
   'credential.inactive': '执行凭据已失效',
   'approval.credential_inactive': '审批人的授权已失效，需重新提交',
+  'approval.integrity': '审批记录与历史证据不一致，已停止写入',
   'approval.invalid': '审批与当前操作不匹配',
   'provider.timeout': '外部服务连接超时',
   'model.changed': '模型或服务地址已变更，请核对后重新提交',

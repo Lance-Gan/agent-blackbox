@@ -23,6 +23,7 @@ from .domain import (
     scrub,
     uid,
 )
+from .evidence import matches, reviewer_binding
 from .schema import Approval, Order, Run, Tenant
 
 
@@ -199,6 +200,10 @@ class Commands:
             if now >= approval.expires_at:
                 raise Problem("approval_expired", "Approval has expired")
             approved = choice.decision == "approve"
+            if approved and not matches(session, run, approval, approved=False):
+                raise Problem(
+                    "approval_integrity", "Approval no longer matches its recorded evidence"
+                )
             approval.state = "approved" if approved else "rejected"
             approval.reviewer = actor.subject
             approval.reviewer_credential = actor.credential
@@ -219,6 +224,7 @@ class Commands:
                     "approval_id": approval_id,
                     "fingerprint": choice.fingerprint,
                     "comment": approval.comment,
+                    "reviewer_binding": reviewer_binding(approval),
                 },
                 run=run,
                 webhook=self.config.webhook(run.tenant) if not run.sandbox else None,

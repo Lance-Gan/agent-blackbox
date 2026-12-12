@@ -18,6 +18,7 @@ from .domain import (
     Verdict,
     now_ms,
 )
+from .evidence import matches
 from .identity import active_role
 from .policy import decide
 from .ports import Refused
@@ -68,6 +69,7 @@ def authorize(
     intent = Intent.model_validate(run.intent)
     snap = observed if observed else read_local(session, run, lock=True)
     rules = Policy.model_validate(workspace.policy)
+    previous = Decision.model_validate(run.decision)
     decision = decide(
         intent,
         snap,
@@ -76,17 +78,12 @@ def authorize(
         workspace.revision,
         run.target,
         run.id,
+        review_required=bool(run.approval_id) or previous.verdict == Verdict.APPROVAL,
     )
-    previous = Decision.model_validate(run.decision)
     if decision.verdict == Verdict.DENY:
         invalidate(session, run)
         return Gate(decision, snap, "deny")
     if previous.fingerprint != decision.fingerprint:
-        # A pending manual action stays manual even if the automatic limit was raised.
-        if run.approval_id and decision.verdict == Verdict.ALLOW:
-            decision = decision.model_copy(
-                update={"verdict": Verdict.APPROVAL, "rule": "evidence.changed"}
-            )
         invalidate(session, run)
         return Gate(decision, snap, "resimulate")
     if run.sandbox:
@@ -120,6 +117,9 @@ def authorize(
         if approval.expires_at <= now_ms():
             invalidate(session, run, "expired")
             return Gate(decision, snap, "expired")
+        if not matches(session, run, approval, approved=True):
+            invalidate(session, run)
+            return Gate(decision, snap, "integrity")
     if intent.tool != Tool.REFUND:
         return Gate(decision, snap, "deny")
     return Gate(decision, snap, "dispatch" if observed else "ledger")

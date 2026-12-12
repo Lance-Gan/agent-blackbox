@@ -28,6 +28,7 @@ from .domain import (
     Step,
     Tool,
     Verdict,
+    digest,
     now_ms,
     scrub,
     uid,
@@ -296,6 +297,9 @@ class Worker:
                 workspace.revision,
                 run.target,
                 run.id,
+                review_required=bool(
+                    run.decision and run.decision.get("verdict") == Verdict.APPROVAL
+                ),
             )
             run.decision = decision.model_dump(mode="json")
             if decision.verdict == Verdict.DENY:
@@ -351,6 +355,7 @@ class Worker:
                     approval_id=approval.id,
                     expires_at=approval.expires_at,
                     fingerprint=approval.fingerprint,
+                    evidence_hash=digest(approval.evidence),
                 )
             else:
                 advance(run, Step.EXECUTE, delay)
@@ -382,7 +387,10 @@ class Worker:
             require_credential=self.config.mode == "self-hosted",
         )
         run.decision = gate.result.model_dump(mode="json")
-        if gate.action == "reviewer_inactive":
+        if gate.action == "integrity":
+            finish(run, Status.BLOCKED, "approval.integrity")
+            self._event(session, run, "policy.blocked", rule=run.error, output=run.decision)
+        elif gate.action == "reviewer_inactive":
             finish(run, Status.BLOCKED, "approval.credential_inactive")
             self._event(session, run, "policy.blocked", rule=run.error, output=run.decision)
         elif gate.action == "deny":

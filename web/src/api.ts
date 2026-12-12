@@ -15,6 +15,7 @@ const errors: Record<string, string> = {
   separation_of_duties: '提交人不能审批自己的任务，请由另一位审核人处理。',
   approval_expired: '此审批已过期，请重新发起任务。',
   already_decided: '此审批已由其他人处理。',
+  approval_integrity: '审批内容与历史证据不一致，无法批准。请联系管理员核查。',
   stale_approval: '审批依据已更新，请重新核对。',
   evaluation_unanchored: '此报告生成时尚未记录完整的版本证据，请重新运行评估。',
   evaluation_integrity: '报告与审计记录不一致，已停止检查。请核对审计导出。',

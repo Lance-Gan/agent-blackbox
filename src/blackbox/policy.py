@@ -44,6 +44,8 @@ def decide(
     version: int,
     target: str,
     operation_id: str,
+    *,
+    review_required: bool = False,
 ) -> Decision:
     fingerprint = digest(
         {
@@ -85,6 +87,9 @@ def decide(
         return result(Verdict.DENY, "refund.hard_limit")
     if total > auto_limit:
         return result(Verdict.APPROVAL, "refund.approval_required")
+    # Re-evaluating or invalidating an approval must never silently downgrade it.
+    if review_required:
+        return result(Verdict.APPROVAL, "evidence.changed")
     return result(Verdict.ALLOW, "refund.within_limit")
 
 

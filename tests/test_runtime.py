@@ -391,3 +391,79 @@ def test_expired_remote_dispatch_skips_network_and_only_reconciles(platform, mon
     assert result.status == Status.REVIEW and merchant.writes == 0
     p.cmd.reconcile(p.reviewer, result.id)
     assert p.drain(result).status == Status.REVIEW and merchant.writes == 0
+
+
+def test_multiple_policy_changes_cannot_erase_a_required_reapproval(platform):
+    p = platform
+    waiting = p.drain(p.submit())
+    p.approve(waiting)
+    p.cmd.update_policy(p.admin, Policy(auto_limit_cents=600_000), 1)
+    assert p.worker.tick()
+    staged = p.get(waiting)
+    assert staged.step == Step.SIMULATE and staged.approval_id is None
+    assert staged.decision["verdict"] == "approval"
+    p.cmd.update_policy(p.admin, Policy(auto_limit_cents=700_000), 2)
+    next_review = p.drain(waiting)
+    assert next_review.status == Status.WAITING and balance(p) == 0
+    assert next_review.approval_id != waiting.approval_id
+    assert next_review.decision["version"] == 3
+    p.approve(next_review)
+    assert p.drain(waiting).status == Status.SUCCEEDED and balance(p) == 500_000
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["simulation", "submitter", "intent", "snapshot", "proposal", "target", "policy", "decision"],
+)
+@pytest.mark.parametrize("phase", ["before", "after"])
+def test_approval_display_and_execution_evidence_must_agree(platform, field, phase):
+    p = platform
+    run = p.drain(p.submit())
+    if phase == "after":
+        p.approve(run)
+    with p.db.transaction(write=True) as session:
+        approval = session.get(Approval, run.approval_id)
+        altered = {
+            "simulation": {**run.simulation, "after_cents": 1},
+            "submitter": "other-principal",
+            "intent": {**run.intent, "amount_cents": 1},
+            "snapshot": {**run.snapshot, "paid_cents": 999_999},
+            "proposal": {**run.proposal, "rationale": "alternate"},
+            "target": "different",
+            "policy": {**approval.evidence["policy"], "auto_limit_cents": 1},
+            "decision": {**run.decision, "version": 0},
+        }
+        approval.evidence = {**approval.evidence, field: altered[field]}
+    if phase == "before":
+        with pytest.raises(Problem) as error:
+            p.approve(run)
+        assert error.value.code == "approval_integrity"
+        assert p.get(run).status == Status.WAITING
+    else:
+        result = p.drain(run)
+        assert result.status == Status.BLOCKED and result.error == "approval.integrity"
+    assert balance(p) == 0
+
+
+def test_swapping_a_valid_reviewers_token_after_approval_cannot_authorize(platform):
+    p = platform
+    p.bind_credentials()
+    waiting = p.drain(p.submit())
+    p.approve(waiting)
+    p.bind_credentials()  # Still the same actor, but a different live credential.
+    with p.db.transaction(write=True) as session:
+        approval = session.get(Approval, waiting.approval_id)
+        assert approval.reviewer_credential != p.reviewer.credential
+        approval.reviewer_credential = p.reviewer.credential
+    assert p.drain(waiting).error == "approval.integrity" and balance(p) == 0
+
+
+@pytest.mark.parametrize("kind", ["approval.requested", "approval.approved"])
+def test_missing_or_inconsistent_approval_audit_cannot_authorize(platform, kind):
+    p = platform
+    waiting = p.drain(p.submit())
+    p.approve(waiting)
+    with p.db.transaction(write=True) as session:
+        event = session.scalar(select(Event).where(Event.kind == kind))
+        event.hash = "0" * 64
+    assert p.drain(waiting).error == "approval.integrity" and balance(p) == 0
