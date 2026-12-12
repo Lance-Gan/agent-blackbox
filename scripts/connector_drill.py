@@ -154,7 +154,15 @@ def exercise(adapter):
             assert db.execute(
                 "SELECT version,refunded FROM orders WHERE id='ORD-TEST'"
             ).fetchone() == (2, 500_000)
-        expected = robot.events(wrong["id"]) + events
+        # The signed workspace feed contains complete audit records. A scoped
+        # agent sees an allowlisted projection, with the same sequence and hash.
+        projected = robot.events(wrong["id"]) + events
+        expected = reviewer.events(wrong["id"]) + reviewer.events(rid)
+        assert all(event.get("projection") == "agent" for event in projected)
+        assert all("projection" not in event for event in expected)
+        for limited, full in zip(projected, expected, strict=True):
+            assert (limited["sequence"], limited["hash"]) == (full["sequence"], full["hash"])
+            assert all(full["data"][name] == value for name, value in limited["data"].items())
         verify_inbox(merchant, expected)
         before = merchant.calls.copy()
         shadow = robot.replay(rid, key="replay", fault="timeout_once")
