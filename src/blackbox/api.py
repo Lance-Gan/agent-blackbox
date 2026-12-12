@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI, Query, Request, Response
-from fastapi.exceptions import RequestValidationError
+from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
@@ -17,6 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .config import Settings
+from .contracts import AuthConfig
 from .db import Database
 from .domain import Actor, Data, Problem, uid
 from .identity import COOKIE, authenticate, hosts, revoke, set_session
@@ -69,7 +70,12 @@ class HttpBoundary:
             body.extend(chunk.get("body", b""))
             if len(body) > 65_536:
                 response = JSONResponse(
-                    {"code": "body_too_large", "message": "Request exceeds 64 KiB"}, 413
+                    {
+                        "code": "body_too_large",
+                        "message": "Request exceeds 64 KiB",
+                        "request_id": request_id,
+                    },
+                    413,
                 )
                 await response(scope, receive, send_response)
                 return
@@ -119,7 +125,18 @@ def create_app(
                 database.dispose()
 
     app = FastAPI(
-        title="Agent Blackbox", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None
+        title="Agent Blackbox",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        description=(
+            "Submit a typed intent, review its immutable evidence, then follow the receipt. "
+            "Monetary fields are integer CNY cents. All timestamps are Unix milliseconds. "
+            "Use bearer authorization for SDKs. Browser mutations with a session cookie or "
+            "the local demo identity require X-Blackbox-Client: console and the configured origin. "
+            "For submission retries keep the original Idempotency-Key and request body."
+        ),
     )
     app.state.db = database
     app.state.settings = cfg
@@ -133,6 +150,20 @@ def create_app(
         return JSONResponse(
             {"code": exc.code, "message": exc.message, "request_id": request.scope["request_id"]},
             status_code=exc.status,
+        )
+
+    @app.exception_handler(ResponseValidationError)
+    async def invalid_response(request: Request, exc: ResponseValidationError) -> JSONResponse:
+        # Validation exceptions can contain business inputs. Only log the correlation ID.
+        request_id = request.scope["request_id"]
+        log.error("response contract failure request_id=%s", request_id)
+        return JSONResponse(
+            {
+                "code": "invalid_response",
+                "message": "Unexpected response",
+                "request_id": request_id,
+            },
+            status_code=500,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -164,11 +195,11 @@ def create_app(
             raise Problem("database_unavailable", "Database unavailable", 503) from exc
         return {"status": "ready"}
 
-    @app.get("/auth/config")
+    @app.get("/auth/config", response_model=AuthConfig, tags=["Identity"])
     def auth_config() -> Data:
         return {"demo": cfg.mode == "demo", "sso": bool(cfg.oidc_issuer)}
 
-    @app.get("/auth/login")
+    @app.get("/auth/login", status_code=303, response_class=RedirectResponse, tags=["Identity"])
     def login() -> RedirectResponse:
         url, state = oidc.start()
         response = RedirectResponse(url, status_code=303)
@@ -183,7 +214,7 @@ def create_app(
         )
         return response
 
-    @app.get("/auth/callback")
+    @app.get("/auth/callback", status_code=303, response_class=RedirectResponse, tags=["Identity"])
     def callback(
         request: Request, state: str = Query(max_length=256), code: str = Query(max_length=4096)
     ) -> RedirectResponse:
@@ -193,7 +224,7 @@ def create_app(
         set_session(response, raw, cfg, ttl)
         return response
 
-    @app.post("/auth/logout", status_code=204)
+    @app.post("/auth/logout", status_code=204, tags=["Identity"])
     def logout(response: Response, actor: Actor = Depends(authenticate)) -> None:
         if actor.credential:
             with database.transaction(write=True, tenant=actor.tenant) as session:

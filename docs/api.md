@@ -1,0 +1,68 @@
+# REST 接入手册
+
+服务运行后可下载 [OpenAPI JSON](http://127.0.0.1:8787/openapi.json)。本地运行 `make openapi` 或 `uv run --locked python scripts/export_openapi.py` 也会生成 `dist/openapi.json`。GitHub Actions 的 `blackbox-sdk-<commit>` 构建产物包含同一文件、两个 SDK 安装包和 SHA-256 清单。
+
+## 1. 确认身份
+
+`GET /auth/config` 返回演示模式与 SSO 开关。自托管请求使用 `Authorization: Bearer <token>`，浏览器会话依赖 HttpOnly Cookie。使用 Cookie 或演示身份进行写入时需带 `X-Blackbox-Client: console`，浏览器的 Origin 必须与部署地址一致。不要在 URL、浏览器持久化存储或日志中保存令牌。
+
+`GET /v1/me` 返回工作区、角色、绑定的 Agent、执行目标与可用远程模型。租户来自已认证身份。建议为每个服务签发单独的、限时且绑定 Agent 的操作员令牌。独立审批人使用独立身份。
+
+## 2. 发起任务
+
+以下命令使用默认回环演示服务，不涉及实际资金。它在 `ORD-7829` 上申请退还 ¥5,000。金额单位为人民币分，时间字段为 UTC Unix 毫秒。使用同一命令重试会取回已有任务。
+
+```sh
+base=http://127.0.0.1:8787
+curl --fail-with-body -sS "$base/v1/runs" \
+  -H 'X-Blackbox-Client: console' \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: support-case-42:refund' \
+  -d '{"intent":{"order_id":"ORD-7829","amount_cents":500000,"tool":"payments.refund","agent":"refund-assistant","reason":"退货已签收，申请原路退款"}}'
+```
+
+响应中保存 `id`。按工作区、提交主体和幂等键去重。首次受理返回 201，重复且内容一致返回 200，键相同但请求不同返回 409。评估任务初次受理返回 202。运营方应将稳定的业务流水号映射到幂等键，避免两名操作员通过不同身份重复提交同一笔业务。服务不允许传入工具地址或指定租户。
+
+- `GET /v1/runs/{id}` 查询任务，`GET /v1/runs?limit=50&offset=0` 分页列出近期运行。
+- `GET /v1/events?run_id={id}&after=0&limit=200` 按工作区序号升序读取。记录消费成功的最后一个 `sequence`，下一页传入 `after`。单任务流的序号可以不连续。
+- `GET /v1/events/stream` 返回 SSE。使用 `Last-Event-ID` 或 `after` 续传。客户端以租户和序号去重。收到 `revoked` 或 401 时重新认证。代理应关闭流式响应缓冲。
+- `POST /v1/runs/{id}/cancel` 仅在跨越写入边界之前有效。
+
+## 3. 处理审批和结果
+
+| 状态 | 调用方动作 |
+| --- | --- |
+| `queued`、`running`、`retrying` | 使用事件流或轮询等待 |
+| `awaiting_approval` | 读取 `approval_id`，将操作交给独立审批人 |
+| `needs_reconciliation` | 外部写入结果不确定。保留原操作 ID，人工向商户核对，禁止新建一笔替代退款 |
+| `succeeded` | 查询任务读取 `output`。退款任务同时核对 `output.verified`、`output.sandbox` 和 `receipt.operation_id` |
+| `rejected`、`blocked`、`cancelled`、`failed`、`expired` | 阅读 `error` 和事件，处理原因后决定是否提出新的意图 |
+
+审批人先通过 `GET /v1/approvals/{approval_id}` 获取证据，核对提交主体、订单、支付版本、金额、策略和模拟后的余额。把该次核对过的 `fingerprint` 原样随决定提交至 `POST /v1/approvals/{approval_id}/decision`。请求体格式如下。
+
+```json
+{"decision":"approve","fingerprint":"<已核对的 64 位 SHA-256 十六进制值>","comment":"已核对原支付和退货记录"}
+```
+
+拒绝时用 `reject`。审批通过后仍需等待网关重检和结果核验。快照或策略变化可能产生新的审批。已派发而结果不明的请求仅允许审核人通过 `POST /v1/runs/{id}/reconcile` 再次查询回执，不能借此重发写操作。
+
+## 4. 隔离复测与审计
+
+`POST /v1/runs/{id}/replay` 需要新幂等键和 JSON 请求体。原任务必须已有订单快照。传入 `{"fault":"timeout_once"}` 可注入一次超时。新任务使用历史输入、当时快照、当前策略与本地规划器，不调用企业接口。沙箱回执仅代表模拟结果。
+
+`GET /v1/audit/verify` 以调用时捕获的工作区链头验证序号、前序哈希和逐条事件哈希。外部保存锚点时记录租户、`checked`、`hash` 与获取时间。请通过单独权限域保管。
+
+## 异常与重试
+
+错误体提供 `code`、`message` 和 `request_id`。422 会附带字段位置和问题类型。响应还带 `X-Request-Id`，用于故障定位。请求体限制为 64 KiB。
+
+| HTTP | 处理方式 |
+| --- | --- |
+| 401 / 403 | 更新身份，检查角色、Agent 绑定与来源 |
+| 404 | 检查资源 ID、工作区和能力开关 |
+| 409 | 重新读取状态和证据，检查幂等键或策略版本 |
+| 413 / 422 | 修正请求大小和字段类型 |
+| 429 | 减少并发并稍后重试 |
+| 超时或 5xx | 查询原任务，必要时用同一身份、同一幂等键和完全相同的请求重试提交。审批请求先读取当前审批状态 |
+
+另见 [Python SDK 和 CLI](../sdk/python/README.md)、[TypeScript SDK](../sdk/typescript/README.md)、[模型与业务系统](integrations.md) 和 [评估说明](evaluations.md)。

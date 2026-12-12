@@ -6,10 +6,12 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
+from fastapi.security import APIKeyCookie, HTTPBearer
 from pydantic import Field, model_validator
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
+from . import contracts as views
 from . import evaluations
 from .audit import verify_chain
 from .commands import Commands, approval_for
@@ -27,6 +29,7 @@ from .domain import (
     Problem,
     Role,
     Slug,
+    Snapshot,
     Status,
     canonical,
 )
@@ -36,7 +39,16 @@ from .readside import board, describe_approval, describe_run, fetch_events, runs
 from .schema import Approval, Credential, Delivery, Evaluation, Order, Run
 from .webhooks import describe_delivery, redeliver
 
-router = APIRouter(prefix="/v1")
+# Declare both credential transports in OpenAPI. The shared authenticate()
+# dependency also enforces same-origin browser writes and explicit demo mode.
+router = APIRouter(
+    prefix="/v1",
+    dependencies=[
+        Depends(HTTPBearer(scheme_name="AccessToken", auto_error=False)),
+        Depends(APIKeyCookie(name="bb_session", scheme_name="BrowserSession", auto_error=False)),
+    ],
+    responses=views.ERRORS,
+)
 Principal = Annotated[Actor, Depends(authenticate)]
 Key = Annotated[IdempotencyKey, Header(alias="Idempotency-Key")]
 PageSize = Annotated[int, Query(ge=1, le=200)]
@@ -85,7 +97,9 @@ class TokenRequest(Contract):
         return self
 
 
-@router.get("/me")
+@router.get(
+    "/me", tags=["Identity"], response_model=views.PrincipalView, response_model_exclude_unset=True
+)
 def me(request: Request, actor: Principal) -> Data:
     cfg = config_for(request)
     return {
@@ -102,13 +116,23 @@ def me(request: Request, actor: Principal) -> Data:
     }
 
 
-@router.get("/overview")
+@router.get(
+    "/overview",
+    tags=["Execution"],
+    response_model=views.Overview,
+    response_model_exclude_unset=True,
+)
 def overview(request: Request, actor: Principal) -> Data:
     human(actor)
     return board(db_for(request), actor)
 
 
-@router.get("/orders")
+@router.get(
+    "/orders",
+    tags=["Execution"],
+    response_model=list[Snapshot],
+    response_model_exclude_unset=True,
+)
 def orders(request: Request, actor: Principal, limit: PageSize = 100) -> list[Data]:
     human(actor)
     if config_for(request).target(actor.tenant) != "ledger":
@@ -122,7 +146,14 @@ def orders(request: Request, actor: Principal, limit: PageSize = 100) -> list[Da
         ]
 
 
-@router.post("/demo/start", status_code=201)
+@router.post(
+    "/demo/start",
+    status_code=201,
+    tags=["Demo"],
+    response_model=views.RunView,
+    response_model_exclude_unset=True,
+    responses=views.duplicate(views.RunView),
+)
 def demo_start(request: Request, response: Response, actor: Principal, key: Key) -> Data:
     if config_for(request).mode != "demo" or actor.tenant != "demo":
         raise Problem("demo_disabled", "Demo unavailable", 404)
@@ -138,7 +169,14 @@ def demo_start(request: Request, response: Response, actor: Principal, key: Key)
     return describe_run(run)
 
 
-@router.post("/runs", status_code=201)
+@router.post(
+    "/runs",
+    status_code=201,
+    tags=["Execution"],
+    response_model=views.RunView,
+    response_model_exclude_unset=True,
+    responses=views.duplicate(views.RunView),
+)
 def submit(
     request: Request, response: Response, actor: Principal, key: Key, body: RunRequest
 ) -> Data:
@@ -152,7 +190,12 @@ def submit(
     return describe_run(run)
 
 
-@router.get("/runs")
+@router.get(
+    "/runs",
+    tags=["Execution"],
+    response_model=list[views.RunView],
+    response_model_exclude_unset=True,
+)
 def runs(
     request: Request,
     actor: Principal,
@@ -170,23 +213,45 @@ def runs(
         return [describe_run(run) for run in session.scalars(query.limit(limit).offset(offset))]
 
 
-@router.get("/runs/{run_id}")
+@router.get(
+    "/runs/{run_id}",
+    tags=["Execution"],
+    response_model=views.RunView,
+    response_model_exclude_unset=True,
+)
 def get_run(request: Request, actor: Principal, run_id: Slug) -> Data:
     with db_for(request).transaction(tenant=actor.tenant) as session:
         return describe_run(visible_run(session, actor, run_id))
 
 
-@router.post("/runs/{run_id}/cancel")
+@router.post(
+    "/runs/{run_id}/cancel",
+    tags=["Execution"],
+    response_model=views.RunView,
+    response_model_exclude_unset=True,
+)
 def cancel(request: Request, actor: Principal, run_id: Slug) -> Data:
     return describe_run(commands(request).cancel(actor, run_id))
 
 
-@router.post("/runs/{run_id}/reconcile")
+@router.post(
+    "/runs/{run_id}/reconcile",
+    tags=["Execution"],
+    response_model=views.RunView,
+    response_model_exclude_unset=True,
+)
 def reconcile(request: Request, actor: Principal, run_id: Slug) -> Data:
     return describe_run(commands(request).reconcile(actor, run_id))
 
 
-@router.post("/runs/{run_id}/replay", status_code=201)
+@router.post(
+    "/runs/{run_id}/replay",
+    status_code=201,
+    tags=["Execution"],
+    response_model=views.RunView,
+    response_model_exclude_unset=True,
+    responses=views.duplicate(views.RunView),
+)
 def replay(
     request: Request,
     response: Response,
@@ -210,7 +275,12 @@ def replay(
     return describe_run(run)
 
 
-@router.get("/approvals")
+@router.get(
+    "/approvals",
+    tags=["Governance"],
+    response_model=list[views.ApprovalView],
+    response_model_exclude_unset=True,
+)
 def approvals(
     request: Request,
     actor: Principal,
@@ -233,19 +303,34 @@ def approvals(
         ]
 
 
-@router.get("/approvals/{approval_id}")
+@router.get(
+    "/approvals/{approval_id}",
+    tags=["Governance"],
+    response_model=views.ApprovalView,
+    response_model_exclude_unset=True,
+)
 def approval(request: Request, actor: Principal, approval_id: Slug) -> Data:
     human(actor)
     with db_for(request).transaction(tenant=actor.tenant) as session:
         return describe_approval(approval_for(session, actor.tenant, approval_id))
 
 
-@router.post("/approvals/{approval_id}/decision")
+@router.post(
+    "/approvals/{approval_id}/decision",
+    tags=["Governance"],
+    response_model=views.RunView,
+    response_model_exclude_unset=True,
+)
 def review(request: Request, actor: Principal, approval_id: Slug, body: DecisionInput) -> Data:
     return describe_run(commands(request).review(actor, approval_id, body))
 
 
-@router.get("/policy")
+@router.get(
+    "/policy",
+    tags=["Governance"],
+    response_model=views.PolicyVersion,
+    response_model_exclude_unset=True,
+)
 def policy(request: Request, actor: Principal) -> Data:
     human(actor)
     with db_for(request).transaction(tenant=actor.tenant) as session:
@@ -253,29 +338,49 @@ def policy(request: Request, actor: Principal) -> Data:
         return {"revision": tenant.revision, "policy": tenant.policy}
 
 
-@router.put("/policy")
+@router.put(
+    "/policy",
+    tags=["Governance"],
+    response_model=views.PolicyVersion,
+    response_model_exclude_unset=True,
+)
 def update_policy(request: Request, actor: Principal, body: PolicyUpdate) -> Data:
     tenant = commands(request).update_policy(actor, body.policy, body.revision)
     return {"revision": tenant.revision, "policy": tenant.policy}
 
 
-@router.get("/events")
+@router.get(
+    "/events",
+    tags=["Audit"],
+    response_model=list[views.AuditEvent],
+    response_model_exclude_unset=True,
+)
 def events(
     request: Request,
     actor: Principal,
     run_id: Slug | None = None,
-    after: int = Query(0, ge=0),
+    after: int = Query(0, ge=0, le=9_223_372_036_854_775_807),
     limit: PageSize = 100,
     descending: bool = False,
 ) -> list[Data]:
     return fetch_events(db_for(request), actor, after, limit, run_id, descending=descending)
 
 
-@router.get("/events/stream", response_class=StreamingResponse)
+@router.get(
+    "/events/stream",
+    response_class=StreamingResponse,
+    tags=["Audit"],
+    responses={
+        200: {
+            "description": "SSE stream. Resume with Last-Event-ID or after. Events are audit or revoked.",
+            "content": {"text/event-stream": {"schema": {"type": "string"}}},
+        }
+    },
+)
 async def stream(
     request: Request,
     actor: Principal,
-    after: int = Query(0, ge=0),
+    after: int = Query(0, ge=0, le=9_223_372_036_854_775_807),
     last_event_id: Annotated[str | None, Header()] = None,
 ) -> StreamingResponse:
     if last_event_id and (not last_event_id.isdecimal() or len(last_event_id) > 18):
@@ -312,14 +417,24 @@ async def stream(
     )
 
 
-@router.get("/audit/verify")
+@router.get(
+    "/audit/verify",
+    tags=["Audit"],
+    response_model=views.AuditCheck,
+    response_model_exclude_unset=True,
+)
 def audit_verify(request: Request, actor: Principal) -> Data:
     human(actor)
     with db_for(request).transaction(tenant=actor.tenant) as session:
         return verify_chain(session, actor.tenant)
 
 
-@router.get("/tokens")
+@router.get(
+    "/tokens",
+    tags=["Identity"],
+    response_model=list[views.TokenView],
+    response_model_exclude_unset=True,
+)
 def tokens(request: Request, actor: Principal) -> list[Data]:
     actor.require(Role.ADMIN)
     with db_for(request).transaction(tenant=actor.tenant) as session:
@@ -333,7 +448,13 @@ def tokens(request: Request, actor: Principal) -> list[Data]:
         ]
 
 
-@router.post("/tokens", status_code=201)
+@router.post(
+    "/tokens",
+    status_code=201,
+    tags=["Identity"],
+    response_model=views.IssuedToken,
+    response_model_exclude_unset=True,
+)
 def create_token(request: Request, actor: Principal, body: TokenRequest) -> Data:
     actor.require(Role.ADMIN)
     if config_for(request).mode == "demo":
@@ -346,7 +467,7 @@ def create_token(request: Request, actor: Principal, body: TokenRequest) -> Data
         return {**describe_key(key), "token": raw}
 
 
-@router.delete("/tokens/{key_id}", status_code=204)
+@router.delete("/tokens/{key_id}", status_code=204, tags=["Identity"])
 def revoke_token(request: Request, actor: Principal, key_id: Slug) -> None:
     if actor.credential == key_id:
         raise Problem("own_credential", "Use another administrator to revoke this key")
@@ -354,7 +475,12 @@ def revoke_token(request: Request, actor: Principal, key_id: Slug) -> None:
         revoke(session, actor, key_id)
 
 
-@router.get("/deliveries")
+@router.get(
+    "/deliveries",
+    tags=["Webhooks"],
+    response_model=list[views.DeliveryView],
+    response_model_exclude_unset=True,
+)
 def deliveries(request: Request, actor: Principal, limit: PageSize = 100) -> list[Data]:
     actor.require(Role.ADMIN)
     with db_for(request).transaction(tenant=actor.tenant) as session:
@@ -367,13 +493,23 @@ def deliveries(request: Request, actor: Principal, limit: PageSize = 100) -> lis
         return [describe_delivery(item) for item in session.scalars(query)]
 
 
-@router.post("/deliveries/{delivery_id}/retry")
+@router.post(
+    "/deliveries/{delivery_id}/retry",
+    tags=["Webhooks"],
+    response_model=views.DeliveryView,
+    response_model_exclude_unset=True,
+)
 def retry_delivery(request: Request, actor: Principal, delivery_id: Slug) -> Data:
     with db_for(request).transaction(write=True, tenant=actor.tenant) as session:
         return redeliver(session, actor, delivery_id)
 
 
-@router.get("/evaluation-suite")
+@router.get(
+    "/evaluation-suite",
+    tags=["Evaluations"],
+    response_model=views.Suite,
+    response_model_exclude_unset=True,
+)
 def suite(request: Request, actor: Principal) -> Data:
     human(actor)
     return {
@@ -383,7 +519,12 @@ def suite(request: Request, actor: Principal) -> Data:
     }
 
 
-@router.get("/evaluations")
+@router.get(
+    "/evaluations",
+    tags=["Evaluations"],
+    response_model=list[views.EvaluationView],
+    response_model_exclude_unset=True,
+)
 def experiments(request: Request, actor: Principal, limit: PageSize = 25) -> list[Data]:
     human(actor)
     with db_for(request).transaction(tenant=actor.tenant) as session:
@@ -396,7 +537,14 @@ def experiments(request: Request, actor: Principal, limit: PageSize = 25) -> lis
         return [evaluations.view(job, detail=False) for job in session.scalars(query)]
 
 
-@router.post("/evaluations", status_code=202)
+@router.post(
+    "/evaluations",
+    status_code=202,
+    tags=["Evaluations"],
+    response_model=views.Report,
+    response_model_exclude_unset=True,
+    responses=views.duplicate(views.Report),
+)
 def compare(
     request: Request, response: Response, actor: Principal, key: Key, body: evaluations.Experiment
 ) -> Data:
@@ -406,14 +554,24 @@ def compare(
     return evaluations.view(job)
 
 
-@router.get("/evaluations/{evaluation_id}")
+@router.get(
+    "/evaluations/{evaluation_id}",
+    tags=["Evaluations"],
+    response_model=views.Report,
+    response_model_exclude_unset=True,
+)
 def get_evaluation(request: Request, actor: Principal, evaluation_id: Slug) -> Data:
     human(actor)
     with db_for(request).transaction(tenant=actor.tenant) as session:
         return evaluations.view(evaluations.lookup(session, actor.tenant, evaluation_id))
 
 
-@router.post("/evaluations/{evaluation_id}/cancel")
+@router.post(
+    "/evaluations/{evaluation_id}/cancel",
+    tags=["Evaluations"],
+    response_model=views.Report,
+    response_model_exclude_unset=True,
+)
 def cancel_evaluation(request: Request, actor: Principal, evaluation_id: Slug) -> Data:
     with db_for(request).transaction(write=True, tenant=actor.tenant) as session:
         return evaluations.view(evaluations.cancel(session, actor, evaluation_id))
