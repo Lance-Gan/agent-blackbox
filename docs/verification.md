@@ -2,6 +2,26 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。下列链接指向私有项目，查看日志与下载产物需要仓库权限。
 
+## 2026-12-13 · 独立离线审计签名
+
+[提交 0a9dad1](https://github.com/Lance-Gan/agent-blackbox/commit/0a9dad149bf5a1f86bd6bb4190e1da37e3d0200b) 的 [Actions 运行 49028117083](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028117083) 四项作业通过。[运行时](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028117083/job/150805395788) 在 SQLite 和 PostgreSQL 上各执行同一套 358 项测试，SQLite 下 Python 后端行覆盖率 91%。[客户端验收](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028117083/job/150805395958)安装 wheel 后停止 HTTP 服务，以一次性 Ed25519 密钥在平台外签名。CLI 不带服务令牌成功复核归档，将同一公钥列入撤销清单后验签失败。
+
+[负向测试](../tests/test_audit_export.py)还会改写事件并重算整条链与配套摘要。仅做内部一致性校验时，新文件仍可自洽。按[外部签名流程](audit.md#4-独立签名与完整归档验签)验算后，旧签名不能通过。此实验证明指定校验流程的行为。实际审核方仍需独立保管可信密钥、最低序号与历史摘要。
+
+## 2026-12-13 · 业务号交接与并发审批
+
+[提交 eb5561e](https://github.com/Lance-Gan/agent-blackbox/commit/eb5561e91cf862f128b3cf2c5fdd82d3e097325d) 的 [Actions 运行 49027603882](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49027603882) 四项作业通过。以下是 [Compose 作业](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49027603882/job/150803741880) 在三个执行器、自托管认证与 PostgreSQL 本地账本上的结果。
+
+| 验收内容 | 独立核对结果 |
+| --- | --- |
+| 6 位不同提交人同时申请同一业务号 | 1 次受理，5 次冲突，受理人重试取回原任务。恢复备份后仍可查回原任务，其他人重复申请继续被拒绝 |
+| 工作区 ¥150 的总额度 | 含首笔共 13 个不同业务号，5 笔入账、8 笔被拦截，合计 ¥150。逐笔账本、订单版本和审计链检查通过，未决预占为零 |
+| 2 笔各 ¥5,000 的申请共享 ¥5,000 额度，3 名审核人同时操作 | 共 2 个有效决定和 4 次冲突。最终 1 笔核验成功，另一笔因预算不足被拦截。账本为 ¥5,000，未决预占为零 |
+
+复现方式见[多人并发申请与审批](deployment.md#多人并发申请与审批)。这些结果只涉及受控测试工作区。提交人必须从上游系统取得同一笔业务的统一编号。
+
+前一版 [aa9c152 的进程中断实验](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49027035249/job/150801893233) 中，HTTP 与 MCP 两条路径分别在派发前、商户提交后、回执延迟及永久拒付条件下恢复，8 次均记录 `reference_reuse_blocked=true`。同次[客户端验收](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49027035249/job/150801893275)验证 Python 和 TypeScript 查得原回执，18 项浏览器测试通过。
+
 ## 2026-12-13 · 事件快照、外部派发与离线安装
 
 [提交 91d6874](https://github.com/Lance-Gan/agent-blackbox/commit/91d6874aeb5f443616d134a9e450e7e7414f3e09) 在 [Actions 运行 49025005824](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49025005824) 的四个作业全部通过。
