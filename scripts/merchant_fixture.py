@@ -4,15 +4,12 @@ An independent SQLite ledger accepts a conditional refund but intentionally
 drops the network response after commit. It never contacts a payment system.
 """
 
-import hashlib
-import hmac
 import json
 import secrets
 import socket
 import sqlite3
 import ssl
 import threading
-import time
 from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
@@ -184,12 +181,11 @@ class Merchant:
 
     def receive(self, headers, body):
         self.calls["webhook"] += 1
-        stamp = headers["X-Blackbox-Timestamp"]
-        delivery = headers["X-Blackbox-Delivery"]
-        assert abs(int(stamp) - time.time()) < 300
-        raw = f"{stamp}.{delivery}.".encode() + body
-        expected = "v1=" + hmac.new(self.hook_secret.encode(), raw, hashlib.sha256).hexdigest()
-        assert hmac.compare_digest(expected, headers["X-Blackbox-Signature"])
+        from blackbox_sdk import verify_webhook
+
+        verified = verify_webhook(headers, body, secret=self.hook_secret, tenant="merchant")
+        delivery = verified.delivery_id
+        assert verified.event == json.loads(body)
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute(
                 "INSERT INTO inbox VALUES (?,?,1) ON CONFLICT(id) DO UPDATE SET attempts=attempts+1",

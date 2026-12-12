@@ -237,7 +237,7 @@ def test_webhook_outbox_retries_signature_dead_letter_and_redelivery(platform):
         assert not dispatcher.tick()
         with platform.db.transaction(write=True) as session:
             assert session.get(Delivery, seen[0]).state == "dead"
-            redeliver(session, platform.admin, seen[0])
+            redeliver(session, platform.admin, seen[0], config)
         assert dispatcher.tick()
         assert not dispatcher.tick() and len(set(seen)) == 1
     with platform.db.transaction() as session:

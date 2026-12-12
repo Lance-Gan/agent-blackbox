@@ -195,10 +195,13 @@ class IssuedToken(TokenView):
     token: str
 
 
+DeliveryState = Literal["pending", "sending", "delivered", "dead"]
+
+
 class DeliveryView(Contract):
     id: Slug
     sequence: int
-    state: Literal["pending", "sending", "delivered", "dead"]
+    state: DeliveryState
     attempts: int
     due_at: int
     error: str | None

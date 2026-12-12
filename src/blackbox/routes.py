@@ -497,7 +497,13 @@ def revoke_token(request: Request, actor: Principal, key_id: Slug) -> None:
     response_model=list[views.DeliveryView],
     response_model_exclude_unset=True,
 )
-def deliveries(request: Request, actor: Principal, limit: PageSize = 100) -> list[Data]:
+def deliveries(
+    request: Request,
+    actor: Principal,
+    limit: PageSize = 100,
+    state: views.DeliveryState | None = None,
+    before: int | None = Query(None, ge=1, le=2**63 - 1),
+) -> list[Data]:
     actor.require(Role.ADMIN)
     with db_for(request).transaction(tenant=actor.tenant) as session:
         query = (
@@ -506,6 +512,10 @@ def deliveries(request: Request, actor: Principal, limit: PageSize = 100) -> lis
             .order_by(Delivery.sequence.desc())
             .limit(limit)
         )
+        if state is not None:
+            query = query.where(Delivery.state == state)
+        if before is not None:
+            query = query.where(Delivery.sequence < before)
         return [describe_delivery(item) for item in session.scalars(query)]
 
 
@@ -517,7 +527,7 @@ def deliveries(request: Request, actor: Principal, limit: PageSize = 100) -> lis
 )
 def retry_delivery(request: Request, actor: Principal, delivery_id: Slug) -> Data:
     with db_for(request).transaction(write=True, tenant=actor.tenant) as session:
-        return redeliver(session, actor, delivery_id)
+        return redeliver(session, actor, delivery_id, config_for(request))
 
 
 @router.get(

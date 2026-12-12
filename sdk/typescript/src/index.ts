@@ -1,3 +1,5 @@
+export { verifyWebhook, WebhookError, type VerifiedWebhook, type WebhookOptions } from './webhook.js'
+
 export type Tool = 'payments.refund' | 'orders.lookup' | 'records.delete' | 'data.export'
 export type Fault = 'none' | 'timeout_once' | 'timeout_always' | 'order_frozen' | 'verify_mismatch'
 export type Status =
@@ -90,6 +92,14 @@ export type Approval = {
     target: string
     submitter: string
   }
+}
+export type Delivery = {
+  id: string
+  sequence: number
+  state: 'pending' | 'sending' | 'dead' | 'delivered'
+  attempts: number
+  due_at: number
+  error: string | null
 }
 export type AuditEvent = {
   sequence: number
@@ -348,6 +358,27 @@ export class Blackbox {
   }
   replay(id: string, { key, fault = 'none' }: { key: string; fault?: Fault }) {
     return this.#request<Run>('/runs/' + resource(id) + '/replay', 'POST', { fault }, requestKey(key))
+  }
+  deliveries({
+    state,
+    before,
+    limit = 100,
+  }: { state?: Delivery['state']; before?: number; limit?: number } = {}) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) throw new RangeError('Invalid page size')
+    const query = new URLSearchParams({ limit: String(limit) })
+    if (state !== undefined) {
+      if (!['pending', 'sending', 'dead', 'delivered'].includes(state))
+        throw new TypeError('Invalid delivery state')
+      query.set('state', state)
+    }
+    if (before !== undefined) {
+      if (!Number.isSafeInteger(before) || before < 1) throw new RangeError('Invalid delivery cursor')
+      query.set('before', String(before))
+    }
+    return this.#request<Delivery[]>('/deliveries?' + query)
+  }
+  retryDelivery(id: string) {
+    return this.#request<Delivery>('/deliveries/' + resource(id) + '/retry', 'POST')
   }
   approvals(state = 'pending') {
     return this.#request<Approval[]>('/approvals?' + new URLSearchParams({ state }))

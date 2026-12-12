@@ -175,6 +175,8 @@ class Delivery(Base):
     __table_args__ = (
         ForeignKeyConstraint(["tenant", "sequence"], ["events.tenant", "events.sequence"]),
         Index("ix_delivery_queue", "state", "due_at"),
+        Index("ix_delivery_event", "tenant", "sequence", unique=True),
+        Index("ix_delivery_history", "tenant", "state", "sequence"),
     )
     id: Mapped[str] = mapped_column(primary_key=True)
     tenant: Mapped[str]

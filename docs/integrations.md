@@ -67,20 +67,45 @@ uv run --locked python scripts/connector_drill.py
 
 ## Webhook
 
-配置 `BB_WEBHOOK_URL` 和至少 32 个字符的独立 `BB_WEBHOOK_SECRET`。每条非沙箱工作流事件与投递任务原子提交。接收方校验原始请求体，拒绝时间戳偏差过大的请求，例如超过五分钟。使用常量时间比较签名，再以投递 ID 持久化去重。仅在接收方已可靠保存后返回 2xx。
+配置 `BB_WEBHOOK_URL` 和至少 32 个字符的独立 `BB_WEBHOOK_SECRET`。每条非沙箱工作流事件与投递任务原子提交。签名输入为 ASCII 时间戳、英文句点、投递 ID、英文句点和原始 JSON 字节的拼接。使用共享密钥的 UTF-8 字节计算 [HMAC-SHA256](https://www.rfc-editor.org/rfc/rfc2104)，以 `v1=` 加小写十六进制摘要传入 `X-Blackbox-Signature`。另两个头为 `X-Blackbox-Timestamp`（Unix 秒）和 `X-Blackbox-Delivery`。
+
+推荐用 SDK 在**服务端**验证原始请求体。Python 使用 [compare_digest](https://docs.python.org/3/library/hmac.html#hmac.compare_digest)，TypeScript 使用 [Web Crypto 验签](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/verify)。接收端仅从可信配置注入预期租户和共享秘密。SDK 检查时间偏差不超过 300 秒、投递头、签名、事件外层结构和租户。输入限制为 1 MiB。反向代理也需限制请求体大小，拒绝重复签名头。请勿在验证前解析、再序列化或修改原始字节。
 
 ```python
-import hashlib
-import hmac
+import os
+from blackbox_sdk import verify_webhook
 
-def verify(headers, body, secret, now):
-    stamp = headers["X-Blackbox-Timestamp"]
-    delivery = headers["X-Blackbox-Delivery"]
-    if abs(now - int(stamp)) > 300:
-        return False
-    signed = f"{stamp}.{delivery}.".encode() + body
-    expected = "v1=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, headers["X-Blackbox-Signature"])
+delivery = verify_webhook(
+    request.headers, await request.body(),
+    secret=os.environ["BB_WEBHOOK_SECRET"], tenant="team",
+)
+# 在应用自己的事务中以 (tenant, delivery.delivery_id) 唯一保存 delivery.event。
 ```
 
-失败后指数退避，六次机会耗尽后进入死信。发送进程崩溃、租约到期也会消耗一次机会。管理员用 `GET /v1/deliveries` 查询，用 `POST /v1/deliveries/{id}/retry` 重新入队。修改 URL 不会把积压消息发送到新目标。按事件序号处理乱序投递。
+```ts
+import { verifyWebhook } from '@agent-blackbox/sdk'
+
+const delivery = await verifyWebhook({
+  headers: request.headers,
+  body: new Uint8Array(await request.arrayBuffer()),
+  secret: process.env.BB_WEBHOOK_SECRET!,
+  tenant: 'team',
+})
+// 按 (tenant, delivery.deliveryId) 唯一保存 delivery.event。
+```
+
+验签失败返回 4xx，不处理事件。成功验签不代表首次投递。建议在收件箱上对 `(tenant, delivery_id)` 加唯一约束。确认已可靠入库后返回 2xx，重复的相同事件直接返回 2xx。若同一 ID 的事件内容发生变化，保留历史并报警。业务消费还需要可恢复的事务处理。事件可能乱序，工作区序号包含未投递的管理事件，序号有间隔时可查询审计 API。完整链校验见[离线审计](audit.md)。
+
+### 查找与恢复失败投递
+
+失败后指数退避，六次机会耗尽后进入死信。发送进程崩溃、租约到期也会消耗一次机会。管理员使用 `GET /v1/deliveries?state=dead&limit=50` 读取失败项。列表按事件序号从新到旧排列，下一页传 `before=<本页最后的 sequence>`，不包含游标本身。可以按 `pending`、`sending`、`delivered` 或 `dead` 筛选。投递状态会变化，重新检查时从第一页读取。
+
+```sh
+blackbox deliveries --state dead --limit 50
+blackbox deliveries --state dead --before 281 --limit 50
+blackbox retry-delivery "$DELIVERY_ID"
+```
+
+修复接收端后用 `POST /v1/deliveries/{id}/retry` 将死信重新入队，投递 ID 和事件不变。目的地址已变化或已停用时返回 409，应先核实配置。worker 在发送之前再次验证地址摘要。切勿把积压的历史事件直接转发到新目标。
+
+[HTTPS 商户演练](../scripts/merchant_fixture.py)演示接收方如何在本地数据库去重，以及写入后第一次故意返回 503 的恢复路径。

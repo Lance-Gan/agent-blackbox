@@ -108,6 +108,15 @@ def arguments() -> argparse.ArgumentParser:
     trace.add_argument("run", nargs="?")
     trace.add_argument("--after", type=int, default=0)
     trace.add_argument("--follow", action="store_true")
+    deliveries = commands.add_parser(
+        "deliveries", help="List webhook deliveries, newest sequence first"
+    )
+    deliveries.add_argument("--state", choices=["pending", "sending", "dead", "delivered"])
+    deliveries.add_argument("--before", type=int, help="Only event sequences below this cursor")
+    deliveries.add_argument("--limit", type=int, default=100)
+    commands.add_parser("retry-delivery", help="Requeue an existing dead letter").add_argument(
+        "delivery"
+    )
     commands.add_parser("approvals")
     commands.add_parser("evidence").add_argument("approval")
     for verb in ("approve", "reject"):
@@ -183,6 +192,10 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
             if not args.run or args.run == event["run_id"]:
                 print(json.dumps(event, ensure_ascii=False), flush=True)
         return None
+    if verb == "deliveries":
+        return client.deliveries(state=args.state, before=args.before, limit=args.limit)
+    if verb == "retry-delivery":
+        return client.retry_delivery(args.delivery)
     if verb == "approvals":
         return client.approvals()
     if verb == "evidence":

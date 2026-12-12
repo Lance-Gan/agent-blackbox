@@ -34,3 +34,7 @@ if (!gate.passed) {
   process.exitCode = 3
 }
 ```
+
+## Webhook
+
+在受信任的服务端调用 `await verifyWebhook({ headers, body, secret, tenant })`，传入原始 Uint8Array 和来自可信配置的预期租户。验签成功后按 `deliveryId` 持久化去重。请勿把共享密钥发送到浏览器。管理员可使用 `await client.deliveries({ state: 'dead', limit: 50 })` 与 `await client.retryDelivery(deliveryId)`。详见[接收与重试](../../docs/integrations.md#webhook)。

@@ -16,6 +16,7 @@ Tool = Literal["payments.refund", "orders.lookup", "records.delete", "data.expor
 Fault = Literal["none", "timeout_once", "timeout_always", "order_frozen", "verify_mismatch"]
 Action = Literal["approve", "reject"]
 Model = Literal["local-v1", "local-v2", "primary", "candidate"]
+DeliveryState = Literal["pending", "sending", "dead", "delivered"]
 
 
 class BlackboxError(Exception):
@@ -219,6 +220,25 @@ class Blackbox:
 
     def reconcile(self, run_id: str) -> Data:
         return cast(Data, self._request("/runs/" + _id(run_id) + "/reconcile", "POST"))
+
+    def deliveries(
+        self, *, state: DeliveryState | None = None, before: int | None = None, limit: int = 100
+    ) -> list[Data]:
+        if type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError("Expected a delivery page size between 1 and 200")
+        params: dict[str, str | int] = {"limit": limit}
+        if state is not None:
+            if state not in ("pending", "sending", "dead", "delivered"):
+                raise ValueError("Unknown delivery state")
+            params["state"] = state
+        if before is not None:
+            if type(before) is not int or not 0 < before < 2**63:
+                raise ValueError("Expected a positive delivery cursor")
+            params["before"] = before
+        return cast(list[Data], self._request("/deliveries?" + urlencode(params)))
+
+    def retry_delivery(self, delivery_id: str) -> Data:
+        return cast(Data, self._request("/deliveries/" + _id(delivery_id) + "/retry", "POST"))
 
     def approvals(self, *, state: str = "pending", limit: int = 50, offset: int = 0) -> list[Data]:
         return cast(

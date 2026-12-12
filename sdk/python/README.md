@@ -35,3 +35,7 @@ blackbox audit-check history.ndjson --checkpoint head.json
 `client.history(run_id)` 捕获开始时可见的最后序号，然后按时间顺序逐页返回事件。`blackbox trace` 输出相同范围的 JSON 数组。对长期运行的大型工作区，建议使用 `client.history()` 迭代器或离线归档命令以避免在内存中累积完整历史。
 
 CLI 通过 `BB_URL`、`BB_TOKEN` 读取连接和凭据。显式 `--demo` 忽略环境中的令牌。常规输出为 JSON，`trace --follow --after 123` 输出 JSON Lines。`audit-check` 无需服务连接或令牌，详见[离线审计](../../docs/audit.md)。退出码 1 表示 API 失败，2 表示参数、传输读取或等待错误，3 表示工作流被拦截、失败、待核对、哈希校验或[发布检查](../../docs/evaluations.md#在-ci-中设置发布条件)未通过。Python 可通过 `client.gate(evaluation_id, {"max_regressions": 0})["passed"]` 判断结果。
+
+## Webhook
+
+在服务端调用 `verify_webhook(headers, raw_body, secret=..., tenant="team")` 获取验签后的投递。捕获 `WebhookError` 并拒绝处理失败的请求，成功时仍需按 `delivery_id` 持久化去重。管理员可调用 `client.deliveries(state="dead", limit=50)` 与 `client.retry_delivery(delivery_id)`。详见[接收与重试](../../docs/integrations.md#webhook)。

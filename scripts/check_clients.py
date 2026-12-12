@@ -2,8 +2,10 @@
 
 import json
 import os
+import secrets
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +79,41 @@ def check(directory: Path, python: Path, node: Path) -> None:
         trace = cli("trace", submitted["id"])
         assert sum(event["kind"] == "gateway.executed" for event in trace) == 1
         assert cli("verify")["valid"]
+        from blackbox.domain import canonical, uid
+        from blackbox.webhooks import signature
+
+        # Verify identical bytes produced by the runtime using both installed packages.
+        stamp = str(int(time.time()))
+        delivery, secret = uid("wh"), secrets.token_hex(32)
+        body = canonical(trace[-1])
+        env["INBOX_TEST"] = json.dumps(
+            {
+                "secret": secret,
+                "tenant": trace[-1]["tenant"],
+                "body": body,
+                "headers": {
+                    "X-Blackbox-Delivery": delivery,
+                    "X-Blackbox-Timestamp": stamp,
+                    "X-Blackbox-Signature": signature(secret, stamp, delivery, body.encode()),
+                },
+            }
+        )
+        python_event = py(
+            "from blackbox_sdk import verify_webhook; "
+            "params=json.loads(os.environ['INBOX_TEST']); params['body']=params['body'].encode(); "
+            "verified=verify_webhook(**params); print(json.dumps([verified.delivery_id,verified.event]))"
+        )
+        ts_event = js("""
+            const {verifyWebhook}=await import('@agent-blackbox/sdk');
+            const params=JSON.parse(process.env.INBOX_TEST);
+            params.body=Buffer.from(params.body);
+            const verified=await verifyWebhook(params);
+            console.log(JSON.stringify([verified.deliveryId,verified.event]));
+        """)
+        del env["INBOX_TEST"]
+        assert python_event == ts_event == [delivery, trace[-1]]
+        assert cli("deliveries", "--state", "dead") == []
+        print("PASS · installed SDKs verify the same signed runtime event")
         exported = cli("audit-export", "history.ndjson", "--checkpoint", "anchor.json")
         assert exported["valid"] and exported["checked"] >= len(trace)
         events = py("print(json.dumps(next(bb.stream(after=0))))")

@@ -23,7 +23,7 @@ def describe_delivery(row: Delivery) -> Data:
     }
 
 
-def redeliver(session: Session, actor: Actor, delivery_id: str) -> Data:
+def redeliver(session: Session, actor: Actor, delivery_id: str, config: Settings) -> Data:
     actor.require(Role.ADMIN)
     item = session.scalar(
         select(Delivery)
@@ -34,6 +34,11 @@ def redeliver(session: Session, actor: Actor, delivery_id: str) -> Data:
         raise Problem("delivery_not_found", "Delivery not found", 404)
     if item.state != "dead":
         raise Problem("delivery_active", "Only dead letters can be requeued")
+    destination = config.webhook(actor.tenant)
+    if not destination or item.destination != digest(destination):
+        raise Problem(
+            "delivery_destination_changed", "Restore the original destination before retrying"
+        )
     item.lease = None
     item.state, item.due_at, item.attempts, item.error = "pending", now_ms(), 0, None
     record(session, actor.tenant, "webhook.requeued", actor.subject, {"delivery_id": item.id})
