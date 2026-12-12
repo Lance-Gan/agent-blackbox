@@ -87,6 +87,21 @@ def check(directory: Path, python: Path, node: Path) -> None:
         assert js("console.log(JSON.stringify((await bb.refundBudget()).workspace))") == spend
         assert py("print(json.dumps(bb.refund_budget()['workspace']))") == spend
         print("PASS · rolling refund budget agrees across both SDKs and CLI")
+        page = cli("search", "ord-7829", "--status", "succeeded", "--no-sandbox", "--limit", "1")
+        assert page["items"][0]["id"] == submitted["id"] and page["next_cursor"] is None
+        assert py("print(json.dumps(bb.search_runs('ORD-7829',sandbox=False,limit=1)))") == page
+        assert (
+            js(
+                "console.log(JSON.stringify(await bb.searchRuns({q:'ORD-7829',tool:'payments.refund',sandbox:false,limit:1})))"
+            )
+            == page
+        )
+        first = js("console.log(JSON.stringify(await bb.searchRuns({sandbox:false,limit:1})))")
+        assert first["items"] == page["items"] and first["next_cursor"]
+        prior = cli("search", "--no-sandbox", "--before", json.dumps(first["next_cursor"]))
+        assert len(prior["items"]) == 3
+        assert all(r["id"] != submitted["id"] and not r["sandbox"] for r in prior["items"])
+        print("PASS · scoped run search with explicit sandbox=false across all clients")
         from blackbox.domain import canonical, uid
         from blackbox.webhooks import signature
 

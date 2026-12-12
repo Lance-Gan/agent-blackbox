@@ -201,6 +201,32 @@ class Blackbox:
             params["status"] = status
         return cast(list[Data], self._request("/runs?" + urlencode(params)))
 
+    def search_runs(
+        self,
+        q: str | None = None,
+        *,
+        status: str | None = None,
+        sandbox: bool | None = None,
+        tool: Tool | None = None,
+        limit: int = 50,
+        before: Data | None = None,
+    ) -> Data:
+        """Search visible runs. Pass next_cursor as before to get the next page."""
+        if type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError("Expected a run page size between 1 and 200")
+        body: Data = {
+            "q": q,
+            "status": status,
+            "sandbox": sandbox,
+            "tool": tool,
+            "limit": limit,
+            "before": before,
+        }
+        return cast(
+            Data,
+            self._request("/runs/search", "POST", {k: v for k, v in body.items() if v is not None}),
+        )
+
     def wait(self, run_id: str, *, timeout: float = 60, interval: float = 0.4) -> Data:
         """Stop on an approval, an uncertain outcome or a terminal status."""
         if interval <= 0 or timeout <= 0:

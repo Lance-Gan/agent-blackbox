@@ -85,6 +85,16 @@ export type Simulation = {
   version: number
   currency: 'CNY'
 }
+export type RunCursor = { id: string; created_at: number }
+export type RunPage = { items: Run[]; next_cursor: RunCursor | null }
+export type RunSearch = {
+  q?: string
+  status?: Status
+  sandbox?: boolean
+  tool?: Tool
+  limit?: number
+  before?: RunCursor
+}
 export type Run = {
   id: string
   status: Status
@@ -377,6 +387,11 @@ export class Blackbox {
     const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
     if (status) query.set('status', status)
     return this.#request<Run[]>('/runs?' + query)
+  }
+  searchRuns(query: RunSearch = {}, signal?: AbortSignal) {
+    if (query.limit !== undefined && (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 200))
+      throw new RangeError('Expected a run page size between 1 and 200')
+    return this.#request<RunPage>('/runs/search', 'POST', query, undefined, signal)
   }
   async wait(
     id: string,

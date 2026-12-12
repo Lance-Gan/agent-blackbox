@@ -21,6 +21,8 @@ console.log(result.status, result.approval_id)
 
 自托管使用 `token` 替换 `demo`。令牌只从受信任的服务端环境注入。金额单位为分，重试相同业务请求时保留 `key`。收到待审批或待核对状态后等待独立处理。订阅事件时使用 `for await (const item of client.stream({after, signal}))`，断线后用最后收到的 sequence 恢复。
 
+`await client.searchRuns({ q: 'ORD-7829', sandbox: false, limit: 10 })` 返回 `items` 和 `next_cursor`。保留查询条件并传入 `before: page.next_cursor` 读取下一页，遇到 `null` 时停止。搜索文本只进入 POST 正文。
+
 `client.events({runId, after, through, search})` 读取一页。`for await (const item of client.history({runId}))` 按时间顺序读取截至开始时最后一个可见序号的完整历史。筛选后的序号不一定连续。
 
 ## 评估与发布检查

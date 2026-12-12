@@ -152,3 +152,20 @@ test('inspects admission and exports a proposal only for a named evaluation', as
   assert.throws(() => client.releasePin('../other'), TypeError)
   await assert.rejects(client.releasePin('eval_1', { max_p95_ms: Infinity }), TypeError)
 })
+
+test('search keeps sensitive terms out of the URL and preserves the seek cursor', async () => {
+  const before = { id: 'run_9', created_at: 1720250356123 }
+  const query = { q: 'order_100%', sandbox: false, before, limit: 25 }
+  const client = new Blackbox({
+    baseUrl,
+    token: 'test',
+    fetch: async (url, opt) => {
+      assert.equal(url, baseUrl + '/v1/runs/search')
+      assert.equal(opt.method, 'POST')
+      assert.deepEqual(JSON.parse(opt.body), query)
+      return Response.json({ items: [], next_cursor: null })
+    },
+  })
+  assert.equal((await client.searchRuns(query)).next_cursor, null)
+  for (const limit of [0, 201, 1.5]) assert.throws(() => client.searchRuns({ limit }), RangeError)
+})

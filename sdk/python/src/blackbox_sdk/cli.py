@@ -87,6 +87,15 @@ def arguments() -> argparse.ArgumentParser:
     tasks.add_argument("--status")
     tasks.add_argument("--limit", type=int, default=50)
     tasks.add_argument("--offset", type=int, default=0)
+    search = commands.add_parser("search", help="Search all visible runs, newest first")
+    search.add_argument("query", nargs="?", help="Literal text or - to read from stdin")
+    search.add_argument("--status")
+    search.add_argument(
+        "--tool", choices=["payments.refund", "orders.lookup", "records.delete", "data.export"]
+    )
+    search.add_argument("--sandbox", action=argparse.BooleanOptionalAction, default=None)
+    search.add_argument("--limit", type=int, default=50)
+    search.add_argument("--before", type=json.loads, help="The previous next_cursor JSON object")
     for verb in ("refund", "lookup"):
         command = commands.add_parser(verb)
         command.add_argument("order")
@@ -186,6 +195,16 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return export_audit(client, args.file, checkpoint=args.checkpoint)
     if verb == "runs":
         return client.list_runs(status=args.status, limit=args.limit, offset=args.offset)
+    if verb == "search":
+        q = sys.stdin.readline(130).strip() if args.query == "-" else args.query
+        return client.search_runs(
+            q,
+            status=args.status,
+            sandbox=args.sandbox,
+            tool=args.tool,
+            limit=args.limit,
+            before=args.before,
+        )
     if verb in ("refund", "lookup", "replay"):
         if verb == "replay":
             result = client.replay(args.run, key=args.key, fault=args.fault)

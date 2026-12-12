@@ -17,6 +17,7 @@ print(result["status"], result["approval_id"])
 blackbox --demo whoami
 blackbox --demo lookup ORD-7829 --key ticket-42:read --wait
 blackbox --demo refund ORD-7829 --amount-cents 500000 --key ticket-42:refund --wait
+blackbox --demo search ORD-7829 --no-sandbox --limit 10
 blackbox --demo approvals
 blackbox --demo evidence "$APPROVAL_ID"
 blackbox --demo approve "$APPROVAL_ID" --fingerprint "$REVIEWED_SHA256" --comment "已核对"
@@ -31,6 +32,8 @@ blackbox --demo verify
 blackbox --demo audit-export history.ndjson --checkpoint head.json
 blackbox audit-check history.ndjson --checkpoint head.json
 ```
+
+`client.search_runs("ORD-7829", sandbox=False, limit=10)` 返回 `items` 和 `next_cursor`。继续翻页时保留筛选条件并传入 `before=page["next_cursor"]`。游标为空时停止。CLI 支持 `--before` 传游标 JSON，`blackbox search -` 从标准输入读取一行，方便避免把敏感订单号写到命令行历史中。
 
 `client.history(run_id)` 捕获开始时可见的最后序号，然后按时间顺序逐页返回事件。`blackbox trace` 输出相同范围的 JSON 数组。对长期运行的大型工作区，建议使用 `client.history()` 迭代器或离线归档命令以避免在内存中累积完整历史。
 
