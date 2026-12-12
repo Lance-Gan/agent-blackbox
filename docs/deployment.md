@@ -164,3 +164,26 @@ docker compose down
 ```
 
 短租约仅用于本地故障实验，外部网络服务保持默认的长租约。验收脚本包含两个退出点，分别在工作流领取后与账本提交后。负载脚本仅使用沙箱，请求总量包含 20% 的重复键。
+
+### 多人并发申请与审批
+
+在新的终端进入仓库根目录。下面的脚本只接受指定的本机自托管验收项目。运行前确认使用默认 Compose 文件、未启用企业连接器。每轮会创建两个带示例订单的独立工作区，写入本地测试账本。请勿连接生产环境。
+
+```sh
+export COMPOSE_PROJECT_NAME=blackbox-secure-verification BB_MODE=self-hosted BB_PORT=18881
+export BB_PUBLIC_URL=http://127.0.0.1:18881 BB_STEP_DELAY_MS=0 BB_TICK_MS=70 BB_LEASE_MS=60000
+export BB_CONNECTOR=ledger BB_INTEGRATION_TENANT=
+docker compose up -d --build --wait --scale worker=3
+uv run --locked python scripts/settlement_race.py
+docker compose down
+```
+
+[并发验收脚本](../scripts/settlement_race.py)通过 HTTP 走正常认证、审批和调度路径，再单独使用 PostgreSQL 连接核对每个任务对应的账本记录、金额、订单余额和版本。最后检查预算余量和事件链。
+
+| 场景 | 预期结果 |
+| --- | --- |
+| 6 个不同的受限身份同时申请同一业务号的 ¥50 退款 | 仅受理一次，5 次冲突。原申请人重试取回原任务，其他受限身份无法读出该任务 |
+| 接着向 3 张订单并发申请 12 笔各 ¥25 的退款，工作区共 ¥150 额度 | 4 笔成功、8 笔因工作区预算不足被拦截。含首笔共 5 条账，总额 ¥150，未决预占为零 |
+| 另一工作区的两张订单各申请 ¥5,000。3 名审核人同时批准两笔，工作区额度为 ¥5,000 | 只记录 2 个审批决定，拒绝 4 次重复决定。写入前再次检查预算，只有 1 笔入账，另 1 笔被拦截 |
+
+并发调度顺序可以变化。断言依据最终账本和审计内容，不要求某位操作员或某一笔订单总是先提交。

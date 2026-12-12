@@ -74,4 +74,4 @@ const original = await client.resolveRefund('RET-2026-008')
 
 恢复备份只能恢复快照中的占号。重新接单前，必须将快照之后的提交与上游工单、商户操作和回执核对，避免丢失记录造成重复支付。单一工作区中的去重不能保证跨数据库或跨商户恰好一次执行。
 
-可复现实验见[并发与权限测试](../tests/test_refund_reference.py)、[进程崩溃实验](../scripts/dispatch_drill.py)和[备份恢复实验](../scripts/restore_check.py)。
+可复现实验见[三执行器并发验收](deployment.md#多人并发申请与审批)、[并发与权限测试](../tests/test_refund_reference.py)、[进程崩溃实验](../scripts/dispatch_drill.py)和[备份恢复实验](../scripts/restore_check.py)。
