@@ -467,3 +467,111 @@ def test_missing_or_inconsistent_approval_audit_cannot_authorize(platform, kind)
         event = session.scalar(select(Event).where(Event.kind == kind))
         event.hash = "0" * 64
     assert p.drain(waiting).error == "approval.integrity" and balance(p) == 0
+
+
+@pytest.mark.parametrize("remote", [False, True])
+@pytest.mark.parametrize("expiry", ["operator", "reviewer", "approval", "automatic"])
+def test_authority_expiring_while_waiting_for_audit_lock_discards_staged_effect(
+    platform, monkeypatch, expiry, remote
+):
+    import threading
+
+    import blackbox.worker as worker
+    from blackbox.config import Settings
+    from blackbox.schema import AuditHead, Credential, Delivery
+
+    p = platform
+    p.bind_credentials()
+    config = Settings(
+        _env_file=None,
+        mode="self-hosted",
+        integration_tenant="alpha",
+        connector="http" if remote else "ledger",
+        connector_url="https://merchant.example" if remote else None,
+        connector_token="test" if remote else None,
+        webhook_url="https://events.example",
+        webhook_secret="f" * 32,
+        lease_ms=120000,
+        backoff_ms=0,
+    )
+    connector = LostResponse()
+    p.cmd.config = config
+    p.worker = Worker(p.db, config, connector=connector if remote else None)
+    p.cmd.update_policy(p.admin, Policy(approval_ttl_seconds=30), 1)
+    run = p.submit(10000 if expiry == "automatic" else 500000)
+    for _ in range(4):
+        assert p.worker.tick()
+    waiting = p.get(run)
+    if expiry != "automatic":
+        p.approve(waiting)
+    claim = p.worker.claim()
+    assert claim.step == Step.EXECUTE
+    with p.db.transaction(write=True) as session:
+        if expiry == "approval":
+            deadline = session.get(Approval, waiting.approval_id).expires_at
+        else:
+            deadline = now_ms() + 15000
+            key = p.reviewer.credential if expiry == "reviewer" else p.operator.credential
+            session.get(Credential, key).expires_at = deadline
+        previous = session.get(AuditHead, "alpha").sequence
+    assert deadline < claim.lease_until
+    reached = threading.Event()
+    original = p.worker._event
+
+    def observe_lock(session, run, kind, **data):
+        if kind in ("gateway.executed", "gateway.dispatched"):
+            reached.set()
+            original(session, run, kind, **data)
+            # Advance only this worker's clock, once the business writes are staged.
+            monkeypatch.setattr(worker, "now_ms", lambda: deadline)
+        else:
+            original(session, run, kind, **data)
+
+    monkeypatch.setattr(p.worker, "_event", observe_lock)
+    if p.db.sqlite:
+        p.worker.process(claim)
+    else:
+        # PostgreSQL permits independent writers. Hold the actual audit row
+        # until the worker has locked the authorizations and reached the event.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with p.db.transaction(write=True) as lock:
+                lock.get(AuditHead, "alpha", with_for_update=True)
+                future = pool.submit(p.worker.process, claim)
+                assert reached.wait(10)
+            future.result(timeout=15)
+    assert reached.is_set()
+    result = p.get(run)
+    assert result.status == (Status.EXPIRED if expiry == "approval" else Status.BLOCKED)
+    assert (
+        result.error
+        == {
+            "automatic": "credential.inactive",
+            "operator": "credential.inactive",
+            "reviewer": "approval.credential_inactive",
+            "approval": "approval.expired",
+        }[expiry]
+    )
+    assert not result.dispatched_at and not result.receipt
+    assert balance(p) == connector.writes == 0
+    with p.db.transaction() as session:
+        assert session.scalar(select(LedgerEntry)) is None
+        if waiting.approval_id:
+            assert session.get(Approval, waiting.approval_id).state == (
+                "expired" if expiry == "approval" else "invalidated"
+            )
+        check = verify_chain(session, "alpha")
+        assert check["valid"] and check["checked"] == previous + 1
+        final = session.get(Event, ("alpha", previous + 1))
+        assert final.kind == ("approval.expired" if expiry == "approval" else "policy.blocked")
+        assert (
+            session.scalar(
+                select(func.count()).select_from(Delivery).where(Delivery.sequence > previous)
+            )
+            == 1
+        )
+        assert (
+            session.scalar(
+                select(Event).where(Event.kind.in_(("gateway.executed", "gateway.dispatched")))
+            )
+            is None
+        )

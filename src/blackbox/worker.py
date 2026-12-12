@@ -40,7 +40,7 @@ from .local_model import LocalPlanner
 from .policy import decide, preflight, simulate
 from .ports import BusinessConnector, Planner, Refused, Transient, Uncertain
 from .release import inspect_release
-from .schema import Approval, Run, Tenant
+from .schema import Approval, Credential, Run, Tenant
 from .telemetry import heartbeat
 
 log = logging.getLogger(__name__)
@@ -48,6 +48,10 @@ log = logging.getLogger(__name__)
 
 class LeaseLost(Exception):
     """Roll back a stale checkpoint. Another lease can safely resume from disk."""
+
+
+class AuthorityExpired(Exception):
+    """Discard the staged business effect and record the denial in a fresh transaction."""
 
 
 @dataclass
@@ -250,6 +254,8 @@ class Worker:
                 if not self._owns(run, claim):
                     return
                 dispatch = self._apply(session, run, workspace, obs)
+                if claim.step == Step.EXECUTE and run.step == Step.VERIFY and not run.sandbox:
+                    self._fence_write(session, run, workspace)
                 # The order, reviewer or audit lock may have blocked past the lease.
                 # Roll back all writes including the event and local ledger entry.
                 if claim.lease_until <= now_ms():
@@ -258,6 +264,8 @@ class Worker:
                 self._dispatch(run)
         except LeaseLost:
             return
+        except AuthorityExpired as exc:
+            self._discard_write(claim, str(exc))
         except Transient as exc:
             self._fail(claim, str(exc), retry=True)
         except Refused as exc:
@@ -266,6 +274,57 @@ class Worker:
             # Never persist raw exception bodies or connector secrets.
             log.error("worker failure run=%s class=%s", claim.id, type(exc).__name__)
             self._fail(claim, "runtime.internal", retry=False)
+
+    def _fence_write(self, session: Session, run: Run, workspace: Tenant) -> None:
+        """Check time limits after every blocking lock and flush, while rows are still locked."""
+        session.flush()
+        deadlines: list[tuple[int, str]] = []
+        keys: dict[str, str] = {}
+        if run.credential:
+            keys[run.credential] = "credential.inactive"
+        if run.approval_id:
+            approval = session.get(Approval, run.approval_id)
+            if not approval or approval.tenant != run.tenant or approval.run_id != run.id:
+                raise AuthorityExpired("approval.integrity")
+            deadlines.append((approval.expires_at, "approval.expired"))
+            if approval.reviewer_credential:
+                keys[approval.reviewer_credential] = "approval.credential_inactive"
+        if keys:
+            # _check_access and authorize already locked the checked credentials.
+            # Never acquire a new business lock after the audit head.
+            rows = session.execute(
+                select(Credential.id, Credential.expires_at).where(
+                    Credential.tenant == run.tenant, Credential.id.in_(keys)
+                )
+            ).all()
+            if len(rows) != len(keys):
+                raise AuthorityExpired("credential.inactive")
+            deadlines.extend((expires, keys[key]) for key, expires in rows if expires is not None)
+        if run.model == "remote" and self.config.model_release_required:
+            release = inspect_release(session, self.config, workspace)
+            if not release.allowed or release.expires_at is None:
+                raise AuthorityExpired(release.reason or "model.unavailable")
+            deadlines.append((release.expires_at, "model.release_expired"))
+        if deadlines:
+            expires_at, error = min(deadlines)
+            if expires_at <= now_ms():
+                raise AuthorityExpired(error)
+
+    def _discard_write(self, claim: Run, reason: str) -> None:
+        # The business transaction, including any ledger, outbox and dispatch rows,
+        # has rolled back. Cancellation or a replacement lease may have won since.
+        with self.db.transaction(write=True) as session:
+            run = run_for(session, claim.tenant, claim.id, lock=True)
+            if not self._owns(run, claim) or run.step != Step.EXECUTE:
+                return
+            if reason == "approval.expired":
+                invalidate(session, run, "expired")
+                finish(run, Status.EXPIRED, reason)
+                self._event(session, run, "approval.expired")
+            else:
+                invalidate(session, run)
+                finish(run, Status.BLOCKED, reason)
+                self._event(session, run, "policy.blocked", rule=reason)
 
     def _apply(self, session: Session, run: Run, workspace: Tenant, obs: Observation) -> bool:
         delay = self.config.step_delay_ms
@@ -389,18 +448,6 @@ class Worker:
             require_credential=self.config.mode == "self-hosted",
         )
         run.decision = gate.result.model_dump(mode="json")
-        if (
-            gate.action in ("dispatch", "ledger")
-            and run.model == "remote"
-            and self.config.model_release_required
-        ):
-            # Order and reviewer locks may have waited past the evidence deadline.
-            release = inspect_release(session, self.config, workspace)
-            if not release.allowed:
-                invalidate(session, run)
-                finish(run, Status.BLOCKED, release.reason or "model.unavailable")
-                self._event(session, run, "policy.blocked", rule=run.error)
-                return False
         if gate.action == "integrity":
             finish(run, Status.BLOCKED, "approval.integrity")
             self._event(session, run, "policy.blocked", rule=run.error, output=run.decision)
