@@ -1,0 +1,72 @@
+# 可复核的验收记录
+
+本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。下列链接指向私有项目，查看日志与下载产物需要仓库权限。
+
+## 2026-12-13 · 工作区与单 Agent 授权
+
+[提交 299ea1f](https://github.com/Lance-Gan/agent-blackbox/commit/299ea1fcb8c799d6fbeecc0495b21bc9a7668c27) 的 [GitHub Actions 验收](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49011308491) 三个作业全部通过。以下为该次 Ubuntu 24.04 托管 runner 的输出摘要。
+
+| 检查 | 观测结果 | 证据 |
+| --- | --- | --- |
+| 运行时 | SQLite 87 项、PostgreSQL 87 项均通过，SQLite 下后端行覆盖率 84% | [runtime](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49011308491/job/150751033780) |
+| 连接器 | HTTPS REST 与 MCP 各执行一次退款。提交后主动断开响应，每条链路读两次回执，核验 ¥5,000。16 次签名投递去重后为 15 件，复测外部调用为 0 | [商户实验](../scripts/connector_drill.py) 与 [运行日志](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49011308491/job/150751033780) |
+| 客户端 | 安装实际构建的 wheel 和 npm 包，Python 提交、TypeScript 带相同键重试、CLI 审批，三方读取同一笔已核验回执 | [console-and-clients](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49011308491/job/150751033804) |
+| 浏览器 | Chromium 5 条验收全部通过，覆盖审批与拒绝、回放与注错、策略与评估、移动端和单 Agent 限额 | [Playwright 用例](../web/e2e/console.spec.ts) |
+| 容器与恢复 | 两处 worker 强制退出、API 重启、角色与行级隔离、收回令牌、备份还原通过 | [compose](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49011308491/job/150751033510) |
+
+SQLite 与 PostgreSQL 运行的是同一套测试，不能把两次执行相加当作独立测试数。覆盖率针对 Python 服务包，不包含浏览器与 SDK。
+
+### 故障恢复
+
+[故障脚本](../scripts/compose_drill.py) 在领取任务后强制结束一个 worker 进程。在另一个执行点，worker 完成本地账本事务后、核验回执前再次退出。重启 API 和 worker 后，日志中任务 `run_2ddb36031cdd42b6bf319e2c004761d9` 的事件顺序如下。
+
+```text
+run.queued → lease.recovered → order.read → plan.created
+→ policy.checked → simulation.completed → approval.requested
+→ approval.approved → gateway.executed → run.succeeded
+```
+
+该任务只出现一次 `gateway.executed`，最终核验 500000 分，整个工作区的事件链有效。这里验证的是本地账本事务恢复。外部服务丢失响应由另一套 HTTPS 实验验证，详情见[业务契约](integrations.md)。
+
+### 并发与故障边界
+
+本次 [负载实验](../scripts/load_check.py) 使用 3 个 worker、12 个并发客户端和默认演示策略，关闭步骤展示延迟，以 PostgreSQL 18.7 作为队列与存储。全部任务在沙箱内运行。120 个 POST 对应 100 个唯一任务，20 次幂等命中。100 个任务全部核验成功，业务订单前后保持一致。
+
+| 提交 P95 | 任务耗时 P95 | 整批用时 | 完成吞吐 |
+| --- | --- | --- | --- |
+| 258.21 ms | 5,036 ms | 6.045 s | 16.54 任务/秒 |
+
+提交延迟从客户端发请求至收到响应。任务耗时包含排队与所有步骤。整批用时包含轮询等待。这是一次共享 CI 资源上的小规模验收，不能外推高峰容量、可用性或真实支付吞吐。独立容量测试需采用目标业务流量、部署资源、模拟依赖延迟和长期运行窗口。
+
+### 身份与数据边界
+
+[自托管验收](../scripts/self_hosted_check.py) 在单独的 Compose 项目创建两个随机租户。未认证请求返回 401，跨租户任务和审批查询返回 404，绑定 Agent 的令牌无法访问工作区监控或审批，撤销后不能再次读取任务。数据库直接检查见 [check_roles.py](../scripts/check_roles.py)。
+
+数据库备份采用 `pg_dump -Fc`，在同一测试集群的全新空库执行 `pg_restore`。校验项包括事件数、链头摘要和目标工作区账本合计 ¥5,000。该实验未模拟整机房故障，也不验证外部系统恢复点。
+
+## 复现实验
+
+```sh
+make setup
+make build
+make check
+make test
+make smoke
+make connectors
+make clients
+cd web
+npx playwright install chromium
+npm test
+```
+
+Compose 的双退出实验与三 worker 负载命令见[部署指南](deployment.md#可复现实验)。验收自托管角色和恢复时使用独立项目。不要在已有业务数据库上运行以下脚本。
+
+```sh
+export COMPOSE_PROJECT_NAME=blackbox-secure-verification BB_MODE=self-hosted BB_PORT=18881
+export BB_PUBLIC_URL=http://127.0.0.1:18881 BB_STEP_DELAY_MS=0 BB_TICK_MS=70
+docker compose up -d --build --wait
+uv run --locked python scripts/self_hosted_check.py
+docker compose down
+```
+
+OIDC 由本地签名与模拟身份提供方测试。模型适配使用本地协议夹具，默认对照实验运行两个实际的离线分类器。没有连接企业生产环境、支付账户、真实企业 IdP 或计费模型。进入试点前请核对[部署检查表](../SECURITY.md)。

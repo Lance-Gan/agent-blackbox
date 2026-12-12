@@ -1,0 +1,42 @@
+# Agent Blackbox
+
+[中文文档](README.md) · [API guide](docs/api.md) · [Deployment](docs/deployment.md) · [Verification](docs/verification.md)
+
+A self-hosted control plane and durable runtime for business operations proposed by AI agents. The reference workflow covers order lookup and CNY refunds. Each proposed operation passes through authorization, simulation, optional independent review, conditional execution and receipt verification.
+
+![A refund awaiting independent review in the Chinese-language console](docs/images/overview.png)
+
+## Run locally
+
+With Docker and Compose v2.24+ installed, run the following command from the repository root.
+
+```sh
+docker compose up -d --build --wait
+```
+
+Open [the console](http://127.0.0.1:8787). On first use the browser submits a fresh ¥5,000 demo refund. Open a graph node to inspect its evidence. The refund exceeds the default ¥1,000 cumulative automatic limit. The reviewer can inspect the projected balance, approve or reject. Approval resumes a persisted workflow that rechecks authority and the order version before writing to the local demo ledger.
+
+The demo is unauthenticated, binds the host loopback interface and needs no external services or model keys. Keep it private. For team use, deploy a separate Compose project with `BB_MODE=self-hosted`, provision a tenant, and use scoped bearer credentials or OIDC. The console is in Chinese. The REST contract is available from [OpenAPI](http://127.0.0.1:8787/openapi.json).
+
+## Integrate
+
+Install the [Python client and CLI](sdk/python/README.md) with `python -m pip install ./sdk/python`. A [TypeScript package](sdk/typescript/README.md) is available for Node.js and Fetch clients.
+
+```python
+from blackbox_sdk import Blackbox
+
+client = Blackbox("http://127.0.0.1:8787", demo=True)
+run = client.refund("ORD-7829", 500_000, key="ticket-42:refund")
+review = client.wait(run["id"])
+print(review["status"], review["approval_id"])
+```
+
+Amounts are integer CNY cents. Reuse the same actor, body and idempotency key for a retry. A second principal must review high-risk actions. Only treat a non-sandbox refund as complete after a successful terminal state and a verified receipt.
+
+## Reliability and scope
+
+PostgreSQL stores the durable queue, leases, workflow checkpoints, review evidence, audit chain and webhook outbox. API transactions use tenant-scoped row policies in the managed Compose stack. Workers run under a distinct database role. External writes require a stable operation ID, conditional version checks, provider deduplication and independent receipt lookup. An unresolved dispatch enters manual reconciliation. The platform makes no cross-system exactly-once guarantee.
+
+The default planner is a small offline bilingual classifier. Remote Responses-compatible models, HTTPS business adapters, MCP and signed webhooks are opt-in. The evaluation lab measures paired runs on captured snapshots without payment access. The built-in cases are regression examples. Run `uv run --locked python scripts/connector_drill.py` to reproduce a lost payment response on an isolated HTTPS merchant, over both REST and MCP.
+
+See [security boundaries](SECURITY.md), [engineering notes](CONTRIBUTING.md) and [CI](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml). The repository remains private during acceptance. Publication and licensing are reserved for the owner.

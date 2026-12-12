@@ -13,5 +13,5 @@
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "e2e", "*.ts"]
+  "include": ["src", "e2e", "capture", "*.ts"]
 }

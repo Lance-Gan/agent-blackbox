@@ -1,50 +1,99 @@
 # Agent Blackbox
 
-**Enterprise Agent Runtime Platform** · 企业级 AI 智能体执行、治理与验证平台
+**Enterprise Agent Runtime Platform** · 企业 AI 智能体执行、治理与验证平台
 
-第一条端到端验收路径是 ¥5,000 的客户退款。Agent 可以提出请求，执行权限由平台在工具调用边界判定。
+让业务系统决定一次 Agent 操作是否可以执行。平台接收结构化请求，检查身份、工具范围与业务状态，保留审批证据，在写入前复核条件，并以可独立查询的回执确认结果。
 
-## 工程里程碑
+[快速启动](#快速启动) · [SDK 与 API](docs/api.md) · [自托管](docs/deployment.md) · [验收记录](docs/verification.md) · [English](README.en.md)
 
-| 阶段 | 可验收的结果 |
+![运行中的退款工作流。订单、支付、策略、隔离模拟和人工审批均有可检查的事件](docs/images/overview.png)
+
+## 快速启动
+
+需要 Docker 和 Docker Compose v2.24+。首次构建需要下载镜像与锁定的依赖，无需商户账户或模型密钥。
+
+```sh
+git clone https://github.com/Lance-Gan/agent-blackbox.git
+cd agent-blackbox
+docker compose up -d --build --wait
+```
+
+打开 [本地控制台](http://127.0.0.1:8787)。首次进入会创建一笔独立的示例订单，任务经由 API、PostgreSQL 队列与 worker 逐步执行。已有的示例任务和对照报告也由同一套运行时代码生成。
+
+1. **观察拦截**。客服 Agent 为已付 ¥8,500 的订单申请退款 ¥5,000。点击「支付记录」查看输入与快照。默认自动额度为每笔订单累计 ¥1,000。
+2. **检查证据**。打开「审核操作」，确认模拟后的可退余额为 ¥3,500。此时账本没有写入。批准后网关再次核对权限、策略与订单版本，直到「执行已核验」。
+3. **复现异常**。进入「时间回放」，拖动到审批前的事件。选择「沙箱复测」并注入首次超时，检查重试次数与原订单余额。
+4. **比较版本**。在「评估实验室」运行同一组 16 个回归用例，筛选未通过项，查看具体工具提议和策略原因。
+
+默认部署只绑定 `127.0.0.1`，自动使用演示身份，业务写入只影响本地示例账本。请勿将演示模式暴露给其他用户。停止服务使用 `docker compose down`，保留数据与密钥卷。团队使用请按[自托管指南](docs/deployment.md)创建独立环境并启用认证。
+
+## 控制台
+
+| 审批时查看金额、余额和策略版本 | 逐条回放当时可见的事件 |
 | --- | --- |
-| M1 持久化运行时 | 订单读取、策略决策、隔离模拟、审批、执行与核验。重启后能继续处理，重复请求不重复扣款 |
-| M2 控制面 | 多租户身份、受限服务令牌、角色、审批与审计 API、事件流 |
-| M3 集成与评估 | 受约束的模型输出、HTTP / MCP 适配、回放、故障实验、版本对照评估 |
-| M4 控制台 | 实时执行图、节点输入输出、审批、时间轴、策略管理与评估 |
-| M5 接入与交付 | Python / TypeScript SDK、CLI、Docker Compose、CI、验收证据与运维手册 |
+| [![审批证据](docs/images/approval.png)](docs/images/approval.png) | [![事件时间轴](docs/images/replay.png)](docs/images/replay.png) |
+| **按 Agent 设置只读权限和退款额度** | **比较版本的可靠性、违规、延迟与成本** |
+| [![策略管理](docs/images/policies.png)](docs/images/policies.png) | [![评估报告](docs/images/evaluation.png)](docs/images/evaluation.png) |
 
-参考 [架构决策 001](docs/adr/001-durable-boundary.md)。代码在私有仓库中分阶段交付，公开发布与许可由仓库所有者决定。
+[手机端审批预览](docs/images/mobile.png) · [重新生成截图](CONTRIBUTING.md#生成界面截图)
 
-## 本地运行控制台和 API
+## 接入一个 Agent
 
-需要 Python 3.12+、uv 和 Node.js 22.12+。在项目根目录执行以下命令。
+在独立 Python 环境运行 `python -m pip install ./sdk/python`。以下示例使用本地演示环境。控制台首个自动任务使用单独生成的订单 ID，互不影响。
 
-```sh
-uv sync --locked
-npm ci --prefix web
-npm run build --prefix web
-uv run python -m blackbox demo
+```python
+from blackbox_sdk import Blackbox
+
+runtime = Blackbox("http://127.0.0.1:8787", demo=True)
+run = runtime.refund("ORD-7829", 500_000, key="support-case-42:refund")
+state = runtime.wait(run["id"])
+print(state["status"], state["approval_id"])
 ```
 
-打开 [本地控制台](http://127.0.0.1:8787) 可体验一笔需要审批的 ¥5,000 订单退款。控制台与 API 同源，API 前缀为 /v1 ，协议定义位于 `/openapi.json`。演示身份仅适合本机体验。自托管请使用 `BB_MODE=self-hosted`，先执行 `python -m blackbox init`，再用 `python -m blackbox bootstrap team --name "Example" --example-orders` 签发初始管理员令牌。API 与 worker 分别通过 `python -m blackbox api` 和 `python -m blackbox worker` 启动。
+`wait` 在等待审批、需要人工核对或终态返回。由另一位审核人在控制台完成审批，再用 `runtime.get_run(run["id"])` 读取最终回执。重试同一业务请求时必须保留原提交身份和幂等键。
 
-```sh
-uv run pytest -q
-uv run python scripts/smoke.py
+| 接入方式 | 适用场景 |
+| --- | --- |
+| [Python SDK 和 CLI](sdk/python/README.md) | 发起、跟踪、审批、复测和评估任务 |
+| [TypeScript SDK](sdk/typescript/README.md) | 在服务端通过 Fetch 接入，使用事件流恢复进度 |
+| [REST 与 OpenAPI](docs/api.md) | 其他语言、错误处理、工作流状态及幂等语义 |
+| [HTTP、MCP、模型与签名 Webhook](docs/integrations.md) | 对接条件写入、业务回执、受约束模型提议与事件接收端 |
+| [自定义评估](docs/evaluations.md) | 用经过授权的留出样本比较本地或远程模型 |
+
+## 执行架构
+
+```mermaid
+flowchart LR
+    Client["Agent · SDK · CLI"] --> API["API · 身份验证 · RBAC"]
+    UI["控制台 · 审批 · 回放"] --> API
+    API --> DB[("PostgreSQL<br/>工作流 · 审批 · 事件 · 发件箱")]
+    DB -->|"租约与检查点"| Worker["Agent Runtime"]
+    Worker --> Plan["本地分类器或远程模型"]
+    Plan --> Policy["意图约束与策略"]
+    Policy --> Sim["只读模拟"]
+    Sim -->|"需要审核"| DB
+    Sim -->|"可执行"| Gateway["工具网关 · 再次鉴权"]
+    Gateway --> Ledger["本地账本或 HTTP / MCP"]
+    Ledger -->|"查询回执"| Verify["结果核验"]
+    Verify --> DB
+    DB -->|"SSE"| UI
+    DB --> Lab["隔离评估"]
+    DB --> Hook["签名通知与重试"]
 ```
 
-第二个命令在临时数据库上启动真实 HTTP 服务，检查事件断线续传、审批、重复决策、回执、故障重试和审计摘要。
+- **权限**。模型只提出一个工具调用建议，平台校验其与原始请求的一致性。按租户、角色、Agent、累计金额与策略版本控制执行。审批人不能审批自己的请求。写入前复核双方凭据。
+- **恢复**。PostgreSQL 持久化任务、租约和检查点。超时 worker 不能继续提交旧结果。本地账本与事件原子写入。外部派发状态先落库，响应丢失后只查询原操作回执。
+- **审计**。事件按工作区排序并串接 SHA-256。回放重建已观察到的历史。沙箱复测读取历史输入和快照，在当前策略下重新运行，模型结果可能变化。
+- **部署**。默认 Compose 拆分迁移、API 和 worker，分别使用不同数据库权限。支持 OIDC、短期令牌、PostgreSQL 行级策略、Prometheus 指标和签名回调。SQLite 适合单机开发。
 
-控制台包含运行总览、运行记录与时间回放、审批中心、安全策略、评估实验室、审计日志和接入设置。可通过 [外部系统接入指南](docs/integrations.md) 或 [模型评估指南](docs/evaluations.md) 深入体验。
+进一步阅读 [持久化执行决策](docs/adr/001-durable-boundary.md) 与 [安全边界](SECURITY.md)。
 
-```sh
-cd web
-npm run check
-npx playwright install chromium
-npm test
-```
+## 验证与边界
 
-- [Python SDK 与 CLI](sdk/python/README.md)
-- [TypeScript SDK](sdk/typescript/README.md)
-- 跨语言验收可执行 `npm ci --prefix sdk/typescript` 和 `uv run python scripts/check_clients.py`，会在临时环境安装两个本地构建产物，自动检查同一订单只有一笔退款。
+[验收记录与复现命令](docs/verification.md) · [GitHub Actions](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml) · [开发说明](CONTRIBUTING.md)
+
+当前完整业务路径覆盖订单查询与人民币原路退款。删除记录和导出客户数据属于明确拒绝的测试能力。示例服务用本地双语 TF-IDF 分类器，按需接入兼容 Responses 的远程模型。每个部署支持一组绑定到指定租户的外部业务连接。隔离模拟基于订单快照，不运行用户提供的代码。
+
+对外部业务系统的保证依赖操作 ID 去重、条件写入与可查回执。无法确认的写入进入人工核对。内置回归集、模拟商户和本机压力实验用于复现工程行为，生产上线仍需在目标环境完成权限、隐私、容量与灾备验收。
+
+本仓库在验收期间保持私有。公开时间和开源许可由仓库所有者决定。

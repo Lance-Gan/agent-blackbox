@@ -1,0 +1,69 @@
+# 参与开发
+
+## 准备环境
+
+运行时需要 Python 3.12+、uv、Node.js 22.12+ 和 npm。CI 采用 Python 3.13、Node.js 24。单独的 Python SDK 支持 Python 3.10+。Docker 验收还需要 Docker Compose v2.24+。请使用仓库提供的锁文件。
+
+```sh
+make setup
+make build
+uv run --locked python -m blackbox demo
+```
+
+开发服务默认使用 `.data/blackbox.db`。浏览器访问 [本地服务](http://127.0.0.1:8787)。修改前端后重新构建并刷新。`make demo` 会先构建前端和 TypeScript SDK。浏览器自动化使用临时数据库和独立端口 18787。
+
+常用目录如下。
+
+| 位置 | 负责的内容 |
+| --- | --- |
+| [src/blackbox](src/blackbox) | API、身份、领域契约、持久化运行时、工具适配和评估 |
+| [migrations](migrations) | Alembic 迁移历史 |
+| [web/src](web/src) | React 控制台、事件回放、监控、策略和审批 |
+| [sdk](sdk) | 可独立安装的 Python 与 TypeScript 客户端 |
+| [tests](tests) | 领域、权限、并发、接口、集成与 SDK 回归测试 |
+| [scripts](scripts) | 进程、HTTPS 商户、容器故障、恢复和负载实验 |
+
+## 提交前验证
+
+```sh
+make check
+make test
+make smoke
+make connectors
+make clients
+cd web
+npx playwright install chromium
+npm test
+```
+
+可用 `BB_BROWSER=chrome npm test` 选择已安装的 Chrome。每个浏览器测试使用新上下文，服务在同一轮中共用临时工作区。不要把 `BB_E2E_URL` 指向长期保存数据的服务。浏览器测试会提交退款、变更策略和写入样例数据。
+
+后端更改需同时跑 SQLite 与 PostgreSQL。设置 `BB_TEST_DATABASE_URL` 时，pytest 在各自的临时 schema 中创建表并于结束时清理。使用独立测试数据库。迁移验证还需将 `BB_DATABASE_URL` 指向该测试库，运行 `uv run alembic upgrade head` 和 `uv run alembic check`。数据库行策略、角色授权与真实崩溃恢复使用 [Compose 验收](docs/deployment.md#可复现实验)。
+
+## 修改注意事项
+
+- 新增工具先定义输入、输出和明确的授权规则，再实现受限的连接器。写操作需要版本条件、稳定幂等 ID、独立回执、隔离模拟和故障测试。
+- 新增租户表同时更新数据迁移、应用查询、[数据库权限](src/blackbox/postgres.py)和[隔离验收](scripts/check_roles.py)。考虑旧任务和历史证据的兼容性。
+- API 改动同步 [响应契约](src/blackbox/contracts.py)、SDK、控制台和使用示例。运行 `make openapi` 查看生成的接口定义。
+- 改动评估算法、语料或参考策略时记录基线、候选和测试集哈希。保留失败用例，明确训练集与回归集之间的关系。
+- 请勿提交真实凭据、企业工单、数据库转储或未脱敏的调试材料。把验证命令和已知限制写进变更说明。
+
+## 生成界面截图
+
+```sh
+npm run build --prefix web
+cd web
+npm run screenshots
+```
+
+截图使用 Playwright 驱动临时演示服务，会重写 [docs/images](docs/images) 中的六张 PNG。支持 `BB_BROWSER=chrome npm run screenshots`。主机需具备简体中文字体。脚本等待真实网络响应、事件数与目标状态，订单号、时间和延迟会随每次运行变化。
+
+## 交付物
+
+```sh
+make openapi
+uv build sdk/python --out-dir dist
+npm pack ./sdk/typescript --pack-destination dist
+```
+
+GitHub Actions 依据 [verify.yml](.github/workflows/verify.yml) 自动构建 SDK、生成机器可读契约并附上 SHA-256 清单。构建产物仅在本项目 Actions 中供有权限的成员下载。没有自动推送到 npm、PyPI 或外部镜像仓库的步骤。
