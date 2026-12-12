@@ -137,5 +137,6 @@ jobs:
         run: |
           docker compose up -d --wait --wait-timeout 180
           uv run --locked python scripts/self_hosted_check.py --fresh-cluster
+          uv run --locked python scripts/mcp_bridge_check.py
       - if: failure()
         run: docker compose logs --tail 50 api worker migrate

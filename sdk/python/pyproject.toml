@@ -10,8 +10,12 @@ requires-python = ">=3.10"
 readme = "README.md"
 dependencies = []
 
+[project.optional-dependencies]
+mcp = ["mcp>=2.3,<3"]
+
 [project.scripts]
 blackbox = "blackbox_sdk.cli:main"
+blackbox-mcp = "blackbox_sdk.cli:mcp_main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/blackbox_sdk"]

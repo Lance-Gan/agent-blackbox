@@ -1,6 +1,6 @@
 # Agent Blackbox Python SDK & CLI
 
-Python 3.10+，运行时只依赖标准库。从仓库根目录运行 `python -m pip install ./sdk/python`。也可用 `uv pip install ./sdk/python`。
+Python 3.10+，核心 SDK 与 CLI 在运行时只依赖标准库。可选 [MCP stdio 入口](../../docs/mcp.md)使用官方 MCP SDK。从仓库根目录运行 `python -m pip install ./sdk/python`。也可用 `uv pip install ./sdk/python`。
 
 ```python
 from blackbox_sdk import Blackbox

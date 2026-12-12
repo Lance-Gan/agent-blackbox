@@ -70,6 +70,7 @@ export COMPOSE_PROJECT_NAME=blackbox-secure-verification BB_MODE=self-hosted BB_
 export BB_PUBLIC_URL=http://127.0.0.1:18881 BB_STEP_DELAY_MS=0 BB_TICK_MS=70
 docker compose up -d --build --wait
 uv run --locked python scripts/self_hosted_check.py --fresh-cluster
+uv run --locked python scripts/mcp_bridge_check.py
 docker compose down
 ```
 

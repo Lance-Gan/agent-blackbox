@@ -53,6 +53,8 @@ uv run --locked python scripts/connector_drill.py
 
 ## MCP
 
+如果要把平台作为外部 Agent 可发现的工具服务，请使用 [MCP stdio 接入](mcp.md)。下方描述的是 worker 调用业务工具的方向。
+
 设置 `BB_CONNECTOR=mcp` 和完整 HTTPS MCP 端点。适配器采用 [MCP 2025-11-25 生命周期](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)与 [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)。每次调用协商独立会话，仅使用上表中固定的三个 [工具](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。读请求参数只传订单 ID 或操作 ID，写请求参数与 HTTP 相同。结果支持 structuredContent 或单段 JSON 文本。此适配器不执行服务器发起的操作，也不动态接受工具清单。
 
 ## 模型

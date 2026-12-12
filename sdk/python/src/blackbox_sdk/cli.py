@@ -284,5 +284,14 @@ def main() -> int:
         return 2
 
 
+def mcp_main() -> int:
+    try:
+        from .mcp_server import main as serve
+    except ImportError:
+        print("Install agent-blackbox-sdk with the mcp extra to use blackbox-mcp.", file=sys.stderr)
+        return 2
+    return serve()
+
+
 if __name__ == "__main__":
     sys.exit(main())
