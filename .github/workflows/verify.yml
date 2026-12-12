@@ -145,6 +145,14 @@ jobs:
           docker compose up -d --wait --wait-timeout 180
           uv run --locked python scripts/self_hosted_check.py --fresh-cluster
           uv run --locked python scripts/mcp_bridge_check.py
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Assemble native offline kit and exercise Compose without builds or pulls
+        run: |
+          docker version --format 'Server {{.Server.Version}} API {{.Server.APIVersion}} {{.Server.Os}}/{{.Server.Arch}}'
+          uv run --locked python scripts/package_offline.py --out-dir dist/offline
+          uv run --locked python scripts/check_offline.py dist/offline/agent-blackbox-*-linux-*.tar.gz
       - if: failure()
         run: docker compose logs --tail 50 api worker migrate
 

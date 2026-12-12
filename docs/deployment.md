@@ -11,6 +11,21 @@ docker compose ps
 
 访问 [127.0.0.1:8787](http://127.0.0.1:8787)。演示环境自动登录管理员，所有能访问它的人都有同样权限。请勿配置公网转发。执行 `docker compose down` 可停止服务，保留数据与数据库凭据卷。不要删除这些卷。若使用非默认端口，请同步设置 `BB_PORT` 和 `BB_PUBLIC_URL`。
 
+## 离线交付
+
+若目标主机不能访问包仓库，在**联网的构建机**安装 Docker、Compose、Python 3.13、uv、Git 和 Node.js 24。构建机和目标 Docker 守护进程使用相同 Linux 架构，当前脚本接受 `amd64` 或 `arm64`。两端要支持[按平台查看镜像](https://docs.docker.com/reference/cli/docker/image/inspect/)的 Docker API 1.49+。打包与导入使用 Docker 的[单平台导出](https://docs.docker.com/reference/cli/docker/image/save/)和[导入](https://docs.docker.com/reference/cli/docker/image/load/)。
+
+```sh
+uv sync --locked
+uv run --locked python scripts/package_offline.py --out-dir dist/offline
+uv run --locked python scripts/check_offline.py dist/offline/agent-blackbox-*-linux-*.tar.gz
+```
+
+1. 打包脚本从 `git archive HEAD` 读取源码，构建带提交标识的应用，按摘要选取 PostgreSQL 和密钥初始化镜像，同时构建 wheel、源码包、npm 包和 OpenAPI。部署文件保留变量占位符，构建机的 `.env`、数据库、密钥卷和未提交改动不会进入 Git 快照。请在可信的干净检出中执行，构建前检查已跟踪的文件和构建脚本。生成的归档包含私有源代码，按源码的权限分发。
+2. 复现脚本要求本机当前提交与归档一致。它校验 SHA-256，解压到独立临时目录，导入并核验镜像，在随机命名项目中通过 [Compose](https://docs.docker.com/reference/cli/docker/compose/up/) 的 `--no-build --pull never` 参数启动，检查 Web、OpenAPI、审批、退款回执、重试和审计。结束时仅清理该临时项目和临时卷，导入的镜像保留。测试验证本地依赖完整性，没有模拟机房网络物理断开。
+3. 将一个归档放入独立目录，把外层摘要通过受信任渠道交给接收方。接收方先独立核验，再按[离线启动指南](offline-quickstart.md)导入。同一路径已经存在时打包脚本会拒绝覆盖，使用其他输出目录区分构建。校验和不能代替签名或供应链身份验证。
+4. 离线包只交付程序。迁移已有工作区还要进行[备份与恢复](#备份)。若要分发可选的 Python MCP 扩展，另行准备其依赖源。
+
 ## 自托管
 
 请为自托管使用独立的 Compose 项目名与全新数据卷。迁移 `0005` 添加部署模式标记。初始化时会检查旧工作区，API 和 worker 在启动时检查数据库标记。不兼容的模式会导致启动失败。用另一套数据库建立演示环境，禁止把业务库重用为演示库。以下示例先在本机验收，部署到远程前使用独立网络、反向代理和 TLS。将 `.env.example` 中所需配置写入仅管理员可读的 `.env`。也可由部署平台向服务提供环境变量。

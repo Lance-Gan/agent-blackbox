@@ -4,7 +4,7 @@
 
 让业务系统决定一次 Agent 操作是否可以执行。平台接收结构化请求，检查身份、工具范围与业务状态，保留审批证据，在写入前复核条件，并以可独立查询的回执确认结果。
 
-[快速启动](#快速启动) · [SDK 与 API](docs/api.md) · [自托管](docs/deployment.md) · [验收记录](docs/verification.md) · [English](README.en.md)
+[快速启动](#快速启动) · [SDK 与 API](docs/api.md) · [自托管](docs/deployment.md) · [离线部署](docs/deployment.md#离线交付) · [验收记录](docs/verification.md) · [English](README.en.md)
 
 ![运行中的退款工作流。订单、支付、策略、隔离模拟和人工审批均有可检查的事件](docs/images/overview.png)
 

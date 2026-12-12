@@ -1,7 +1,7 @@
 UV ?= uv
 NODE ?= npm
 
-.PHONY: setup build demo test smoke connectors openapi check clients browser compose monitoring manifests dispatch model-release
+.PHONY: setup build demo test smoke connectors openapi check clients browser compose monitoring manifests dispatch model-release offline
 setup:
 	$(UV) sync --locked
 	$(NODE) ci --prefix web
@@ -50,6 +50,10 @@ monitoring:
 
 manifests:
 	$(UV) run --locked python scripts/check_kubernetes.py
+
+offline:
+	$(UV) run --locked python scripts/package_offline.py --out-dir dist/offline
+	$(UV) run --locked python scripts/check_offline.py dist/offline/agent-blackbox-*-$(shell git rev-parse --short=12 HEAD)-linux-*.tar.gz
 
 compose:
 	docker compose up --build -d --wait

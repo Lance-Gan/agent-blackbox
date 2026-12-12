@@ -45,6 +45,6 @@ The default planner is a small offline bilingual classifier. Remote Responses-co
 
 For opt-in release enforcement, set `BB_MODEL_RELEASE_REQUIRED=true` with a configured remote planner. The API and worker check the pinned evaluation event, dataset, route, prices, policy and expiration at runtime. Exporting a proposal does not deploy it. See [deployment checks](docs/evaluations.md#让评估结果约束远程模型) and run `uv run --locked python scripts/model_release_drill.py` against the local HTTPS fixture.
 
-Self-host with [Compose](docs/deployment.md) or the [two-stage Kubernetes manifests](docs/kubernetes.md). Use the [monitoring guide](docs/monitoring.md) to set up Prometheus scraping and alert rules. The Kubernetes test uses an ephemeral cluster and checks a pending approval across a scale change and two rolling restarts.
+Self-host with [Compose](docs/deployment.md), a [single-platform offline kit](docs/deployment.md#离线交付) or the [two-stage Kubernetes manifests](docs/kubernetes.md). Use the [monitoring guide](docs/monitoring.md) to set up Prometheus scraping and alert rules. The Kubernetes test uses an ephemeral cluster and checks a pending approval across a scale change and two rolling restarts.
 
 See [security boundaries](SECURITY.md), [engineering notes](CONTRIBUTING.md) and [CI](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml). The repository remains private during acceptance. Publication and licensing are reserved for the owner.
