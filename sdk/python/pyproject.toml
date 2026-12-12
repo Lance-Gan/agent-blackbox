@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-blackbox-sdk"
+description = "Typed Python client and CLI for Agent Blackbox"
+version = "0.1.0"
+requires-python = ">=3.10"
+readme = "README.md"
+dependencies = []
+
+[project.scripts]
+blackbox = "blackbox_sdk.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/blackbox_sdk"]

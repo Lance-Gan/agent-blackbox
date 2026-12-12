@@ -44,3 +44,7 @@ npm run check
 npx playwright install chromium
 npm test
 ```
+
+- [Python SDK 与 CLI](sdk/python/README.md)
+- [TypeScript SDK](sdk/typescript/README.md)
+- 跨语言验收可执行 `npm ci --prefix sdk/typescript` 和 `uv run python scripts/check_clients.py`，会在临时环境安装两个本地构建产物，自动检查同一订单只有一笔退款。

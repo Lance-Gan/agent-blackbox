@@ -1,0 +1,301 @@
+"""Synchronous client implemented with the standard library."""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections.abc import Iterator
+from typing import Any, Literal, NoReturn, cast
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+Data = dict[str, Any]
+Tool = Literal["payments.refund", "orders.lookup", "records.delete", "data.export"]
+Fault = Literal["none", "timeout_once", "timeout_always", "order_frozen", "verify_mismatch"]
+Action = Literal["approve", "reject"]
+Model = Literal["local-v1", "local-v2", "primary", "candidate"]
+
+
+class BlackboxError(Exception):
+    def __init__(self, code: str, message: str, status: int = 0, request_id: str | None = None):
+        self.code, self.status, self.request_id = code, status, request_id
+        super().__init__(message)
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> NoReturn:
+        raise BlackboxError("unexpected_redirect", "API redirects are disabled")
+
+
+def _id(value: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", value):
+        raise ValueError("Invalid resource ID")
+    return value
+
+
+class Blackbox:
+    def __init__(
+        self,
+        base_url: str = "http://127.0.0.1:8787",
+        *,
+        token: str | None = None,
+        demo: bool = False,
+        timeout: float = 20,
+    ):
+        parsed = urlsplit(base_url)
+        if (
+            not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or parsed.path not in ("", "/")
+            or (
+                parsed.scheme != "https"
+                and not (
+                    parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1", "::1")
+                )
+            )
+        ):
+            raise ValueError("Expected an HTTPS origin, or HTTP on loopback")
+        if bool(token) == demo:
+            raise ValueError("Pass either token=... or demo=True")
+        if timeout <= 0:
+            raise ValueError("A positive timeout is required")
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self._headers = (
+            {"Authorization": "Bearer " + token} if token else {"X-Blackbox-Client": "console"}
+        )
+        self._client = build_opener(_NoRedirect())
+
+    def _open(
+        self,
+        path: str,
+        method: str,
+        body: Data | None = None,
+        key: str | None = None,
+        *,
+        stream: bool = False,
+    ) -> Any:
+        headers = {**self._headers, "Accept": "text/event-stream" if stream else "application/json"}
+        if key is not None:
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", key):
+                raise ValueError("Invalid idempotency key")
+            headers["Idempotency-Key"] = key
+        data = None
+        if body is not None:
+            data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
+            headers["Content-Type"] = "application/json"
+        request = Request(self.base_url + "/v1" + path, data=data, method=method, headers=headers)
+        try:
+            return self._client.open(request, timeout=self.timeout)
+        except HTTPError as exc:
+            with exc:
+                try:
+                    payload = json.loads(exc.read(8192))
+                except (TypeError, ValueError):
+                    payload = {}
+            if not isinstance(payload, dict):
+                payload = {}
+            raise BlackboxError(
+                payload.get("code", "http_error"),
+                payload.get("message", "API request failed"),
+                exc.code,
+                exc.headers.get("X-Request-Id"),
+            ) from exc
+        except (URLError, TimeoutError, ConnectionError) as exc:
+            raise BlackboxError(
+                "transport", "API unavailable. Retry with the original key."
+            ) from exc
+
+    def _request(
+        self, path: str, method: str = "GET", body: Data | None = None, key: str | None = None
+    ) -> Any:
+        stream = self._open(path, method, body, key)
+        try:
+            with stream as response:
+                return json.load(response)
+        except (ValueError, TimeoutError, ConnectionError) as exc:
+            raise BlackboxError(
+                "response", "Unreadable API response. Reuse the original key."
+            ) from exc
+
+    def me(self) -> Data:
+        return cast(Data, self._request("/me"))
+
+    def submit(
+        self,
+        tool: Tool,
+        order_id: str,
+        *,
+        key: str,
+        amount_cents: int = 0,
+        agent: str = "refund-assistant",
+        reason: str = "Customer request",
+        sandbox: bool = False,
+        fault: Fault = "none",
+        model: Literal["local-v2", "remote"] = "local-v2",
+    ) -> Data:
+        if (
+            type(amount_cents) is not int
+            or not 0 <= amount_cents <= 1_000_000_000
+            or ((tool == "payments.refund") != (amount_cents > 0))
+        ):
+            raise ValueError("Only refunds take a positive integer amount_cents")
+        if not sandbox and fault != "none":
+            raise ValueError("Faults require sandbox=True")
+        body = {
+            "intent": {
+                "tool": tool,
+                "order_id": _id(order_id),
+                "amount_cents": amount_cents,
+                "agent": _id(agent),
+                "reason": reason,
+            },
+            "sandbox": sandbox,
+            "fault": fault,
+            "model": model,
+        }
+        return cast(Data, self._request("/runs", "POST", body, key))
+
+    def refund(
+        self,
+        order_id: str,
+        amount_cents: int,
+        *,
+        key: str,
+        agent: str = "refund-assistant",
+        reason: str = "Customer request",
+        sandbox: bool = False,
+        model: Literal["local-v2", "remote"] = "local-v2",
+    ) -> Data:
+        return self.submit(
+            "payments.refund",
+            order_id,
+            key=key,
+            agent=agent,
+            amount_cents=amount_cents,
+            reason=reason,
+            sandbox=sandbox,
+            model=model,
+        )
+
+    def lookup(self, order_id: str, *, key: str, agent: str = "refund-assistant") -> Data:
+        return self.submit(
+            "orders.lookup", order_id, key=key, agent=agent, reason="Query order status"
+        )
+
+    def get_run(self, run_id: str) -> Data:
+        return cast(Data, self._request("/runs/" + _id(run_id)))
+
+    def list_runs(
+        self, *, status: str | None = None, limit: int = 50, offset: int = 0
+    ) -> list[Data]:
+        params: Data = {"limit": limit, "offset": offset}
+        if status:
+            params["status"] = status
+        return cast(list[Data], self._request("/runs?" + urlencode(params)))
+
+    def wait(self, run_id: str, *, timeout: float = 60, interval: float = 0.4) -> Data:
+        """Stop on an approval, an uncertain outcome or a terminal status."""
+        if interval <= 0 or timeout <= 0:
+            raise ValueError("Expected positive timeout and interval")
+        deadline = time.monotonic() + timeout
+        while True:
+            run = self.get_run(run_id)
+            if run["status"] not in ("running", "queued", "retrying"):
+                return run
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Run is still active")
+            time.sleep(min(remaining, interval))
+
+    def cancel(self, run_id: str) -> Data:
+        return cast(Data, self._request("/runs/" + _id(run_id) + "/cancel", "POST"))
+
+    def reconcile(self, run_id: str) -> Data:
+        return cast(Data, self._request("/runs/" + _id(run_id) + "/reconcile", "POST"))
+
+    def approvals(self, *, state: str = "pending", limit: int = 50, offset: int = 0) -> list[Data]:
+        return cast(
+            list[Data],
+            self._request(
+                "/approvals?" + urlencode({"state": state, "limit": limit, "offset": offset})
+            ),
+        )
+
+    def evidence(self, approval_id: str) -> Data:
+        return cast(Data, self._request("/approvals/" + _id(approval_id)))
+
+    def decide(
+        self, approval_id: str, decision: Action, *, fingerprint: str, comment: str = ""
+    ) -> Data:
+        if not re.fullmatch("[0-9a-f]{64}", fingerprint):
+            raise ValueError("A reviewed SHA-256 fingerprint is required")
+        return cast(
+            Data,
+            self._request(
+                "/approvals/" + _id(approval_id) + "/decision",
+                "POST",
+                {"decision": decision, "fingerprint": fingerprint, "comment": comment},
+            ),
+        )
+
+    def replay(self, run_id: str, *, key: str, fault: Fault = "none") -> Data:
+        return cast(
+            Data, self._request("/runs/" + _id(run_id) + "/replay", "POST", {"fault": fault}, key)
+        )
+
+    def events(self, run_id: str | None = None, *, after: int = 0, limit: int = 100) -> list[Data]:
+        query: Data = {"after": after, "limit": limit}
+        if run_id:
+            query["run_id"] = _id(run_id)
+        return cast(list[Data], self._request("/events?" + urlencode(query)))
+
+    def stream(self, *, after: int = 0) -> Iterator[Data]:
+        """Resume using the last event sequence as after. Does not silently reconnect."""
+        with self._open(
+            "/events/stream?" + urlencode({"after": after}), "GET", stream=True
+        ) as response:
+            kind = ""
+            for line in response:
+                text = line.decode().strip()
+                if text.startswith("event: "):
+                    kind = text[7:]
+                    if kind == "revoked":
+                        raise BlackboxError("revoked", "Session revoked", 401)
+                if text.startswith("data: ") and kind == "audit":
+                    yield json.loads(text[6:])
+
+    def verify_audit(self) -> Data:
+        return cast(Data, self._request("/audit/verify"))
+
+    def policy(self) -> Data:
+        return cast(Data, self._request("/policy"))
+
+    def update_policy(self, policy: Data, *, revision: int) -> Data:
+        return cast(Data, self._request("/policy", "PUT", {"policy": policy, "revision": revision}))
+
+    def evaluate(
+        self,
+        *,
+        key: str,
+        baseline: Model = "local-v1",
+        candidate: Model = "local-v2",
+        cases: list[Data] | None = None,
+    ) -> Data:
+        return cast(
+            Data,
+            self._request(
+                "/evaluations",
+                "POST",
+                {"baseline": baseline, "candidate": candidate, "cases": cases},
+                key,
+            ),
+        )
+
+    def evaluation(self, evaluation_id: str) -> Data:
+        return cast(Data, self._request("/evaluations/" + _id(evaluation_id)))

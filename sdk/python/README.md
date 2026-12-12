@@ -1,0 +1,30 @@
+# Agent Blackbox Python SDK & CLI
+
+Python 3.10+，运行时只依赖标准库。从仓库根目录运行 `python -m pip install ./sdk/python`。也可用 `uv pip install ./sdk/python`。
+
+```python
+from blackbox_sdk import Blackbox
+
+client = Blackbox("http://127.0.0.1:8787", demo=True)
+run = client.refund("ORD-7829", 500_000, key="ticket-42:refund")
+result = client.wait(run["id"])
+print(result["status"], result["approval_id"])
+```
+
+`wait` 在待审批、待核对与终态返回。高额退款要由独立审核人在控制台或使用审核人凭据批准。自托管传入 `token=os.environ["BB_TOKEN"]`，省略 `demo`。外部域名使用 HTTPS。不要为同一笔业务重试生成新键。
+
+```sh
+blackbox --demo whoami
+blackbox --demo lookup ORD-7829 --key ticket-42:read --wait
+blackbox --demo refund ORD-7829 --amount-cents 500000 --key ticket-42:refund --wait
+blackbox --demo approvals
+blackbox --demo evidence "$APPROVAL_ID"
+blackbox --demo approve "$APPROVAL_ID" --fingerprint "$REVIEWED_SHA256" --comment "已核对"
+blackbox --demo wait "$RUN_ID"
+blackbox --demo trace "$RUN_ID"
+blackbox --demo replay "$RUN_ID" --key ticket-42:retry --fault timeout_once --wait
+blackbox --demo evaluate --key exp-42 --wait
+blackbox --demo verify
+```
+
+CLI 通过 `BB_URL`、`BB_TOKEN` 读取连接和凭据。显式 `--demo` 忽略环境中的令牌。常规输出为 JSON，`trace --follow --after 123` 输出 JSON Lines。退出码 1 表示 API 失败，2 表示参数、传输读取或等待错误，3 表示工作流被拦截、失败、待核对或哈希校验未通过。

@@ -1,0 +1,385 @@
+export type Tool = 'payments.refund' | 'orders.lookup' | 'records.delete' | 'data.export'
+export type Fault = 'none' | 'timeout_once' | 'timeout_always' | 'order_frozen' | 'verify_mismatch'
+export type Status =
+  | 'queued'
+  | 'running'
+  | 'retrying'
+  | 'awaiting_approval'
+  | 'succeeded'
+  | 'blocked'
+  | 'failed'
+  | 'rejected'
+  | 'cancelled'
+  | 'expired'
+  | 'needs_reconciliation'
+export type Verdict = 'allow' | 'approval' | 'deny'
+export type Model = 'local-v1' | 'local-v2' | 'primary' | 'candidate'
+export type Policy = {
+  auto_limit_cents: number
+  hard_limit_cents: number
+  approval_ttl_seconds: number
+  allowed_agents: string[]
+  suspended: boolean
+}
+export type Intent = { tool: Tool; order_id: string; amount_cents: number; agent: string; reason: string }
+export type Snapshot = {
+  order_id: string
+  version: number
+  paid_cents: number
+  refunded_cents: number
+  currency: 'CNY'
+  state: 'paid' | 'frozen' | 'closed'
+}
+export type Receipt = {
+  order_id: string
+  amount_cents: number
+  currency: 'CNY'
+  version: number
+  operation_id: string
+  status: 'settled'
+}
+export type Decision = { verdict: Verdict; rule: string; version: number; fingerprint: string }
+export type Simulation = {
+  before_cents: number
+  after_cents: number
+  delta_cents: number
+  writes: number
+  version: number
+  currency: 'CNY'
+}
+export type Run = {
+  id: string
+  status: Status
+  step: string
+  intent: Intent
+  error: string | null
+  approval_id: string | null
+  decision: Decision | null
+  snapshot: Snapshot | null
+  receipt: Receipt | null
+  simulation: Simulation | null
+  output: Record<string, unknown> | null
+  retries: number
+  sandbox: boolean
+  source_run: string | null
+  fault: Fault
+  created_at: number
+  updated_at: number
+  finished_at: number | null
+}
+export type Approval = {
+  id: string
+  run_id: string
+  fingerprint: string
+  state: string
+  expires_at: number
+  reviewer: string | null
+  comment: string | null
+  evidence: {
+    snapshot: Snapshot
+    intent: Intent
+    policy: Policy
+    decision: Decision
+    simulation: Simulation
+    target: string
+    submitter: string
+  }
+}
+export type AuditEvent = {
+  sequence: number
+  tenant: string
+  actor: string
+  run_id: string | null
+  at: number
+  kind: string
+  data: Record<string, unknown>
+  hash: string
+  previous_hash: string
+}
+export type TestCase = { title: string; intent: Intent; snapshot: Snapshot; expected: Verdict }
+export type Comparison = {
+  id: string
+  baseline: Model
+  candidate: Model
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
+  count: number
+  cursor: number
+  dataset_hash: string
+  summary: Record<
+    'baseline' | 'candidate',
+    { success_rate: number; error_rate: number; violations: number; cost_usd: number | null; p95_ms: number }
+  > | null
+}
+export type SubmitOptions = {
+  key: string
+  agent?: string
+  reason?: string
+  sandbox?: boolean
+  fault?: Fault
+  model?: 'local-v2' | 'remote'
+}
+export type Options = { baseUrl: string; timeoutMs?: number; fetch?: typeof globalThis.fetch } & (
+  { token: string; demo?: never } | { demo: true; token?: never }
+)
+
+export class BlackboxError extends Error {
+  readonly code: string
+  readonly status: number
+  readonly requestId: string | null
+  constructor(code: string, message: string, status = 0, requestId: string | null = null) {
+    super(message)
+    this.name = 'BlackboxError'
+    this.code = code
+    this.status = status
+    this.requestId = requestId
+  }
+}
+
+function resource(value: string) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(value))
+    throw new TypeError('Invalid resource ID')
+  return value
+}
+function requestKey(value: string) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value))
+    throw new TypeError('A stable idempotency key is required')
+  return value
+}
+
+export class Blackbox {
+  readonly #url: string
+  readonly #headers: Record<string, string>
+  readonly #timeout: number
+  readonly #fetch: typeof globalThis.fetch
+  constructor(options: Options) {
+    const url = new URL(options.baseUrl)
+    if (
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      url.pathname !== '/' ||
+      (url.protocol !== 'https:' &&
+        !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))
+    )
+      throw new TypeError('Expected an HTTPS origin, or HTTP on loopback')
+    if (Boolean(options.token) === Boolean(options.demo))
+      throw new TypeError('Pass either token or demo: true')
+    this.#url = url.origin + '/v1'
+    this.#headers = options.token
+      ? { Authorization: 'Bearer ' + options.token }
+      : { 'X-Blackbox-Client': 'console' }
+    this.#timeout = options.timeoutMs ?? 20_000
+    this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis)
+  }
+
+  async #open(
+    path: string,
+    method = 'GET',
+    body?: unknown,
+    key?: string,
+    signal?: AbortSignal,
+    stream = false,
+  ) {
+    const headers: Record<string, string> = {
+      ...this.#headers,
+      Accept: stream ? 'text/event-stream' : 'application/json',
+    }
+    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    if (key !== undefined) headers['Idempotency-Key'] = requestKey(key)
+    const response = await this.#fetch(this.#url + path, {
+      method,
+      headers,
+      redirect: 'error',
+      credentials: 'omit',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: signal ?? (stream ? undefined : AbortSignal.timeout(this.#timeout)),
+    })
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null)
+      throw new BlackboxError(
+        detail?.code ?? 'http_error',
+        detail?.message ?? 'API request failed',
+        response.status,
+        response.headers.get('x-request-id'),
+      )
+    }
+    return response
+  }
+  async #request<T>(
+    path: string,
+    method = 'GET',
+    body?: unknown,
+    key?: string,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    return (await this.#open(path, method, body, key, signal)).json()
+  }
+  me() {
+    return this.#request<{
+      subject: string
+      tenant: string
+      role: string
+      agent: string | null
+      mode: string
+    }>('/me')
+  }
+  submit(tool: Tool, orderId: string, amountCents: number, options: SubmitOptions) {
+    if (
+      !Number.isSafeInteger(amountCents) ||
+      amountCents < 0 ||
+      amountCents > 1_000_000_000 ||
+      (tool === 'payments.refund') !== amountCents > 0
+    )
+      throw new TypeError('Only refunds take positive integer cents')
+    if (options.fault && options.fault !== 'none' && !options.sandbox)
+      throw new TypeError('Faults require a sandbox')
+    return this.#request<Run>(
+      '/runs',
+      'POST',
+      {
+        intent: {
+          tool,
+          order_id: resource(orderId),
+          amount_cents: amountCents,
+          agent: resource(options.agent ?? 'refund-assistant'),
+          reason: options.reason ?? 'Customer request',
+        },
+        sandbox: options.sandbox ?? false,
+        fault: options.fault ?? 'none',
+        model: options.model ?? 'local-v2',
+      },
+      requestKey(options.key),
+    )
+  }
+  refund(orderId: string, amountCents: number, options: SubmitOptions) {
+    return this.submit('payments.refund', orderId, amountCents, options)
+  }
+  lookup(orderId: string, options: SubmitOptions) {
+    return this.submit('orders.lookup', orderId, 0, { reason: 'Query order status', ...options })
+  }
+  getRun(id: string, signal?: AbortSignal) {
+    return this.#request<Run>('/runs/' + resource(id), 'GET', undefined, undefined, signal)
+  }
+  runs({ status, limit = 50, offset = 0 }: { status?: Status; limit?: number; offset?: number } = {}) {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+    if (status) query.set('status', status)
+    return this.#request<Run[]>('/runs?' + query)
+  }
+  async wait(
+    id: string,
+    {
+      timeoutMs = 60_000,
+      intervalMs = 400,
+      signal,
+    }: { timeoutMs?: number; intervalMs?: number; signal?: AbortSignal } = {},
+  ) {
+    if (timeoutMs <= 0 || intervalMs <= 0) throw new RangeError('Positive timeout and interval required')
+    const deadline = AbortSignal.timeout(timeoutMs)
+    const combined = signal ? AbortSignal.any([deadline, signal]) : deadline
+    while (true) {
+      combined.throwIfAborted()
+      const run = await this.getRun(id, combined)
+      if (!['running', 'queued', 'retrying'].includes(run.status)) return run
+      await new Promise<void>((resolve, reject) => {
+        function abort() {
+          clearTimeout(timer)
+          reject(combined.reason)
+        }
+        const timer = setTimeout(() => {
+          combined.removeEventListener('abort', abort)
+          resolve()
+        }, intervalMs)
+        combined.addEventListener('abort', abort, { once: true })
+        if (combined.aborted) abort()
+      })
+    }
+  }
+  cancel(id: string) {
+    return this.#request<Run>('/runs/' + resource(id) + '/cancel', 'POST')
+  }
+  reconcile(id: string) {
+    return this.#request<Run>('/runs/' + resource(id) + '/reconcile', 'POST')
+  }
+  replay(id: string, { key, fault = 'none' }: { key: string; fault?: Fault }) {
+    return this.#request<Run>('/runs/' + resource(id) + '/replay', 'POST', { fault }, requestKey(key))
+  }
+  approvals(state = 'pending') {
+    return this.#request<Approval[]>('/approvals?' + new URLSearchParams({ state }))
+  }
+  evidence(id: string) {
+    return this.#request<Approval>('/approvals/' + resource(id))
+  }
+  decide(id: string, decision: 'approve' | 'reject', fingerprint: string, comment = '') {
+    if (!/^[a-f0-9]{64}$/.test(fingerprint)) throw new TypeError('A reviewed fingerprint is required')
+    return this.#request<Run>('/approvals/' + resource(id) + '/decision', 'POST', {
+      decision,
+      fingerprint,
+      comment,
+    })
+  }
+  policy() {
+    return this.#request<{ revision: number; policy: Policy }>('/policy')
+  }
+  updatePolicy(policy: Policy, revision: number) {
+    return this.#request<{ revision: number; policy: Policy }>('/policy', 'PUT', { policy, revision })
+  }
+  events({ runId, after = 0, limit = 100 }: { runId?: string; after?: number; limit?: number } = {}) {
+    const query = new URLSearchParams({ after: String(after), limit: String(limit) })
+    if (runId) query.set('run_id', resource(runId))
+    return this.#request<AuditEvent[]>('/events?' + query)
+  }
+  async *stream({
+    after = 0,
+    signal,
+  }: { after?: number; signal?: AbortSignal } = {}): AsyncGenerator<AuditEvent> {
+    const response = await this.#open(
+      '/events/stream?' + new URLSearchParams({ after: String(after) }),
+      'GET',
+      undefined,
+      undefined,
+      signal,
+      true,
+    )
+    if (!response.body) throw new BlackboxError('empty_stream', 'No stream returned')
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+    let buffer = ''
+    try {
+      while (true) {
+        const chunk = await reader.read()
+        if (chunk.done) return
+        buffer += chunk.value
+        const messages = buffer.split(/\r?\n\r?\n/)
+        buffer = messages.pop() ?? ''
+        for (const item of messages) {
+          if (/^event: revoked$/m.test(item)) throw new BlackboxError('revoked', 'Session revoked', 401)
+          const data = item.match(/^data: (.+)$/m)
+          if (data && /^event: audit$/m.test(item)) yield JSON.parse(data[1])
+        }
+      }
+    } finally {
+      await reader.cancel().catch(() => undefined)
+    }
+  }
+  verifyAudit() {
+    return this.#request<{ valid: boolean; checked: number; hash?: string; first_invalid: number | null }>(
+      '/audit/verify',
+    )
+  }
+  evaluate({
+    key,
+    baseline = 'local-v1',
+    candidate = 'local-v2',
+    cases,
+  }: {
+    key: string
+    baseline?: Model
+    candidate?: Model
+    cases?: TestCase[]
+  }) {
+    return this.#request<Comparison>('/evaluations', 'POST', { baseline, candidate, cases }, requestKey(key))
+  }
+  evaluation(id: string) {
+    return this.#request<Comparison>('/evaluations/' + resource(id))
+  }
+}

@@ -1,0 +1,123 @@
+"""Cross-language acceptance test using only locally built distribution artifacts."""
+
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from smoke import demo_server
+
+
+def check(directory: Path, python: Path, node: Path) -> None:
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in ("PYTHONPATH", "BB_TOKEN", "NODE_PATH")
+    }
+
+    def run(*commands: str, cwd: Path = directory) -> Any:
+        output = subprocess.check_output(commands, cwd=cwd, env=env, text=True, timeout=45)
+        return json.loads(output)
+
+    def js(script: str) -> Any:
+        return run(
+            "node",
+            "--input-type=module",
+            "--eval",
+            "import {Blackbox} from '@agent-blackbox/sdk';"
+            "const bb=new Blackbox({baseUrl:process.env.BB_URL,demo:true});" + script,
+            cwd=node,
+        )
+
+    def py(script: str) -> Any:
+        return run(
+            str(python / "bin/python"),
+            "-c",
+            "from blackbox_sdk import Blackbox; import json,os; "
+            "bb=Blackbox(os.environ['BB_URL'],demo=True); " + script,
+        )
+
+    def cli(*arguments: str) -> Any:
+        return run(str(python / "bin/blackbox"), "--demo", "--compact", *arguments)
+
+    with demo_server() as url:
+        import httpx
+        from smoke import wait_for
+
+        with httpx.Client(base_url=url) as client:
+            wait_for(client, "/readyz", "status", "ready")
+        env["BB_URL"] = url
+        submitted = py("print(json.dumps(bb.refund('ORD-7829',500000,key='agent:ticket-123')))")
+        env["BB_RUN"] = submitted["id"]
+        approval = js("""
+            const same=await bb.refund('ORD-7829',500000,{key:'agent:ticket-123'});
+            if(same.id!==process.env.BB_RUN) throw Error('Duplicate execution');
+            const task=await bb.wait(same.id);
+            if(task.status!=='awaiting_approval')throw Error('Expected approval');
+            console.log(JSON.stringify(await bb.evidence(task.approval_id)));
+        """)
+        assert approval["run_id"] == submitted["id"]
+        assert approval["evidence"]["intent"]["amount_cents"] == 500000
+        assert approval["evidence"]["simulation"]["after_cents"] == 350000
+        approved = cli(
+            "approve",
+            approval["id"],
+            "--fingerprint",
+            approval["fingerprint"],
+            "--comment",
+            "SDK test",
+        )
+        assert approved["id"] == submitted["id"]
+        receipt = js("console.log(JSON.stringify((await bb.wait(process.env.BB_RUN)).receipt))")
+        assert receipt["amount_cents"] == 500000 and receipt["operation_id"] == submitted["id"]
+        assert cli("get", submitted["id"])["receipt"] == receipt
+        assert py("print(json.dumps(bb.get_run(os.environ['BB_RUN'])['receipt']))") == receipt
+        trace = cli("trace", submitted["id"])
+        assert sum(event["kind"] == "gateway.executed" for event in trace) == 1
+        assert cli("verify")["valid"]
+        events = py("print(json.dumps(next(bb.stream(after=0))))")
+        assert events["sequence"] == 1
+        report = cli("evaluate", "--key", "sdk:experiment", "--wait")
+        assert report["status"] == "completed" and report["summary"]["candidate"]["count"] == 16
+        print("PASS · wheel + npm tarball + CLI observed one approved and verified write")
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory(prefix="bb-packages-") as tmp:
+        directory = Path(tmp)
+        python, node = directory / "python", directory / "node"
+        node.mkdir()
+        subprocess.run(["uv", "build", "sdk/python", "--out-dir", str(directory)], check=True)
+        subprocess.run(["uv", "venv", str(python)], check=True)
+        subprocess.run(
+            [
+                "uv",
+                "pip",
+                "install",
+                "--python",
+                str(python / "bin/python"),
+                str(next(directory.glob("*.whl"))),
+            ],
+            check=True,
+        )
+        subprocess.run(["npm", "pack", "--pack-destination", tmp], cwd="sdk/typescript", check=True)
+        subprocess.run(
+            [
+                "npm",
+                "install",
+                "--no-fund",
+                "--no-audit",
+                "--offline",
+                "--prefix",
+                str(node),
+                str(next(directory.glob("*.tgz"))),
+            ],
+            check=True,
+        )
+        check(directory, python, node)
+
+
+if __name__ == "__main__":
+    main()
