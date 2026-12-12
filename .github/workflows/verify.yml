@@ -48,6 +48,8 @@ jobs:
           uv run --locked python scripts/smoke.py
       - name: TLS REST, MCP and lost-response settlement drill
         run: uv run --locked python scripts/connector_drill.py
+      - name: Process loss at external dispatch and receipt recovery with two replacement workers
+        run: uv run --locked python scripts/dispatch_drill.py
       - name: PostgreSQL migrations and multi-worker suite
         env:
           BB_DATABASE_URL: postgresql+psycopg://test:ephemeral-ci@127.0.0.1:5432/blackbox_test

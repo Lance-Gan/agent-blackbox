@@ -1,7 +1,7 @@
 UV ?= uv
 NODE ?= npm
 
-.PHONY: setup build demo test smoke connectors openapi check clients browser compose monitoring manifests
+.PHONY: setup build demo test smoke connectors openapi check clients browser compose monitoring manifests dispatch
 setup:
 	$(UV) sync --locked
 	$(NODE) ci --prefix web
@@ -29,6 +29,9 @@ smoke:
 
 connectors:
 	$(UV) run --locked python scripts/connector_drill.py
+
+dispatch:
+	$(UV) run --locked python scripts/dispatch_drill.py
 
 openapi:
 	$(UV) run --locked python scripts/export_openapi.py

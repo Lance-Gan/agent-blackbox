@@ -11,7 +11,7 @@ import sqlite3
 import ssl
 import threading
 from collections import Counter
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import ip_address
@@ -225,7 +225,8 @@ def handler(merchant: Merchant):
             if name == "payments.refund":
                 # No success or error response. The merchant transaction has already committed.
                 self.close_connection = True
-                self.connection.shutdown(socket.SHUT_RDWR)
+                with suppress(OSError):  # The crash test may already have closed the peer.
+                    self.connection.shutdown(socket.SHUT_RDWR)
                 return
             if rpc_id:
                 self.send(

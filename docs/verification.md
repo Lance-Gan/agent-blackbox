@@ -70,6 +70,7 @@ make check
 make test
 make smoke
 make connectors
+make dispatch
 make clients
 cd web
 npx playwright install chromium

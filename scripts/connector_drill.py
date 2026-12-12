@@ -25,8 +25,8 @@ from blackbox.identity import issue  # noqa: E402
 
 
 @contextmanager
-def process(folder, env, *arguments):
-    child = subprocess.Popen([sys.executable, "-m", "blackbox", *arguments], cwd=folder, env=env)
+def process(folder, env, *arguments, entrypoint=("-m", "blackbox")):
+    child = subprocess.Popen([sys.executable, *entrypoint, *arguments], cwd=folder, env=env)
     try:
         yield child
     finally:
