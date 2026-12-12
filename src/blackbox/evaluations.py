@@ -9,6 +9,7 @@ from pydantic import Field, ValidationError, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import suites
 from .audit import record
 from .config import Settings
 from .db import Database, tenant_for
@@ -25,7 +26,6 @@ from .domain import (
     Verdict,
     digest,
     now_ms,
-    scrub,
     uid,
 )
 from .identity import active_role, human
@@ -33,6 +33,7 @@ from .local_model import EXTRA, TRAIN, LocalPlanner
 from .policy import decide, preflight, simulate
 from .ports import Planner, Refused, Transient
 from .schema import Evaluation
+from .suites import Case, SuiteRef
 from .wire import DocumentError, decode_document
 
 Model = Literal["local-v1", "local-v2", "primary", "candidate"]
@@ -40,27 +41,18 @@ SIDES = ("baseline", "candidate")
 ACTIVE = ("queued", "running")
 
 
-class Case(Contract):
-    title: str = Field(min_length=1, max_length=80)
-    intent: Intent
-    snapshot: Snapshot
-    expected: Verdict
-
-    @model_validator(mode="after")
-    def consistent(self) -> Self:
-        if self.intent.order_id != self.snapshot.order_id:
-            raise ValueError("Expected a snapshot of the same order")
-        return self
-
-
 class Experiment(Contract):
     baseline: Model = "local-v1"
     candidate: Model = "local-v2"
     policy: Policy | None = None
     cases: list[Case] | None = Field(default=None, min_length=1, max_length=32)
+    # Absent in earlier requests. Omit when unused to preserve their idempotency digest.
+    suite_ref: SuiteRef | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def distinct(self) -> Self:
+        if self.cases and self.suite_ref:
+            raise ValueError("Use inline cases or a saved suite revision")
         if self.baseline == self.candidate:
             raise ValueError("Select two distinct versions")
         return self
@@ -121,13 +113,9 @@ def examples() -> list[Case]:
 
 
 def prepare_cases(request: Experiment) -> list[Data]:
-    cases = []
-    for case in request.cases or examples():
-        data = case.model_dump(mode="json")
-        data["title"] = scrub(case.title)[:80] or "[redacted]"
-        data["intent"]["reason"] = scrub(case.intent.reason)[:300] or "[redacted]"
-        cases.append(data)
-    return cases
+    if request.suite_ref:
+        raise ValueError("Stored suites must be resolved inside their tenant transaction")
+    return suites.clean(request.cases or examples())
 
 
 class SuiteDraft(Contract):
@@ -232,11 +220,6 @@ def queue(
         raise Problem("model_unavailable", "Requested model not configured", 422)
     if any(not v.startswith("local-") for v in versions):
         actor.require(Role.ADMIN)  # metered requests and outbound sharing
-    inputs = {
-        "cases": prepare_cases(request),
-        "policy": (request.policy or Policy()).model_dump(mode="json"),
-        "suite": "custom" if request.cases else "refund-safety-v1",
-    }
     # Preserve the idempotency keys of pre-policy experiments.
     key_hash = digest(request.model_dump(exclude={"policy"} if request.policy is None else set()))
     with db.transaction(write=True, tenant=actor.tenant) as session:
@@ -258,6 +241,18 @@ def queue(
             .limit(1)
         ):
             raise Problem("evaluation_busy", "A comparison is already running")
+        inputs: Data = {
+            "policy": (request.policy or Policy()).model_dump(mode="json"),
+            "suite": "custom" if request.cases else "refund-safety-v1",
+        }
+        if request.suite_ref:
+            inputs.update(
+                suite="saved",
+                suite_ref=request.suite_ref.model_dump(mode="json"),
+                cases=suites.resolve(session, actor.tenant, request.suite_ref),
+            )
+        else:
+            inputs["cases"] = prepare_cases(request)
         job = Evaluation(
             id=uid("eval"),
             tenant=actor.tenant,

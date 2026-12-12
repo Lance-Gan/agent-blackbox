@@ -11,7 +11,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import or_, select
 from starlette.concurrency import run_in_threadpool
 
-from . import budgets, evaluations, gates, release
+from . import budgets, evaluations, gates, release, suites
 from . import contracts as views
 from .audit import verify_chain
 from .commands import Commands, approval_for
@@ -659,13 +659,96 @@ def suite(request: Request, actor: Principal) -> Data:
 @router.post(
     "/evaluation-suite/preview",
     tags=["Evaluations"],
-    response_model=list[evaluations.Case],
+    response_model=list[suites.Case],
 )
 def preview_cases(actor: Principal, body: evaluations.SuiteDraft) -> list[Data]:
     """Validate and redact a case array without storing data or running a model."""
     human(actor)
     actor.require(Role.OPERATOR)
     return evaluations.preview(body)
+
+
+@router.post("/evaluation-suite/from-run", tags=["Evaluations"], response_model=suites.Case)
+def case_from_run(request: Request, actor: Principal, body: suites.FromRun) -> Data:
+    """Preview an isolated, manually labelled case without saving or invoking a model."""
+    return suites.from_run(db_for(request), actor, body)
+
+
+@router.post(
+    "/suites",
+    tags=["Evaluations"],
+    status_code=201,
+    response_model=suites.Detail,
+    responses=views.duplicate(suites.Detail),
+)
+def create_suite(
+    request: Request, response: Response, actor: Principal, key: Key, body: suites.NewSuite
+) -> Data:
+    detail, created = suites.save(db_for(request), actor, key, body)
+    if not created:
+        response.status_code = 200
+    return detail
+
+
+@router.post(
+    "/suites/{suite_id}/revisions",
+    tags=["Evaluations"],
+    status_code=201,
+    response_model=suites.Detail,
+    responses=views.duplicate(suites.Detail),
+)
+def revise_suite(
+    request: Request,
+    response: Response,
+    actor: Principal,
+    key: Key,
+    suite_id: Slug,
+    body: suites.Revise,
+) -> Data:
+    detail, created = suites.save(db_for(request), actor, key, body, suite_id)
+    if not created:
+        response.status_code = 200
+    return detail
+
+
+@router.get("/suites", tags=["Evaluations"], response_model=list[suites.Summary])
+def saved_suites(
+    request: Request,
+    actor: Principal,
+    limit: PageSize = 25,
+    before: int | None = Query(None, ge=1, le=2**63 - 1),
+) -> list[Data]:
+    human(actor)
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return suites.list_revisions(session, actor.tenant, limit, before)
+
+
+@router.get(
+    "/suites/{suite_id}/revisions", tags=["Evaluations"], response_model=list[suites.Summary]
+)
+def suite_versions(
+    request: Request,
+    actor: Principal,
+    suite_id: Slug,
+    limit: PageSize = 25,
+    before: int | None = Query(None, ge=1, le=2**63 - 1),
+) -> list[Data]:
+    human(actor)
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return suites.list_revisions(session, actor.tenant, limit, before, suite_id)
+
+
+@router.get("/suites/{suite_id}", tags=["Evaluations"], response_model=suites.Detail)
+def saved_suite(
+    request: Request,
+    actor: Principal,
+    suite_id: Slug,
+    revision: int | None = Query(None, ge=1, le=2_147_483_647),
+) -> Data:
+    human(actor)
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        row = suites.lookup(session, actor.tenant, suite_id, revision)
+        return suites.describe(row, detail=True)
 
 
 @router.get(

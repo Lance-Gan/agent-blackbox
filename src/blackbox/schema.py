@@ -235,3 +235,27 @@ class Evaluation(Base):
     error: Mapped[str | None]
     created_at: Mapped[int] = mapped_column(BigInteger)
     finished_at: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class SuiteRevision(Base):
+    """A frozen set of test inputs. The API can only insert and read revisions."""
+
+    __tablename__ = "suite_revisions"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant", "sequence"], ["events.tenant", "events.sequence"]),
+        UniqueConstraint("tenant", "saved_by", "request_key"),
+        UniqueConstraint("tenant", "sequence"),
+        CheckConstraint("revision > 0 AND case_count BETWEEN 1 AND 32"),
+    )
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    suite_id: Mapped[str] = mapped_column(primary_key=True)
+    revision: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    sequence: Mapped[int] = mapped_column(BigInteger)
+    name: Mapped[str]
+    saved_by: Mapped[str]
+    request_key: Mapped[str]
+    request_hash: Mapped[str] = mapped_column(String(64))
+    case_count: Mapped[int]
+    cases: Mapped[list[Data]] = mapped_column(JSON)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[int] = mapped_column(BigInteger)

@@ -36,6 +36,10 @@ curl --fail-with-body -sS "$base/v1/runs" \
 - `GET /v1/events/stream` 返回 SSE。使用 `Last-Event-ID` 或 `after` 续传。客户端以租户和序号去重。收到 `revoked` 或 401 时重新认证。代理应关闭流式响应缓冲。控制台使用 `?mode=cursor` 合并多次更新，仅收到最新的 `id` 和 `event: cursor`，正文为 `{}`。仅用户身份能订阅此模式，绑定 Agent 的令牌仍可读其授权范围内的默认 `audit` 流。完整归档应使用事件分页或默认流。
 - `POST /v1/runs/{id}/cancel` 仅在跨越写入边界之前有效。
 
+### 把运行整理成回归用例
+
+`POST /v1/evaluation-suite/from-run` 接收 `run_id`、`title`、`reason`、`expected` 和可选的测试 `agent`。返回新用例草稿，不落库。需要有快照的运行及操作员或管理员用户身份。标注人需要独立给出预期判定。详见[版本化测试集](evaluations.md#从历史任务建立回归集)。
+
 ## 3. 处理审批和结果
 
 | 状态 | 调用方动作 |

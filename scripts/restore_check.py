@@ -26,6 +26,7 @@ def fresh_cluster(
     pending: dict,
     submission: dict,
     chain: dict,
+    suite: dict,
 ) -> None:
     if not (
         os.environ.get("COMPOSE_PROJECT_NAME", "").startswith("blackbox-secure-verif")
@@ -141,6 +142,26 @@ def fresh_cluster(
                 assert get("/auth/config") == {"demo": False, "sso": False}
                 assert get("/v1/audit/verify") == chain
                 assert get("/v1/me")["subject"] == "ops-rotation"
+                path = "/v1/suites/" + suite["ref"]["id"]
+                assert get(path)["ref"]["revision"] == 2
+                assert get(path + "?revision=1") == suite
+                assert restored.get(path, headers=other).status_code == 404
+                test = (
+                    restored.post(
+                        "/v1/evaluations",
+                        headers={"Idempotency-Key": "restored-evaluation"},
+                        json={"suite_ref": suite["ref"]},
+                    )
+                    .raise_for_status()
+                    .json()
+                )
+                report = wait_for(restored, "/v1/evaluations/" + test["id"], "status", "completed")
+                assert (
+                    report["dataset"]["suite_ref"] == suite["ref"]
+                    and report["dataset"]["cases"] == suite["cases"]
+                )
+                assert report["summary"]["candidate"]["passed"] == 1
+                print("PASS · independent cluster ran v1 while v2 remained current")
                 assert restored.get("/v1/me", headers=revoked).status_code == 401
                 path = "/v1/runs/" + completed["id"]
                 assert restored.get(path, headers=other).status_code == 404

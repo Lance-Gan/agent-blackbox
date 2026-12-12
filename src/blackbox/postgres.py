@@ -21,6 +21,7 @@ TENANT_TABLES = (
     "events",
     "deliveries",
     "evaluations",
+    "suite_revisions",
 )
 
 
@@ -89,6 +90,7 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
         "GRANT SELECT, INSERT, UPDATE (status, lease, lease_until, finished_at) "
         "ON evaluations TO blackbox_app"
     )
+    conn.execute("GRANT SELECT, INSERT ON suite_revisions TO blackbox_app")
     conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON login_attempts TO blackbox_app")
 
     # PostgreSQL requires some UPDATE privilege to acquire row locks for revalidation.

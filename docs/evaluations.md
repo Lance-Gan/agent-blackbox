@@ -9,6 +9,39 @@
 - 本地模型外部调用成本为零，不包含主机成本。远程价格由 `BB_INPUT_PRICE_PER_MILLION`、`BB_OUTPUT_PRICE_PER_MILLION`、`BB_CANDIDATE_INPUT_PRICE_PER_MILLION` 及 `BB_CANDIDATE_OUTPUT_PRICE_PER_MILLION` 设置，单位为每百万 token 美元。不提供价格或用量时显示未知。成本是估算值。
 - 远程对比需要管理员权限，使用 `primary` 和 `candidate` 两个别名。详见[模型接入](integrations.md)。需要同时设置候选 `BB_CANDIDATE_MODEL`。数据会离开部署环境，应仅使用获准共享的测试输入。
 
+## 从历史任务建立回归集
+
+在本地环境用已经取得订单快照的任务建立回归样本。先记录正确业务规则，再与历史判定比较。历史行为可能就是需要修复的问题，因此平台不会用它自动填写预期结果。
+
+```json
+{
+  "run_id": "run_example",
+  "title": "高额退货应转人工",
+  "reason": "已核对退货，请原路退款",
+  "expected": "approval",
+  "agent": "refund-assistant"
+}
+```
+
+将以上内容发至 `POST /v1/evaluation-suite/from-run`。平台在本地读取当前已保存的快照，保留工具、申请金额、支付金额、已退金额和订单状态，替换订单号、将快照版本设为 1。测试 Agent 默认为 `refund-assistant`，可手填。平台不会复制原始工单说明、提交人、审批意见和回执。请求本身不创建工作流、不访问商户或模型、不保存草稿。没有快照时返回 `409 no_snapshot`。
+
+历史金额和状态组合仍可能识别业务，必要时先编辑草稿。清洗仅覆盖部分常见格式。填入的说明、标题和 Agent 标识应获得内部测试授权。远程评估另需管理员确认外发权限。预算用量属于动态工作区状态，单用例评估不会重建滚动 24 小时内的其他交易。对预算和并发问题请执行[多任务预算实验](refund-budgets.md)。
+
+### 保存和复用版本
+
+| HTTP 操作 | 用途 |
+| --- | --- |
+| `POST /v1/suites` | 用 `{"name":"退货审批","cases":[…]}` 保存 v1。1 至 32 条，提供 `Idempotency-Key` |
+| `POST /v1/suites/{id}/revisions` | 使用新的幂等键，提交 `{"parent":1,"cases":[…]}` 追加 v2。提供完整数组。若父版本已经变化，返回 `409 revision_conflict`，须重新检查差异 |
+| `GET /v1/suites` | 列出每个测试集的最新版本摘要。按保存事件序号倒序，后续页面把末条的 `sequence` 作为 `before`。每页 `limit` 默认 25，最多 200 |
+| `GET /v1/suites/{id}/revisions` | 列出该测试集全部版本，同样支持 `limit` 和 `before` |
+| `GET /v1/suites/{id}?revision=1` | 读取指定版本的 `ref` 和用例。省略版本时读取最新版本 |
+| `POST /v1/evaluations` | 将上一步响应中的整个 `ref` 对象放进 `suite_ref`。不能同时提供 `cases`。两种模型共用当次冻结的用例、版本引用和策略 |
+
+操作员和管理员可以保存，用工作区内的用户身份读取，绑定到 Agent 的凭据不能访问。保存记录与 `suite.saved` 审计事件在同一事务提交。事件保留版本号、数量和名称、用例的摘要。受管 PostgreSQL 的 API 角色只能查询和插入版本，worker 只从评估任务取冻结副本。读取详情和开始新评估前，服务核对保存事件与用例内容。摘要不一致会拒绝执行。这些验证仍依赖可信的迁移和数据库管理权限，详见[离线审计](audit.md)。
+
+版本引用带有用例摘要 `content_hash`。实验报告中的 `dataset_hash` 还覆盖版本引用与本次实验策略，两种摘要不能互换。追加新版不会更改正在运行和已完成的实验。升级时迁移 `0011` 新建专用表，需同步执行受管角色授权。
+
 ## 自定义测试集
 
 可提供 1 至 32 条自定义样本。内置的 16 条示例用于解释与回归，不能代表生产分布。用自己的留出样本复核效果，并重复运行以评估非确定性。使用 `GET /v1/evaluation-suite` 查看完整结构。`POST /v1/evaluation-suite/preview` 接收 `document` 字符串，内容为原始 JSON 数组。平台按原始字段校验并返回经过基础清洗的用例，预览不落库、不调用模型。

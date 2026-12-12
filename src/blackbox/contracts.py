@@ -23,7 +23,8 @@ from .domain import (
     Tool,
     Verdict,
 )
-from .evaluations import Case, Model
+from .evaluations import Model
+from .suites import Case, SuiteRef
 
 
 class FieldError(Contract):
@@ -281,6 +282,7 @@ class EvaluationView(Contract):
 
 class Dataset(Contract):
     suite: str
+    suite_ref: SuiteRef | None = None
     cases: list[Case]
     policy: Policy
     versions: tuple[str, str]

@@ -40,6 +40,14 @@ def verify() -> None:
             assert not session.scalar(
                 text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
             )
+            assert (
+                session.scalar(text("SELECT has_table_privilege('suite_revisions','SELECT')"))
+                is is_api
+            )
+            assert (
+                session.scalar(text("SELECT has_table_privilege('suite_revisions','INSERT')"))
+                is is_api
+            )
             assert set(TENANT_TABLES) == {
                 t.name
                 for t in Base.metadata.tables.values()
@@ -97,6 +105,8 @@ def verify() -> None:
                     )
                 )
         for stmt in (
+            "UPDATE suite_revisions SET name=name WHERE false",
+            "DELETE FROM suite_revisions WHERE false",
             "UPDATE events SET actor=actor WHERE false",
             "DELETE FROM events WHERE false",
             "UPDATE ledger_entries SET version=version WHERE false",

@@ -38,6 +38,48 @@ def bootstrap(tenant: str) -> dict[str, str]:
     return {"Authorization": "Bearer " + value}
 
 
+def save_regression(admin: httpx.Client, source: dict, other: dict) -> dict:
+    case = (
+        admin.post(
+            "/v1/evaluation-suite/from-run",
+            json={
+                "run_id": source["id"],
+                "title": "Escalation above threshold",
+                "reason": "Customer requests refund",
+                "expected": "approval",
+            },
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert case["intent"]["order_id"] != source["intent"]["order_id"]
+    assert source["id"] not in json.dumps(case)
+    saved = (
+        admin.post(
+            "/v1/suites",
+            headers={"Idempotency-Key": "incident-1"},
+            json={"name": "Return ticket regressions", "cases": [case]},
+        )
+        .raise_for_status()
+        .json()
+    )
+    path = "/v1/suites/" + saved["ref"]["id"]
+    assert admin.get(path, headers=other).status_code == 404
+    revised = (
+        admin.post(
+            path + "/revisions",
+            headers={"Idempotency-Key": "revision-2"},
+            json={"parent": 1, "cases": [{**case, "title": "Reviewed threshold"}]},
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert revised["ref"]["revision"] == 2
+    assert admin.get(path + "?revision=1").raise_for_status().json() == saved
+    print("PASS · stored two immutable case revisions and retrieved v1 after editing")
+    return saved
+
+
 def restore(tenant: str, count: int, digest: str) -> bytes:
     archive = execute(
         "database",
@@ -217,6 +259,8 @@ def main() -> None:
                 .json()["workspace"]["confirmed_cents"]
                 == 0
             )
+            assert worker.get("/v1/suites").status_code == 403
+            suite = save_regression(admin, done, second)
             admin.delete("/v1/tokens/" + key).raise_for_status()
             assert worker.get(path).status_code == 401
         chain = admin.get("/v1/audit/verify").raise_for_status().json()
@@ -260,6 +304,7 @@ def main() -> None:
                 pending,
                 submission,
                 checkpoint,
+                suite,
             )
         finally:
             admin.post(pending_path + "/cancel").raise_for_status()

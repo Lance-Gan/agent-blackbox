@@ -54,7 +54,7 @@ Compose 首次启动时生成 3 个独立随机密码。API 与 worker 以 UID 1
 | `blackbox_app` | 单次 API 事务只可见当前工作区。不能新增退款账本、修改订单退款额、写入回执或修改审批证据。持有 SSO 与监控凭据 |
 | `blackbox_worker` | 跨工作区领取任务，执行业务写入。能新增账本，无法更改或删除历史账本，不能读取令牌摘要或修改策略内容。持有外部业务、模型和 Webhook 凭据 |
 
-两个运行角色均不能 UPDATE 或 DELETE 事件。Compose 迁移器为 10 张租户表启用 [PostgreSQL 行级安全策略](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)。API 先按高熵凭据摘要查得工作区并验证身份，业务事务把身份中的租户 ID 写入[事务级配置](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-SET)。无上下文时看不到业务行，连接回池时配置自动清除。跨工作区的身份定位和聚合监控通过两项[限定权限的函数](https://www.postgresql.org/docs/18/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY)实现。登录临时状态和 worker 心跳属于部署层。
+两个运行角色均不能 UPDATE 或 DELETE 事件。Compose 迁移器为 11 张租户表启用 [PostgreSQL 行级安全策略](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)。API 先按高熵凭据摘要查得工作区并验证身份，业务事务把身份中的租户 ID 写入[事务级配置](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-SET)。无上下文时看不到业务行，连接回池时配置自动清除。跨工作区的身份定位和聚合监控通过两项[限定权限的函数](https://www.postgresql.org/docs/18/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY)实现。登录临时状态和 worker 心跳属于部署层。
 
 这层隔离用于防止遗漏查询条件和错写其他工作区。受信任的 API 进程仍可设置租户上下文，worker 需要跨工作区访问队列。RLS 无法抵御运行账号被完全控制或管理员重算审计历史。高隔离需求请使用独立实例、密钥和外部只追加审计存储。自行连接 PostgreSQL 时，单独执行 Alembic 只迁移表结构，需按部署环境配置角色与策略。SQLite 仅执行应用层过滤和外键约束。
 
