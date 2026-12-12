@@ -137,6 +137,47 @@ def check(directory: Path, python: Path, node: Path) -> None:
         assert python_event == ts_event == [delivery, trace[-1]]
         assert cli("deliveries", "--state", "dead") == []
         print("PASS · installed SDKs verify the same signed runtime event")
+        cases = cli(
+            "case-from-run",
+            submitted["id"],
+            "--title",
+            "Refund above threshold",
+            "--reason",
+            "Refund this purchase",
+            "--expected",
+            "approval",
+        )
+        assert cases[0]["intent"]["order_id"].startswith("CASE-")
+        assert "ORD-7829" not in json.dumps(cases) and submitted["id"] not in json.dumps(cases)
+        env["BB_CASES"] = json.dumps(cases)
+        saved = py(
+            "print(json.dumps(bb.create_suite('Customer care',json.loads(os.environ['BB_CASES']),key='save-1')))"
+        )
+        env["BB_SUITE"] = saved["ref"]["id"]
+        newer = js("""
+            const rows=JSON.parse(process.env.BB_CASES);
+            rows[0].title="Approved wording";
+            console.log(JSON.stringify(await bb.reviseSuite(process.env.BB_SUITE,rows,{key:'save-2',parent:1})))
+        """)
+        assert newer["ref"]["revision"] == 2
+        assert cli("suite", env["BB_SUITE"]) == newer
+        assert len(cli("suites", env["BB_SUITE"])) == 2
+        ref = cli("suite", env["BB_SUITE"], "--revision", "1", "--ref")
+        assert ref == saved["ref"]
+        (directory / "case-ref.json").write_text(json.dumps(ref))
+        comparison = cli(
+            "evaluate", "--suite-ref", "case-ref.json", "--key", "run-saved-1", "--wait"
+        )
+        assert comparison["dataset"]["suite_ref"] == ref and comparison["dataset"]["cases"] == cases
+        assert comparison["summary"]["candidate"]["passed"] == 1
+        pinned = js("""
+          const old=await bb.savedSuite(process.env.BB_SUITE,1)
+          console.log(JSON.stringify(await bb.evaluate({key:'run-saved-1',suiteRef:old.ref})))
+        """)
+        assert pinned["id"] == comparison["id"]
+        print(
+            "PASS · CLI labelled an example, Python saved v1, TS added v2 and reran v1 by exact reference"
+        )
         exported = cli("audit-export", "history.ndjson", "--checkpoint", "anchor.json")
         assert exported["valid"] and exported["checked"] >= len(trace)
         events = py("print(json.dumps(next(bb.stream(after=0))))")

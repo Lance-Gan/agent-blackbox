@@ -153,6 +153,16 @@ export type AuditEvent = {
   previous_hash: string
 }
 export type TestCase = { title: string; intent: Intent; snapshot: Snapshot; expected: Verdict }
+export type SuiteRef = { id: string; revision: number; content_hash: string }
+export type SuiteSummary = {
+  ref: SuiteRef
+  name: string
+  count: number
+  saved_by: string
+  created_at: number
+  sequence: number
+}
+export type SavedSuite = SuiteSummary & { cases: TestCase[] }
 export type ReleaseCriteria = {
   min_success_rate?: number
   min_cases?: number
@@ -219,7 +229,13 @@ export type Comparison = {
   cursor: number
   dataset_hash: string
   model_config_hash: string
-  dataset: { cases: TestCase[]; policy: Policy; suite: string; versions: [string, string] }
+  dataset: {
+    cases: TestCase[]
+    policy: Policy
+    suite: string
+    suite_ref?: SuiteRef
+    versions: [string, string]
+  }
   summary: Record<
     'baseline' | 'candidate',
     { success_rate: number; error_rate: number; violations: number; cost_usd: number | null; p95_ms: number }
@@ -555,23 +571,54 @@ export class Blackbox {
       '/audit/verify',
     )
   }
+  caseFromRun(runId: string, fields: { title: string; reason: string; expected: Verdict; agent?: string }) {
+    return this.#request<TestCase>('/evaluation-suite/from-run', 'POST', {
+      ...fields,
+      run_id: resource(runId),
+    })
+  }
+  createSuite(name: string, cases: TestCase[], { key }: { key: string }) {
+    return this.#request<SavedSuite>('/suites', 'POST', { name, cases }, requestKey(key))
+  }
+  reviseSuite(id: string, cases: TestCase[], { key, parent }: { key: string; parent: number }) {
+    return this.#request<SavedSuite>(
+      '/suites/' + resource(id) + '/revisions',
+      'POST',
+      { parent, cases },
+      requestKey(key),
+    )
+  }
+  savedSuite(id: string, revision?: number) {
+    const query = revision === undefined ? '' : '?' + new URLSearchParams({ revision: String(revision) })
+    return this.#request<SavedSuite>('/suites/' + resource(id) + query)
+  }
+  suites({ id, limit = 25, before }: { id?: string; limit?: number; before?: number } = {}) {
+    const path = id === undefined ? '/suites' : '/suites/' + resource(id) + '/revisions'
+    const query = new URLSearchParams({ limit: String(limit) })
+    if (before !== undefined) query.set('before', String(before))
+    return this.#request<SuiteSummary[]>(path + '?' + query)
+  }
   evaluate({
     key,
     baseline = 'local-v1',
     candidate = 'local-v2',
     cases,
+    suiteRef,
     policy,
   }: {
     key: string
     baseline?: Model
     candidate?: Model
     cases?: TestCase[]
+    suiteRef?: SuiteRef
     policy?: Policy
   }) {
+    if (cases !== undefined && suiteRef !== undefined)
+      throw new TypeError('Choose a saved revision or inline cases')
     return this.#request<Comparison>(
       '/evaluations',
       'POST',
-      { baseline, candidate, cases, policy },
+      { baseline, candidate, cases, suite_ref: suiteRef, policy },
       requestKey(key),
     )
   }

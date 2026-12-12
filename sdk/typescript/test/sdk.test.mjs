@@ -169,3 +169,29 @@ test('search keeps sensitive terms out of the URL and preserves the seek cursor'
   assert.equal((await client.searchRuns(query)).next_cursor, null)
   for (const limit of [0, 201, 1.5]) assert.throws(() => client.searchRuns({ limit }), RangeError)
 })
+
+test('an experiment references the reviewed suite revision, even if a newer one exists', async () => {
+  const suiteRef = { id: 'suite_1', revision: 7, content_hash: 'a'.repeat(64) }
+  const client = new Blackbox({
+    baseUrl,
+    demo: true,
+    fetch: async (url, opt) => {
+      if (opt.method === 'GET') {
+        assert.equal(url, baseUrl + '/v1/suites/suite_1?revision=7')
+        return Response.json({ ref: suiteRef })
+      }
+      assert.equal(url, baseUrl + '/v1/evaluations')
+      assert.deepEqual(JSON.parse(opt.body), {
+        baseline: 'local-v1',
+        candidate: 'local-v2',
+        suite_ref: suiteRef,
+      })
+      return Response.json({ dataset: { suite_ref: suiteRef } })
+    },
+  })
+  const { ref } = await client.savedSuite('suite_1', 7)
+  assert.deepEqual((await client.evaluate({ key: 'run-7', suiteRef: ref })).dataset.suite_ref, suiteRef)
+  assert.throws(() => client.evaluate({ key: 'run', cases: [], suiteRef }))
+  assert.throws(() => client.savedSuite('../other', 1))
+  assert.throws(() => client.suites({ id: '' }))
+})

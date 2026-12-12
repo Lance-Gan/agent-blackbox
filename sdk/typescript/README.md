@@ -21,6 +21,20 @@ console.log(result.status, result.approval_id)
 
 自托管使用 `token` 替换 `demo`。令牌只从受信任的服务端环境注入。金额单位为分，重试相同业务请求时保留 `key`。收到待审批或待核对状态后等待独立处理。订阅事件时使用 `for await (const item of client.stream({after, signal}))`，断线后用最后收到的 sequence 恢复。
 
+可从带快照的历史任务建立[版本化回归集](../../docs/evaluations.md#从历史任务建立回归集)。以下流程分开创建本地平台的草稿、保存版本与提交评估。检查测试输入后再保存和使用。
+
+```ts
+const item = await client.caseFromRun(job.id, {
+  title: '高额退款', reason: '申请原路退回款项', expected: 'approval',
+})
+const saved = await client.createSuite('退货审批', [item], { key: 'save-v1' })
+const first = await client.savedSuite(saved.ref.id, 1)
+const experiment = await client.evaluate({ key: 'compare-v1', suiteRef: first.ref })
+console.log(experiment.dataset.suite_ref)
+```
+
+`client.reviseSuite(id, cases, { parent: 1, key: 'save-v2' })` 追加新版本。`client.suites()` 返回每个测试集的最新版本，`client.suites({ id })` 列出该测试集的历史。两种列表都可使用 `before` 传入上一页末条的 `sequence` 继续查询。
+
 `await client.searchRuns({ q: 'ORD-7829', sandbox: false, limit: 10 })` 返回 `items` 和 `next_cursor`。保留查询条件并传入 `before: page.next_cursor` 读取下一页，遇到 `null` 时停止。搜索文本只进入 POST 正文。
 
 `client.events({runId, after, through, search})` 读取一页。`for await (const item of client.history({runId}))` 按时间顺序读取截至开始时最后一个可见序号的完整历史。筛选后的序号不一定连续。

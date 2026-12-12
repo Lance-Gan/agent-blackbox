@@ -156,7 +156,9 @@ def arguments() -> argparse.ArgumentParser:
     assess.add_argument("--key", required=True)
     assess.add_argument("--baseline", default="local-v1")
     assess.add_argument("--candidate", default="local-v2")
-    assess.add_argument("--cases", type=Path, help="JSON array of custom cases")
+    inputs = assess.add_mutually_exclusive_group()
+    inputs.add_argument("--cases", type=Path, help="JSON array of custom cases")
+    inputs.add_argument("--suite-ref", type=Path, help="JSON with id, revision and content_hash")
     assess.add_argument("--wait", action="store_true")
     assess.add_argument(
         "--policy", type=Path, help="Isolated JSON policy, never changes workspace settings"
@@ -179,7 +181,31 @@ def arguments() -> argparse.ArgumentParser:
     pin.add_argument("evaluation")
     for name, kind in RELEASE_POLICY.items():
         pin.add_argument("--" + name.replace("_", "-"), type=kind)
-    commands.add_parser("suite", help="Print the default cases")
+    suite = commands.add_parser("suite", help="Print default cases or one saved suite")
+    suite.add_argument("id", nargs="?")
+    suite.add_argument("--revision", type=int)
+    suite.add_argument(
+        "--ref", action="store_true", help="Output only the reference for evaluate --suite-ref"
+    )
+    saved = commands.add_parser("suites", help="List latest suites or one suite's revisions")
+    saved.add_argument("id", nargs="?")
+    saved.add_argument("--limit", type=int, default=25)
+    saved.add_argument("--before", type=int)
+    draft = commands.add_parser("case-from-run", help="Print a single-case array without saving")
+    draft.add_argument("run")
+    draft.add_argument("--title", required=True)
+    draft.add_argument("--reason", required=True, help="New test wording without customer details")
+    draft.add_argument("--expected", required=True, choices=["allow", "approval", "deny"])
+    draft.add_argument("--agent", default="refund-assistant")
+    for operation in ("suite-create", "suite-revise"):
+        command = commands.add_parser(operation)
+        if operation == "suite-create":
+            command.add_argument("--name", required=True)
+        else:
+            command.add_argument("id")
+            command.add_argument("--parent", type=int, required=True)
+        command.add_argument("--cases", type=Path, required=True)
+        command.add_argument("--key", required=True)
     commands.add_parser("stop-evaluation").add_argument("evaluation")
     commands.add_parser("report").add_argument("evaluation")
     return root
@@ -254,7 +280,31 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
     if verb == "policy-apply":
         body = load_document(args.file)
         return client.update_policy(body["policy"], revision=body["revision"])
+    if verb == "case-from-run":
+        return [
+            client.case_from_run(
+                args.run,
+                title=args.title,
+                reason=args.reason,
+                expected=args.expected,
+                agent=args.agent,
+            )
+        ]
+    if verb in ("suite-create", "suite-revise"):
+        entries = load_document(args.cases)
+        if not isinstance(entries, list):
+            raise ValueError("--cases expects a JSON array")
+        if verb == "suite-create":
+            return client.create_suite(args.name, entries, key=args.key)
+        return client.revise_suite(args.id, entries, key=args.key, parent=args.parent)
+    if verb == "suites":
+        return client.suites(args.id, limit=args.limit, before=args.before)
     if verb == "suite":
+        if args.id:
+            saved = client.saved_suite(args.id, revision=args.revision)
+            return saved["ref"] if args.ref else saved
+        if args.ref or args.revision is not None:
+            raise ValueError("A suite ID is required for --revision or --ref")
         return client.evaluation_suite()["cases"]
     if verb == "stop-evaluation":
         return client.cancel_evaluation(args.evaluation)
@@ -274,6 +324,11 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         cases = load_document(args.cases) if args.cases else None
         if args.cases and not isinstance(cases, list):
             raise ValueError("--cases expects a JSON array")
+        ref = load_document(args.suite_ref) if args.suite_ref else None
+        if args.suite_ref and (
+            not isinstance(ref, dict) or set(ref) != {"id", "revision", "content_hash"}
+        ):
+            raise ValueError("--suite-ref expects id, revision and content_hash")
         policy = load_document(args.policy) if args.policy else None
         if args.policy and not isinstance(policy, dict):
             raise ValueError("--policy expects a JSON policy object")
@@ -283,6 +338,7 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
             baseline=args.baseline,
             candidate=args.candidate,
             cases=cases,
+            suite_ref=ref,
             policy=policy,
         )
         deadline = time.monotonic() + args.timeout

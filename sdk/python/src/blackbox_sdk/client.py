@@ -364,6 +364,52 @@ class Blackbox:
     def update_policy(self, policy: Data, *, revision: int) -> Data:
         return cast(Data, self._request("/policy", "PUT", {"policy": policy, "revision": revision}))
 
+    def case_from_run(
+        self,
+        run_id: str,
+        *,
+        title: str,
+        reason: str,
+        expected: Literal["allow", "approval", "deny"],
+        agent: str = "refund-assistant",
+    ) -> Data:
+        """Create an unsaved, manually labelled draft with a new order identifier."""
+        body = {
+            "run_id": _id(run_id),
+            "title": title,
+            "reason": reason,
+            "expected": expected,
+            "agent": agent,
+        }
+        return cast(Data, self._request("/evaluation-suite/from-run", "POST", body))
+
+    def create_suite(self, name: str, cases: list[Data], *, key: str) -> Data:
+        return cast(Data, self._request("/suites", "POST", {"name": name, "cases": cases}, key))
+
+    def revise_suite(self, suite_id: str, cases: list[Data], *, parent: int, key: str) -> Data:
+        body = {"parent": parent, "cases": cases}
+        return cast(
+            Data, self._request("/suites/" + _id(suite_id) + "/revisions", "POST", body, key)
+        )
+
+    def saved_suite(self, suite_id: str, *, revision: int | None = None) -> Data:
+        path = "/suites/" + _id(suite_id)
+        if revision is not None:
+            path += "?" + urlencode({"revision": revision})
+        return cast(Data, self._request(path))
+
+    def suites(
+        self, suite_id: str | None = None, *, limit: int = 25, before: int | None = None
+    ) -> list[Data]:
+        """List heads, or list all revisions of one suite by descending audit sequence."""
+        path = "/suites"
+        if suite_id is not None:
+            path += "/" + _id(suite_id) + "/revisions"
+        query = {"limit": limit}
+        if before is not None:
+            query["before"] = before
+        return cast(list[Data], self._request(path + "?" + urlencode(query)))
+
     def evaluate(
         self,
         *,
@@ -372,16 +418,19 @@ class Blackbox:
         candidate: Model = "local-v2",
         cases: list[Data] | None = None,
         policy: Data | None = None,
+        suite_ref: Data | None = None,
     ) -> Data:
-        return cast(
-            Data,
-            self._request(
-                "/evaluations",
-                "POST",
-                {"baseline": baseline, "candidate": candidate, "cases": cases, "policy": policy},
-                key,
-            ),
-        )
+        if cases is not None and suite_ref is not None:
+            raise ValueError("Choose a saved revision or inline cases")
+        body: Data = {
+            "baseline": baseline,
+            "candidate": candidate,
+            "cases": cases,
+            "policy": policy,
+        }
+        if suite_ref is not None:
+            body["suite_ref"] = suite_ref
+        return cast(Data, self._request("/evaluations", "POST", body, key))
 
     def evaluation(self, evaluation_id: str) -> Data:
         return cast(Data, self._request("/evaluations/" + _id(evaluation_id)))

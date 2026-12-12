@@ -33,6 +33,31 @@ blackbox --demo audit-export history.ndjson --checkpoint head.json
 blackbox audit-check history.ndjson --checkpoint head.json
 ```
 
+## 复用已审核的回归用例
+
+从有订单快照的运行生成单条用例数组。先检查金额、状态和说明是否适合共享。批准的历史操作不代表正确的测试标签。
+
+```sh
+blackbox --demo case-from-run "$RUN_ID" --title "超限应审批" --reason "已核对退货，申请原路退款" --expected approval > cases.json
+blackbox --demo suite-create --cases cases.json --name "退货审批" --key regression-1
+blackbox --demo suites
+blackbox --demo suite "$SUITE_ID" --revision 1 --ref > reviewed.json
+blackbox --demo evaluate --key run-v1 --suite-ref reviewed.json --wait
+```
+
+修改数组后用 `blackbox --demo suite-revise "$SUITE_ID" --cases cases.json --parent 1 --key regression-2` 追加版本。`blackbox --demo suites "$SUITE_ID"` 列出历史。保留 `reviewed.json` 可以始终复跑 v1。
+
+```python
+case = client.case_from_run(run["id"], title="高额退货", reason="请原路退款", expected="approval")
+saved = client.create_suite("售后回归", [case], key="save-1")
+job = client.evaluate(key="compare-1", suite_ref=saved["ref"])
+print(job["dataset"]["suite_ref"])
+```
+
+`client.saved_suite(id, revision=1)` 读取指定版本，`client.revise_suite(id, cases, parent=1, key="update-2")` 追加完整数组。`client.suites()` 列出最近的测试集，传入 ID 时列出该测试集的历史。详见[版本与摘要](../../docs/evaluations.md#保存和复用版本)。
+
+## 查询与导出
+
 `client.search_runs("ORD-7829", sandbox=False, limit=10)` 返回 `items` 和 `next_cursor`。继续翻页时保留筛选条件并传入 `before=page["next_cursor"]`。游标为空时停止。CLI 支持 `--before` 传游标 JSON，`blackbox search -` 从标准输入读取一行，方便避免把敏感订单号写到命令行历史中。
 
 `client.history(run_id)` 捕获开始时可见的最后序号，然后按时间顺序逐页返回事件。`blackbox trace` 输出相同范围的 JSON 数组。对长期运行的大型工作区，建议使用 `client.history()` 迭代器或离线归档命令以避免在内存中累积完整历史。
