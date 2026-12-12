@@ -166,6 +166,11 @@ def config_hash(config: Settings, tenant: str, versions: tuple[str, str]) -> str
     return digest(
         {
             "models": [(name, models.get(name)) for name in versions],
+            **(
+                {"targets": [config.evaluation_target(tenant, name) for name in versions]}
+                if external
+                else {}
+            ),
             "algorithm": "tfidf-1.1",
             "corpus": [TRAIN, EXTRA],
             "endpoint": config.model_url if external else None,
@@ -263,6 +268,7 @@ def queue(
             baseline=request.baseline,
             candidate=request.candidate,
             model_config_hash=config_hash(config, actor.tenant, versions),
+            candidate_target=config.evaluation_target(actor.tenant, request.candidate),
             dataset={**inputs, "versions": [models[v] for v in versions]},
             dataset_hash=digest(inputs),
             status="queued",
@@ -355,6 +361,7 @@ def completion_evidence(job: Evaluation) -> Data:
     return {
         "evaluation_id": job.id,
         "models": [job.baseline, job.candidate],
+        **({"candidate_target": job.candidate_target} if job.candidate_target else {}),
         "versions": job.dataset["versions"],
         "model_config_hash": job.model_config_hash,
         "summary": job.summary,
@@ -414,10 +421,19 @@ class Lab:
             if job.recoveries > 3:
                 self._fail(session, job, "lease.exhausted")
                 return None
-            if config_hash(self.config, job.tenant, versions) != job.model_config_hash or not all(
-                v in self.planners for v in versions
+            if (
+                config_hash(self.config, job.tenant, versions) != job.model_config_hash
+                or job.candidate_target != self.config.evaluation_target(job.tenant, job.candidate)
+                or not all(v in self.planners for v in versions)
             ):
                 self._fail(session, job, "model.changed")
+                return None
+            inputs = {key: value for key, value in job.dataset.items() if key != "versions"}
+            models = models_for(self.config, job.tenant)
+            if digest(inputs) != job.dataset_hash or job.dataset.get("versions") != [
+                models.get(v) for v in versions
+            ]:
+                self._fail(session, job, "evaluation.changed")
                 return None
             job.lease = uid("evallease")
             job.lease_until = now_ms() + max(60_000, self.config.lease_ms)

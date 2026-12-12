@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Data = dict[str, Any]
+Hash = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$")]
 IdempotencyKey = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")]
 Money = Annotated[int, Field(ge=0, le=1_000_000_000, strict=True)]

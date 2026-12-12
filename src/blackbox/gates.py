@@ -6,8 +6,7 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from .audit import event_body
-from .contracts import Hash
-from .domain import Contract, Problem, Slug, digest
+from .domain import Contract, Hash, Problem, Slug, digest
 from .evaluations import SIDES, aggregate, completion_evidence, lookup
 from .schema import Evaluation, Event
 
@@ -47,6 +46,7 @@ class GateResult(Contract):
     results_hash: Hash
     event_sequence: int
     event_hash: Hash
+    candidate_target: Hash | None
 
 
 def _evidence(session: Session, job: Evaluation) -> Event:
@@ -150,4 +150,5 @@ def assess(session: Session, tenant: str, evaluation_id: str, criteria: Criteria
         results_hash=event.data["results_hash"],
         event_sequence=event.sequence,
         event_hash=event.hash,
+        candidate_target=job.candidate_target,
     )

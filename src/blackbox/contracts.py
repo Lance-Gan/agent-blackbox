@@ -1,14 +1,13 @@
 """Closed response contracts. Never serialize ORM objects or service credentials."""
 
-from typing import Annotated, Any, Literal
-
-from pydantic import Field
+from typing import Any, Literal
 
 from .domain import (
     Contract,
     Data,
     Decision,
     Fault,
+    Hash,
     Intent,
     Policy,
     Proposal,
@@ -22,8 +21,6 @@ from .domain import (
     Verdict,
 )
 from .evaluations import Case, Model
-
-Hash = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 
 class FieldError(Contract):

@@ -38,6 +38,7 @@ from .identity import active_role
 from .local_model import LocalPlanner
 from .policy import decide, preflight, simulate
 from .ports import BusinessConnector, Planner, Refused, Transient, Uncertain
+from .release import inspect_release
 from .schema import Approval, Run, Tenant
 from .telemetry import heartbeat
 
@@ -141,15 +142,15 @@ class Worker:
             return "credential.inactive"
         if not run.sandbox and self.config.target(run.tenant) != run.target:
             return "connector.changed"
-        if (
-            run.model == "remote"
-            and run.step in (Step.OBSERVE, Step.PLAN)
-            and (
-                not run.planner_target
-                or run.planner_target != self.config.planner_target(run.tenant)
-            )
-        ):
-            return "model.changed"
+        if run.model == "remote":
+            if not run.planner_target or run.planner_target != self.config.planner_target(
+                run.tenant
+            ):
+                return "model.changed"
+            if self.config.model_release_required:
+                release = inspect_release(session, self.config, workspace)
+                if not release.allowed:
+                    return release.reason or "model.unavailable"
         return preflight(Intent.model_validate(run.intent), Policy.model_validate(workspace.policy))
 
     def _prepare(self, run: Run) -> Observation:
@@ -387,6 +388,18 @@ class Worker:
             require_credential=self.config.mode == "self-hosted",
         )
         run.decision = gate.result.model_dump(mode="json")
+        if (
+            gate.action in ("dispatch", "ledger")
+            and run.model == "remote"
+            and self.config.model_release_required
+        ):
+            # Order and reviewer locks may have waited past the evidence deadline.
+            release = inspect_release(session, self.config, workspace)
+            if not release.allowed:
+                invalidate(session, run)
+                finish(run, Status.BLOCKED, release.reason or "model.unavailable")
+                self._event(session, run, "policy.blocked", rule=run.error)
+                return False
         if gate.action == "integrity":
             finish(run, Status.BLOCKED, "approval.integrity")
             self._event(session, run, "policy.blocked", rule=run.error, output=run.decision)

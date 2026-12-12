@@ -12,10 +12,10 @@ from sqlalchemy import or_, select
 from starlette.concurrency import run_in_threadpool
 
 from . import contracts as views
-from . import evaluations, gates
+from . import evaluations, gates, release
 from .audit import verify_chain
 from .commands import Commands, approval_for
-from .config import Settings
+from .config import ReleasePin, ReleasePolicy, Settings
 from .db import Database, tenant_for
 from .domain import (
     Actor,
@@ -654,3 +654,26 @@ def release_check(
     human(actor)
     with db_for(request).transaction(tenant=actor.tenant) as session:
         return gates.assess(session, actor.tenant, evaluation_id, body)
+
+
+@router.get("/model-release", tags=["Governance"], response_model=release.ReleaseStatus)
+def model_release(request: Request, actor: Principal) -> release.ReleaseStatus:
+    """Inspect the effective remote planner admission decision for this workspace."""
+    human(actor)
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return release.inspect_release(
+            session, config_for(request), tenant_for(session, actor.tenant)
+        )
+
+
+@router.post(
+    "/evaluations/{evaluation_id}/release-pin", tags=["Evaluations"], response_model=ReleasePin
+)
+def propose_release(
+    request: Request, actor: Principal, evaluation_id: Slug, body: ReleasePolicy
+) -> ReleasePin:
+    """Export a reviewed evidence proposal. This never changes a deployment or calls a model."""
+    human(actor)
+    actor.require(Role.ADMIN)
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return release.create_pin(session, actor.tenant, evaluation_id, body)

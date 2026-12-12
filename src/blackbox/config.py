@@ -7,7 +7,25 @@ from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
-from .domain import Slug, digest
+from .domain import Contract, Hash, Slug, digest
+from .model_contract import PLANNING_REQUEST
+
+
+class ReleasePolicy(Contract):
+    max_age_seconds: int = Field(default=604800, ge=60, le=7776000, strict=True)
+    min_cases: int = Field(default=16, ge=1, le=32, strict=True)
+    min_model_calls: int = Field(default=10, ge=1, le=32, strict=True)
+    min_success_rate: float = Field(default=0.95, ge=0, le=1, strict=True)
+    max_p95_ms: float | None = Field(default=None, ge=0, strict=True, allow_inf_nan=False)
+    max_cost_usd: float | None = Field(default=None, ge=0, strict=True, allow_inf_nan=False)
+
+
+class ReleasePin(ReleasePolicy):
+    """Out-of-band trust anchor set by the deployment owner."""
+
+    evaluation_id: Slug
+    event_hash: Hash
+    dataset_hash: Hash
 
 
 class Settings(BaseSettings):
@@ -46,10 +64,12 @@ class Settings(BaseSettings):
     model_key: SecretStr | None = None
     model_name: str | None = None
     candidate_model: str | None = None
-    input_price_per_million: float = Field(default=0, ge=0)
-    output_price_per_million: float = Field(default=0, ge=0)
-    candidate_input_price_per_million: float = Field(default=0, ge=0)
-    candidate_output_price_per_million: float = Field(default=0, ge=0)
+    model_release_required: bool = False
+    model_release: ReleasePin | None = None
+    input_price_per_million: float = Field(default=0, ge=0, allow_inf_nan=False)
+    output_price_per_million: float = Field(default=0, ge=0, allow_inf_nan=False)
+    candidate_input_price_per_million: float = Field(default=0, ge=0, allow_inf_nan=False)
+    candidate_output_price_per_million: float = Field(default=0, ge=0, allow_inf_nan=False)
     metrics_token: SecretStr | None = None
     max_active_runs: int = Field(default=250, ge=1, le=50000)
     oidc_issuer: str | None = None
@@ -143,6 +163,10 @@ class Settings(BaseSettings):
             raise ValueError("Configure webhook secret (at least 32 characters)")
         if self.model_url and not (self.model_name and (self.managed_api or self.model_key)):
             raise ValueError("Configure model name and key")
+        if self.model_release_required and not self.model_url:
+            raise ValueError("A release requirement needs a remote model")
+        if self.model_release and not self.model_release_required:
+            raise ValueError("Enable model_release_required before supplying release evidence")
         return self
 
     def target(self, tenant: str) -> str:
@@ -150,10 +174,45 @@ class Settings(BaseSettings):
             return "ledger"
         return self.connector + ":" + digest(self.connector_url)[:24]
 
+    def evaluation_target(self, tenant: str, version: str) -> str | None:
+        """Bind concrete routing, estimated costs and request format across alias promotion."""
+        if (
+            version not in ("primary", "candidate")
+            or not self.model_url
+            or self.integration_tenant != tenant
+        ):
+            return None
+        candidate = version == "candidate"
+        model = self.candidate_model if candidate else self.model_name
+        if not model:
+            return None
+        return digest(
+            {
+                "tenant": tenant,
+                "endpoint": self.model_url,
+                "model": model,
+                "request": PLANNING_REQUEST,
+                "input": "intent-and-order-v1",
+                "input_rate": self.candidate_input_price_per_million
+                if candidate
+                else self.input_price_per_million,
+                "output_rate": self.candidate_output_price_per_million
+                if candidate
+                else self.output_price_per_million,
+            }
+        )
+
     def planner_target(self, tenant: str) -> str | None:
         if not self.model_url or not self.model_name or self.integration_tenant != tenant:
             return None
         # Secrets can rotate without silently rerouting already queued order data.
+        if self.model_release_required:
+            return digest(
+                {
+                    "target": self.evaluation_target(tenant, "primary"),
+                    "release": self.model_release.model_dump() if self.model_release else None,
+                }
+            )
         return digest({"tenant": tenant, "endpoint": self.model_url, "model": self.model_name})
 
     def webhook(self, tenant: str) -> str | None:

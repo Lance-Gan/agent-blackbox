@@ -24,6 +24,7 @@ from .domain import (
     uid,
 )
 from .evidence import matches, reviewer_binding
+from .release import inspect_release
 from .schema import Approval, Order, Run, Tenant
 
 
@@ -93,7 +94,7 @@ class Commands:
         )
         with self.db.transaction(write=True, tenant=actor.tenant) as session:
             # Serialize submissions per tenant so concurrent retries see the same outcome.
-            tenant_for(session, actor.tenant, lock=True)
+            workspace = tenant_for(session, actor.tenant, lock=True)
             prior = session.scalar(
                 select(Run).where(
                     Run.tenant == actor.tenant,
@@ -152,6 +153,12 @@ class Commands:
                 created_at=now,
                 updated_at=now,
             )
+            release = (
+                inspect_release(session, self.config, workspace)
+                if model == "remote" and self.config.model_release_required
+                else None
+            )
+            refused = release is not None and not release.allowed
             session.add(run)
             session.flush()
             record(
@@ -166,11 +173,27 @@ class Commands:
                     "target": target,
                     "model": model,
                     "planner_target": binding,
+                    **(
+                        {
+                            "release": {
+                                "state": release.state,
+                                "evaluation_id": release.pin.evaluation_id if release.pin else None,
+                                "event_hash": release.pin.event_hash if release.pin else None,
+                            }
+                        }
+                        if release
+                        else {}
+                    ),
                     "fault": fault,
                 },
                 run=run,
-                webhook=self.config.webhook(run.tenant) if not sandbox else None,
+                webhook=self.config.webhook(run.tenant) if not sandbox and not refused else None,
             )
+            if release is not None and refused:
+                finish(run, Status.BLOCKED, release.reason or "model.unavailable")
+                record(
+                    session, run.tenant, "policy.blocked", "runtime", {"rule": run.error}, run=run
+                )
             return run, True
 
     def review(self, actor: Actor, approval_id: str, choice: DecisionInput) -> Run:
