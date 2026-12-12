@@ -46,7 +46,18 @@ test('two browser identities submit, review, verify and sign out independently',
     await page.getByRole('button', { name: '提交任务' }).click()
     await expect(page.getByRole('heading', { name: '等待人工审批' })).toBeVisible()
     await page.getByRole('button', { name: '查看审批依据' }).click()
-    await expect(page.getByRole('button', { name: '批准并继续' })).toHaveCount(0)
+    const readonly = page.getByRole('dialog')
+    await expect(readonly).toContainText('提交人不能审批自己的任务')
+    await expect(readonly).toContainText('¥3,500')
+    await expect(readonly.getByRole('button', { name: '批准并继续' })).toHaveCount(0)
+    await expect(readonly.getByRole('button', { name: '拒绝' })).toHaveCount(0)
+    const pending = await (await page.request.get('/v1/approvals?state=pending')).json()
+    const direct = await page.request.post('/v1/approvals/' + pending[0].id + '/decision', {
+      headers: { Origin: baseURL, 'X-Blackbox-Client': 'console' },
+      data: { decision: 'approve', fingerprint: pending[0].fingerprint },
+    })
+    expect(direct.status()).toBe(403)
+    expect((await direct.json()).code).toBe('forbidden')
     await page.getByRole('button', { name: '关闭对话框' }).click()
     await reviewer.getByRole('link', { name: '审批中心' }).click()
     await reviewer.getByRole('button', { name: '审核操作' }).click()

@@ -268,7 +268,7 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
     })
   }
   return (
-    <Modal title="审核退款操作" onClose={close} subtitle={shortId(id)}>
+    <Modal title={enabled ? '审核退款操作' : '查看审批依据'} onClose={close} subtitle={shortId(id)}>
       {approval.error ? (
         <div className="modal-content">
           <ErrorNote error={approval.error} />
@@ -338,15 +338,19 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
             <button className="btn" onClick={close}>
               返回
             </button>
-            <span className="spacer" />
-            <button className="btn destructive" disabled={!enabled || busy} onClick={() => submit('reject')}>
-              <X size={15} />
-              拒绝
-            </button>
-            <button className="btn primary" disabled={!enabled || busy} onClick={() => submit('approve')}>
-              <ShieldCheck size={16} />
-              批准并继续
-            </button>
+            {enabled && (
+              <>
+                <span className="spacer" />
+                <button className="btn destructive" disabled={busy} onClick={() => submit('reject')}>
+                  <X size={15} />
+                  拒绝
+                </button>
+                <button className="btn primary" disabled={busy} onClick={() => submit('approve')}>
+                  <ShieldCheck size={16} />
+                  批准并继续
+                </button>
+              </>
+            )}
           </footer>
         </>
       )}
