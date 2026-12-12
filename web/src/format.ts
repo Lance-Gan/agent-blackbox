@@ -1,0 +1,163 @@
+import type { Fault, Role, Run, Status, Tool, Verdict } from './types'
+
+export const statuses: Record<Status, string> = {
+  queued: '排队中',
+  running: '执行中',
+  retrying: '重试中',
+  awaiting_approval: '待审批',
+  succeeded: '已完成',
+  blocked: '已拦截',
+  failed: '执行失败',
+  rejected: '已拒绝',
+  expired: '已过期',
+  cancelled: '已取消',
+  needs_reconciliation: '待核对',
+}
+export const tones: Record<Status, string> = {
+  queued: 'blue',
+  running: 'blue',
+  retrying: 'amber',
+  awaiting_approval: 'amber',
+  succeeded: 'green',
+  blocked: 'red',
+  failed: 'red',
+  rejected: 'red',
+  expired: 'gray',
+  cancelled: 'gray',
+  needs_reconciliation: 'amber',
+}
+export const tools: Record<Tool, string> = {
+  'payments.refund': '订单退款',
+  'orders.lookup': '查询订单',
+  'records.delete': '删除记录',
+  'data.export': '导出客户数据',
+}
+export const roles: Record<Role, string> = {
+  admin: '管理员',
+  viewer: '观察员',
+  reviewer: '审批人',
+  operator: '操作员',
+}
+export const faults: Record<Fault, string> = {
+  none: '正常执行',
+  timeout_once: '首次查询超时',
+  timeout_always: '持续查询超时',
+  order_frozen: '冻结订单',
+  verify_mismatch: '回执金额不符',
+}
+export const verdicts: Record<Verdict, string> = { allow: '允许', deny: '拒绝', approval: '需审批' }
+export const events: Record<string, string> = {
+  'run.queued': '接收任务',
+  'order.read': '读取订单与支付记录',
+  'plan.created': '生成工具调用提议',
+  'policy.checked': '策略判定',
+  'policy.blocked': '策略拦截',
+  'policy.updated': '更新安全策略',
+  'policy.changed': '重新检查策略',
+  'simulation.completed': '完成隔离模拟',
+  'approval.requested': '发起人工审批',
+  'approval.approved': '审批通过',
+  'approval.rejected': '审批拒绝',
+  'approval.expired': '审批过期',
+  'gateway.executed': '网关执行退款',
+  'gateway.dispatched': '派发外部操作',
+  'gateway.responded': '接收外部回执',
+  'gateway.response_unknown': '等待外部回执',
+  'run.succeeded': '结果核验完成',
+  'run.failed': '执行失败',
+  'run.cancelled': '取消任务',
+  'lease.recovered': '恢复中断任务',
+  'step.retry': '安排失败重试',
+  'evidence.changed': '审批依据变更',
+  'sandbox.applied': '写入沙箱副本',
+  'verification.uncertain': '回执待核对',
+  'reconciliation.requested': '请求重新核对',
+  'evaluation.queued': '开始版本评估',
+  'evaluation.completed': '评估完成',
+  'evaluation.failed': '评估失败',
+  'evaluation.cancelled': '取消评估',
+  'token.issued': '创建访问令牌',
+  'token.revoked': '撤销访问令牌',
+  'session.issued': '建立登录会话',
+  'session.revoked': '结束登录会话',
+  'webhook.requeued': '重新投递事件',
+}
+const rules: Record<string, string> = {
+  'agent.not_allowed': 'Agent 未获得执行许可',
+  'tool.denied': '工具不在许可范围内',
+  'plan.outside_intent': '模型提议与授权请求不一致',
+  'payment.insufficient': '申请金额超过可退余额',
+  'order.unavailable': '订单已冻结或关闭',
+  'order.not_found': '找不到对应订单',
+  'runtime.suspended': '工作区已暂停执行',
+  'refund.hard_limit': '累计退款超过硬上限',
+  'refund.approval_required': '累计金额超出自动退款额度',
+  'refund.within_limit': '额度范围内，允许自动执行',
+  'read.only': '只读查询',
+  'approval.rejected': '审批人拒绝了操作',
+  'evidence.changed': '订单或策略已变更，需再次审批',
+  'receipt.mismatch': '实际回执与预期不符',
+  'approval.expired': '审批超时',
+  'receipt.not_found': '无法确认退款结果，请核对回执',
+  'intent.conflicting_instructions': '工单明确要求不退款，与提交操作冲突',
+  'order.timeout': '订单查询超时',
+  'credential.inactive': '执行凭据已失效',
+  'provider.timeout': '外部服务连接超时',
+  'model.invalid_call': '模型未生成有效的工具提议',
+}
+export function explain(rule?: string | null) {
+  return rule ? (rules[rule] ?? rule) : '暂无判定'
+}
+export function money(cents: number, compact = false) {
+  return (
+    '¥' +
+    (cents / 100).toLocaleString('zh-CN', {
+      minimumFractionDigits: compact && cents % 100 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    })
+  )
+}
+export function clock(ms: number, full = false) {
+  const d = new Date(ms)
+  const parts = d.toLocaleTimeString('zh-CN', {
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+  return full
+    ? [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join(
+        '-',
+      ) +
+        ' ' +
+        parts
+    : parts
+}
+export function timeLabel(ms: number) {
+  const d = new Date(ms),
+    now = new Date()
+  return (
+    (now.toDateString() === d.toDateString() ? '今天' : d.getMonth() + 1 + '月' + d.getDate() + '日') +
+    ' ' +
+    clock(ms)
+  )
+}
+export function duration(ms: number) {
+  if (ms < 1000) return Math.max(0, Math.round(ms)) + ' ms'
+  if (ms < 60000) return (ms / 1000).toFixed(1) + ' s'
+  if (ms < 3600000) return Math.floor(ms / 60000) + ' 分 ' + Math.floor((ms / 1000) % 60) + ' 秒'
+  return Math.floor(ms / 3600000) + ' 时 ' + Math.floor((ms / 60000) % 60) + ' 分'
+}
+export function shortId(id: string) {
+  return id.slice(0, id.indexOf('_') + 1) + id.split('_').at(-1)?.slice(0, 8)
+}
+export function agentLabel(agent: string) {
+  return agent === 'refund-assistant' ? '客服 Agent' : agent
+}
+export function runTitle(run: Run) {
+  return tools[run.intent.tool] + ' · ' + run.intent.order_id
+}
+export const canReview = (role: Role) => role === 'admin' || role === 'reviewer'
+export const canSubmit = (role: Role) => role === 'admin' || role === 'operator'
+export const active = (run: Run) =>
+  ['queued', 'running', 'retrying', 'awaiting_approval'].includes(run.status)

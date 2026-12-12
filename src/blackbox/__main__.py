@@ -16,6 +16,7 @@ from .commands import Commands
 from .config import Settings
 from .db import Database, provision
 from .domain import Actor, Fault, Intent, Role, Slug, Tool
+from .evaluations import Experiment, Lab, queue
 from .identity import DEMO_AGENT, issue
 from .schema import Tenant
 from .service import serve_worker
@@ -66,6 +67,11 @@ def seed_examples(db: Database, settings: Settings) -> None:
         for _ in range(12):
             if not worker.tick():
                 break
+
+    queue(db, config, DEMO_AGENT, "example-evaluation", Experiment())
+    lab = Lab(db, config)
+    while lab.tick():
+        pass
 
 
 def main() -> None:

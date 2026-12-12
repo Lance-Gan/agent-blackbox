@@ -1,0 +1,35 @@
+import { defineConfig } from '@playwright/test'
+import { resolve } from 'node:path'
+const external = process.env.BB_E2E_URL
+const baseURL = external || 'http://127.0.0.1:18787'
+const python = process.env.BB_TEST_PYTHON || resolve('..', '.venv', 'bin', 'python')
+export default defineConfig({
+  testDir: 'e2e',
+  timeout: 60000,
+  expect: { timeout: 15000 },
+  forbidOnly: true,
+  retries: 0,
+  workers: 1,
+  outputDir: 'test-results',
+  reporter: 'list',
+  use: {
+    baseURL,
+    channel: process.env.BB_BROWSER || undefined,
+    headless: true,
+    locale: 'zh-CN',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    viewport: { width: 1366, height: 900 },
+  },
+  webServer: external
+    ? undefined
+    : {
+        cwd: resolve('..'),
+        command: '"' + python + '" scripts/test_server.py',
+        url: baseURL + '/readyz',
+        timeout: 40000,
+        reuseExistingServer: false,
+        gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 },
+        env: { PYTHONPATH: 'src' },
+      },
+})

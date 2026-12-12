@@ -1,0 +1,177 @@
+import { QueryClient, useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import type { AuditEvent, Overview, Run } from './types'
+
+export class ApiError extends Error {
+  constructor(
+    public code: string,
+    public status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+const errors: Record<string, string> = {
+  separation_of_duties: '提交人不能审批自己的任务，请由另一位审核人处理。',
+  approval_expired: '此审批已过期，请重新发起任务。',
+  already_decided: '此审批已由其他人处理。',
+  stale_approval: '审批依据已更新，请重新核对。',
+  evaluation_busy: '已有评估在进行中，请等待当前评估完成。',
+  credential_not_found: '未找到对应凭据。',
+  revision_conflict: '其他管理员更新了策略，请重新加载后再保存。',
+  validation: '请检查必填项、金额精度和输入格式。',
+  forbidden: '当前角色无权执行此操作。',
+  not_cancellable: '任务已结束或已经开始写入，无法取消。',
+  unauthenticated: '登录凭据已失效。',
+  run_not_found: '未找到该任务。',
+  origin_denied: '请求来源与控制台地址不一致。',
+  no_snapshot: '原任务尚未获取业务快照，不能重新测试。',
+  agent_scope: '此凭据只能用于指定 Agent。',
+  key_conflict: '本次请求标识已被使用，请刷新后重试。',
+  too_many_runs: '进行中的任务已达到当前工作区上限。',
+}
+let bearer = ''
+export function setBearer(token: string) {
+  bearer = token
+}
+export function hasBearer() {
+  return Boolean(bearer)
+}
+function headers(): Record<string, string> {
+  return { 'X-Blackbox-Client': 'console', ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}) }
+}
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 4_000,
+      refetchOnWindowFocus: true,
+      retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status < 500),
+    },
+  },
+})
+
+export async function request<T>(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  key?: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  const result = await fetch(path, {
+    method,
+    headers: {
+      ...headers(),
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(key ? { 'Idempotency-Key': key } : {}),
+    },
+    credentials: 'same-origin',
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  })
+  if (!result.ok) {
+    const detail = await result.json().catch(() => ({ code: 'unavailable' }))
+    if (result.status === 401 && path !== '/v1/me') window.dispatchEvent(new Event('blackbox:revoked'))
+    throw new ApiError(
+      detail.code,
+      result.status,
+      errors[detail.code] || detail.message || '服务暂时不可用，请稍后重试。',
+    )
+  }
+  return result.status === 204 ? (undefined as T) : result.json()
+}
+
+export function useApi<T>(path: string, enabled = true, interval?: number) {
+  return useQuery<T>({
+    queryKey: [path],
+    queryFn: ({ signal }) => request<T>(path, 'GET', undefined, undefined, signal),
+    enabled,
+    refetchInterval: interval || false,
+  })
+}
+
+export function refresh() {
+  return queryClient.invalidateQueries({
+    predicate: (q) => q.queryKey[0] !== '/v1/me' && q.queryKey[0] !== '/auth/config',
+  })
+}
+
+export function useRun(id: string | undefined) {
+  return useApi<Run>('/v1/runs/' + (id ?? ''), Boolean(id))
+}
+
+export function useTrace(id: string | undefined) {
+  return useApi<AuditEvent[]>('/v1/events?limit=200&run_id=' + (id ?? ''), Boolean(id))
+}
+
+export function useRealtime(board: Overview | undefined) {
+  const [status, setStatus] = useState<'live' | 'connecting' | 'retry'>('connecting')
+  const initial = useRef<number | undefined>(undefined)
+  if (board && initial.current === undefined) initial.current = board.cursor
+  const ready = Boolean(board)
+  useEffect(() => {
+    if (!ready) return
+    const controller = new AbortController()
+    let cursor = initial.current ?? 0
+    let debounce: number | undefined
+    let reconnect: number | undefined
+    const update = () => {
+      if (debounce === undefined)
+        debounce = window.setTimeout(() => {
+          debounce = undefined
+          void refresh()
+        }, 80)
+    }
+    const connect = async () => {
+      try {
+        const response = await fetch('/v1/events/stream?after=' + cursor, {
+          headers: { ...headers(), Accept: 'text/event-stream' },
+          signal: controller.signal,
+        })
+        if (response.status === 401) {
+          window.dispatchEvent(new Event('blackbox:revoked'))
+          return
+        }
+        if (!response.ok || !response.body) throw Error('Offline')
+        setStatus('live')
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+        let buffer = ''
+        while (!controller.signal.aborted) {
+          const chunk = await reader.read()
+          if (chunk.done) break
+          buffer += chunk.value
+          const frames = buffer.split('\n\n')
+          buffer = frames.pop() ?? ''
+          for (const frame of frames) {
+            if (frame.includes('event: revoked')) {
+              window.dispatchEvent(new Event('blackbox:revoked'))
+              return
+            }
+            const id = frame.match(/^id: (\d+)$/m)
+            if (id) {
+              cursor = Number(id[1])
+              update()
+            }
+          }
+        }
+      } catch {
+        if (controller.signal.aborted) return
+      }
+      if (!controller.signal.aborted) {
+        setStatus('retry')
+        update()
+        reconnect = window.setTimeout(connect, 2300)
+      }
+    }
+    void connect()
+    return () => {
+      controller.abort()
+      clearTimeout(debounce)
+      clearTimeout(reconnect)
+    }
+  }, [ready])
+  return status
+}
+
+export function message(error: unknown) {
+  return error instanceof Error ? error.message : '操作失败，请重试。'
+}
