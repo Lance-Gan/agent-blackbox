@@ -20,7 +20,7 @@ import {
   Search,
   ShieldX,
 } from 'lucide-react'
-import { useApi, useRun, useTrace } from './api'
+import { useRunSearch, useRun, useTrace } from './api'
 import {
   active,
   agentLabel,
@@ -49,7 +49,7 @@ import {
   useWorkspace,
 } from './ui'
 import { Inspector, Replay, RunActions, TraceGraph } from './trace'
-import type { Run } from './types'
+import type { Run, RunCursor } from './types'
 
 function Metrics() {
   const { board } = useWorkspace()
@@ -335,19 +335,13 @@ export function RunsPage() {
   const initial = new URLSearchParams(location.hash.split('?')[1]).get('status') ?? ''
   const [status, setStatus] = useState(initial)
   const [env, setEnv] = useState('')
-  const [offset, setOffset] = useState(0)
+  const [history, setHistory] = useState<RunCursor[]>([])
   const [filter, setFilter] = useState('')
   const limit = 25
-  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
-  if (status) query.set('status', status)
-  if (env) query.set('sandbox', env)
-  const runs = useApi<Run[]>('/v1/runs?' + query.toString())
-  const rows = (runs.data ?? []).filter((run) =>
-    [run.id, runTitle(run), run.intent.reason, run.intent.agent]
-      .join(' ')
-      .toLowerCase()
-      .includes(filter.trim().toLowerCase()),
-  )
+  const runs = useRunSearch(filter, limit, status, env ? env === 'true' : undefined, history.at(-1))
+  const rows = runs.data?.items ?? []
+  const next = runs.data?.next_cursor
+  const offset = history.length * limit
   return (
     <section className="panel">
       <header className="panel-head wrap">
@@ -358,8 +352,13 @@ export function RunsPage() {
           <input
             type="search"
             value={filter}
-            placeholder="筛选本页订单或任务"
-            onChange={(e) => setFilter(e.target.value)}
+            maxLength={128}
+            aria-label="搜索全部运行"
+            placeholder="搜索全部订单或任务"
+            onChange={(e) => {
+              setHistory([])
+              setFilter(e.target.value)
+            }}
           />
         </div>
         <select
@@ -367,7 +366,7 @@ export function RunsPage() {
           aria-label="运行状态"
           value={status}
           onChange={(e) => {
-            setOffset(0)
+            setHistory([])
             setStatus(e.target.value)
           }}
         >
@@ -383,7 +382,7 @@ export function RunsPage() {
           aria-label="执行环境"
           value={env}
           onChange={(e) => {
-            setOffset(0)
+            setHistory([])
             setEnv(e.target.value)
           }}
         >
@@ -403,7 +402,16 @@ export function RunsPage() {
       ) : (
         <RunTable rows={rows} />
       )}
-      <Pager size={limit} count={runs.data?.length ?? 0} offset={offset} onPage={setOffset} />
+      <Pager
+        size={limit}
+        count={rows.length}
+        offset={offset}
+        hasNext={Boolean(next)}
+        onPage={(page) => {
+          if (page < offset) setHistory(history.slice(0, -1))
+          else if (next) setHistory([...history, next])
+        }}
+      />
     </section>
   )
 }

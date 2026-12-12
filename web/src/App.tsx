@@ -29,10 +29,20 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react'
-import { ApiError, hasBearer, queryClient, refresh, request, setBearer, useApi, useRealtime } from './api'
+import {
+  ApiError,
+  hasBearer,
+  queryClient,
+  refresh,
+  request,
+  setBearer,
+  useApi,
+  useRealtime,
+  useRunSearch,
+} from './api'
 import { canSubmit, roles, runTitle, shortId } from './format'
 import type { Me, Overview, Run } from './types'
-import { Context, ErrorNote, Fields, Loading, Logo, Modal, StatusPill, useAction, useWorkspace } from './ui'
+import { Context, ErrorNote, Fields, Loading, Logo, Modal, StatusPill, useAction } from './ui'
 import { CreateTask, ReplayDialog, ReviewDialog } from './actions'
 import { OverviewPage, RunPage, RunsPage } from './overview'
 import { Approvals, Audit, Policies } from './governance'
@@ -106,44 +116,54 @@ function Login({ retry }: { retry: () => void }) {
 }
 
 function SearchDialog({ close }: { close: () => void }) {
-  const { board } = useWorkspace()
   const [value, set] = useState('')
-  const list = useApi<Run[]>('/v1/runs?limit=200')
-  const rows = (list.data ?? board.runs)
-    .filter((r) =>
-      [r.id, r.intent.agent, r.intent.reason, runTitle(r)]
-        .join(' ')
-        .toLowerCase()
-        .includes(value.trim().toLowerCase()),
-    )
-    .slice(0, 12)
+  const list = useRunSearch(value, 12)
+  const rows = list.data?.items ?? []
   const [focus, setFocus] = useState(0)
+  const [enter, setEnter] = useState(false)
+  const selected = rows[focus]?.id
+  useEffect(() => {
+    if (!enter || list.isPending) return
+    setEnter(false)
+    if (selected && !list.error) {
+      location.hash = 'runs/' + selected
+      close()
+    }
+  }, [enter, selected, list.isPending, list.error, close])
   return (
     <Modal title="快速查找" size="search" onClose={close}>
       <div className="search-field big">
         <Search size={18} />
         <input
           autoFocus
+          maxLength={128}
+          aria-label="快速查找运行"
           placeholder="搜索任务、订单号、Agent 或运行 ID"
           value={value}
           onChange={(e) => {
             set(e.target.value)
+            setEnter(false)
             setFocus(0)
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
               setFocus(Math.max(0, Math.min(rows.length - 1, focus + (e.key === 'ArrowDown' ? 1 : -1))))
             }
-            if (e.key === 'Enter' && rows[focus]) {
-              location.hash = 'runs/' + rows[focus].id
-              close()
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              setEnter(true)
             }
           }}
         />
       </div>
       <div className="search-hits">
-        <small>最近 200 条运行</small>
+        <small role="status">
+          {list.isPending ? '正在查找…' : value.trim() ? '全部运行中的匹配项' : '最近运行'}
+          {list.data?.next_cursor && ' · 显示最新 12 条'}
+        </small>
+        {list.error && <ErrorNote error={list.error} retry={() => void list.refetch()} />}
         {rows.map((run, i) => (
           <a key={run.id} href={'#runs/' + run.id} onClick={close} className={i === focus ? 'focused' : ''}>
             <Activity size={17} />
@@ -154,7 +174,7 @@ function SearchDialog({ close }: { close: () => void }) {
             <StatusPill status={run.status} />
           </a>
         ))}
-        {!rows.length && <p>没有匹配的运行记录</p>}
+        {!list.isPending && !list.error && !rows.length && <p>没有匹配的运行记录</p>}
       </div>
     </Modal>
   )

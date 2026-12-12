@@ -81,6 +81,8 @@ export type Policy = {
   suspended: boolean
   allowed_agents: string[]
 }
+export type RunCursor = { id: string; created_at: number }
+export type RunResults = { items: Run[]; next_cursor: RunCursor | null }
 export type Run = {
   id: string
   submitter: string

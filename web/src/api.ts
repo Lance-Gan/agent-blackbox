@@ -1,6 +1,7 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import type { AuditEvent, Overview, Run } from './types'
+import type { AuditEvent, Overview, Run, RunResults, RunCursor } from './types'
+import { tools } from './format'
 
 export class ApiError extends Error {
   constructor(
@@ -117,6 +118,45 @@ export function useRun(id: string | undefined) {
   return useApi<Run>('/v1/runs/' + (id ?? ''), Boolean(id))
 }
 
+export function useRunSearch(
+  value: string,
+  limit: number,
+  status?: string,
+  sandbox?: boolean,
+  before?: RunCursor,
+) {
+  const text = value.trim()
+  const [term, setTerm] = useState(text)
+  useEffect(() => {
+    if (text === term) return
+    const timer = window.setTimeout(() => setTerm(text), 180)
+    return () => clearTimeout(timer)
+  }, [text, term])
+  const pending = term !== text
+  const tool = Object.entries(tools).find(([, title]) => title === term)?.[0]
+  const body = {
+    q: tool ? undefined : term || undefined,
+    tool,
+    status: status || undefined,
+    sandbox,
+    limit,
+    before,
+  }
+  const result = useQuery<RunResults>({
+    queryKey: ['/v1/runs/search', body],
+    queryFn: ({ signal }) => request<RunResults>('/v1/runs/search', 'POST', body, undefined, signal),
+    enabled: !pending,
+    gcTime: 0,
+  })
+  // Hide the earlier page immediately, even during debounce or a quick Enter.
+  return {
+    isPending: pending || result.isPending,
+    error: pending ? null : result.error,
+    data: pending ? undefined : result.data,
+    refetch: result.refetch,
+  }
+}
+
 export function useTrace(id: string | undefined) {
   return useQuery<AuditEvent[]>({
     queryKey: ['run-events', id],
@@ -158,7 +198,7 @@ export function useRealtime(board: Overview | undefined) {
     }
     const connect = async () => {
       try {
-        const response = await fetch('/v1/events/stream?after=' + cursor, {
+        const response = await fetch('/v1/events/stream?mode=cursor&after=' + cursor, {
           headers: { ...headers(), Accept: 'text/event-stream' },
           signal: controller.signal,
         })

@@ -55,8 +55,12 @@ test('reject and block, search, verify event chain, export', async ({ page }) =>
   await page.getByRole('button', { name: '提交任务' }).click()
   await expect(page.locator('.inspector')).toContainText('工具不在许可范围内')
   await page.keyboard.press('Control+k')
+  const search = page.waitForRequest(
+    (request) => request.url().endsWith('/v1/runs/search') && request.postDataJSON()?.q === 'ORD-4190',
+  )
   await page.getByPlaceholder('搜索任务、订单号、Agent 或运行 ID').fill('ORD-4190')
   await page.keyboard.press('Enter')
+  expect((await search).method()).toBe('POST')
   await expect(page.locator('.section-toolbar')).toContainText('ORD-4190')
   await page.getByRole('link', { name: '审计日志' }).click()
   await page.getByRole('button', { name: '校验完整性' }).click()
@@ -331,4 +335,45 @@ test('rolling budget blocks the next order after an exact-cent refund and requir
   expect(after.agents[agent].limit_cents).toBeNull()
   expect(after.agents[agent].confirmed_cents).toBe(10001)
   expect(errors).toEqual([])
+})
+
+test('run history seeks across pages, clears cursors on filter changes and keeps orders out of URLs', async ({
+  page,
+}) => {
+  const urls: string[] = []
+  page.on('request', (req) => urls.push(req.url()))
+  await page.goto('/#runs')
+  const prefix = 'history-' + crypto.randomUUID().slice(0, 8)
+  const submit = async (i: number) => {
+    const response = await page.request.post('/v1/runs', {
+      headers: { 'X-Blackbox-Client': 'console', 'Idempotency-Key': prefix + '-' + i },
+      data: {
+        sandbox: true,
+        intent: { order_id: 'ORD-7829', tool: 'orders.lookup', reason: prefix + '-' + i },
+      },
+    })
+    expect(response.ok()).toBe(true)
+    return (await response.json()).id
+  }
+  const first = await submit(0)
+  for (let i = 1; i < 26; i++) await submit(i)
+  const search = page.getByLabel('搜索全部运行')
+  await search.fill(prefix)
+  const rows = page.locator('.runs-table tbody tr')
+  await expect(rows).toHaveCount(25)
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(page.getByText('第 2 页')).toBeVisible()
+  await submit(26)
+  await search.fill(first)
+  await expect(page.getByText('第 2 页')).toHaveCount(0)
+  await expect(rows).toHaveCount(1)
+  await page.getByLabel('执行环境').selectOption('false')
+  await expect(page.getByText('没有符合条件的运行记录')).toBeVisible()
+  await page.getByLabel('执行环境').selectOption('true')
+  await expect(rows).toHaveCount(1)
+  await search.fill('ORD-7829')
+  await expect(rows).toHaveCount(25)
+  expect(urls.some((url) => url.includes('ORD-7829') || url.includes(prefix))).toBe(false)
+  expect(urls.some((url) => url.includes('/events/stream?mode=cursor'))).toBe(true)
 })
