@@ -141,6 +141,7 @@ services:
       <<: *integration
       BB_DATABASE_URL: postgresql+psycopg://blackbox_worker@database:5432/blackbox
       BB_DATABASE_PASSWORD_FILE: /run/blackbox/worker/password
+      BB_OUTBOUND_CA_FILE: ${BB_OUTBOUND_CA_FILE:-}
       BB_CONNECTOR_TOKEN: ${BB_CONNECTOR_TOKEN:-}
       BB_WEBHOOK_SECRET: ${BB_WEBHOOK_SECRET:-}
       BB_MODEL_KEY: ${BB_MODEL_KEY:-}

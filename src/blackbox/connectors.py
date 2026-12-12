@@ -113,7 +113,10 @@ class HttpConnector(Outbound):
 
     def read(self, order_id: str) -> Snapshot:
         try:
-            return Snapshot.model_validate(self._invoke("orders.lookup", {"order_id": order_id}))
+            data = self._invoke("orders.lookup", {"order_id": order_id})
+            if not {"currency", "state"} <= data.keys():
+                raise Refused("order.incomplete")
+            return Snapshot.model_validate(data)
         except ValidationError as exc:
             raise Refused("order.invalid") from exc
 
@@ -129,14 +132,21 @@ class HttpConnector(Outbound):
                     "expected_version": snapshot.version,
                 },
             )
-            return Receipt.model_validate(data)
+            return self._proof(data)
         except (Refused, Transient, ValidationError) as exc:
             raise Uncertain("refund.unknown") from exc
+
+    @staticmethod
+    def _proof(data: Data) -> Receipt:
+        # Local receipts have defaults. The remote ledger must explicitly attest settlement.
+        if not {"currency", "status"} <= data.keys():
+            raise Refused("receipt.incomplete")
+        return Receipt.model_validate(data)
 
     def receipt(self, operation_id: str) -> Receipt | None:
         try:
             data = self._invoke("refunds.receipt", {"operation_id": operation_id})
-            return Receipt.model_validate(data) if data else None
+            return self._proof(data) if data else None
         except ValidationError as exc:
             raise Refused("receipt.invalid") from exc
 

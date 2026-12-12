@@ -1,7 +1,7 @@
 UV ?= uv
 NODE ?= npm
 
-.PHONY: setup build demo test smoke check clients browser compose
+.PHONY: setup build demo test smoke connectors check clients browser compose
 setup:
 	$(UV) sync --locked
 	$(NODE) ci --prefix web
@@ -26,6 +26,9 @@ test:
 
 smoke:
 	$(UV) run --locked python scripts/smoke.py
+
+connectors:
+	$(UV) run --locked python scripts/connector_drill.py
 
 clients:
 	$(UV) run --locked python scripts/check_clients.py

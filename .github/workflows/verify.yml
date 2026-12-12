@@ -46,6 +46,8 @@ jobs:
         run: |
           uv run --locked pytest -q --cov=blackbox --cov-report=term-missing --cov-fail-under=70
           uv run --locked python scripts/smoke.py
+      - name: TLS REST, MCP and lost-response settlement drill
+        run: uv run --locked python scripts/connector_drill.py
       - name: PostgreSQL migrations and multi-worker suite
         env:
           BB_DATABASE_URL: postgresql+psycopg://test:ephemeral-ci@127.0.0.1:5432/blackbox_test

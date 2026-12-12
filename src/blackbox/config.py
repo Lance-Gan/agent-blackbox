@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     backoff_ms: int = Field(default=1000, ge=0, le=60_000)
     max_attempts: int = Field(default=3, ge=1, le=10)
     # Outbound connections are opt-in, operator configured and tenant bound.
+    outbound_ca_file: Path | None = None
     integration_tenant: Slug | None = None
     connector: Literal["ledger", "http", "mcp"] = "ledger"
     connector_url: str | None = None

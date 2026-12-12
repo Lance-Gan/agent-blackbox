@@ -2,6 +2,23 @@
 
 集成仅在 `BB_MODE=self-hosted` 中启用。用 `BB_INTEGRATION_TENANT` 指定唯一可使用外部连接的租户。其他租户使用本地账本。每个部署目前支持一组外部连接。API 与 worker 必须使用一致的配置。令牌通过部署环境注入，禁止提交到版本库。
 
+## 用本机 HTTPS 服务联调
+
+```sh
+uv sync --locked
+uv run --locked python scripts/connector_drill.py
+```
+
+脚本生成临时 CA 与本机证书，分别启动 API、worker 和独立 HTTPS 商户。Python SDK 使用两个短期身份完成工单与审批。HTTP 与 MCP 分别执行以下校验，所有数据都在临时目录，测试结束后释放。
+
+1. 兼容 Responses 的测试服务把金额改大一分，平台拦截越权提议。
+2. 合规提议先等待审批，审批通过后以版本条件写入商户自己的 SQLite 账本。
+3. 商户提交事务后主动断开连接。第一次回执查询模拟读延迟，第二次确认结算。核对商户账本与请求次数，确认只发起一次写入。
+4. 接收端验证签名，保存后故意让首次通知失败一次，重试使用同一投递 ID。对比接收端事件与平台事件。
+5. 基于历史订单快照进行故障复测。对比前后 API 次数，确认没有调用模型、商户或回调地址。
+
+这验证了上述协议和本地实现。测试服务不会调用真实模型、商户或支付网关，实际接入仍须核对商户的条件写入、去重和清算语义。内部 CA 可通过 `BB_OUTBOUND_CA_FILE` 指向只读挂载到 worker 的 PEM 信任包。该包作用于 worker 的全部 HTTPS 客户端，需包含这些服务所需的所有签发链。生产环境不得关闭证书与主机名校验。
+
 ## 业务系统契约
 
 设置 `BB_CONNECTOR=http`、`BB_CONNECTOR_URL=https://merchant.example/v1` 和 `BB_CONNECTOR_TOKEN`。请求使用 Bearer 认证。服务端固定目标、方法与路径。连接器拒绝重定向，不跟随系统代理。目标应在网络出口白名单内。金额始终使用 CNY 分。
@@ -18,7 +35,7 @@
 {"order_id":"ORD-7829","version":1,"currency":"CNY","paid_cents":850000,"refunded_cents":0,"state":"paid"}
 ```
 
-业务系统必须在同一事务中通过 `expected_version` 与订单当前版本进行条件写入，以 `operation_id` 去重并永久保留可查询回执。HTTP 同时发送 `Idempotency-Key: run_123`、`If-Match: "1"`。处理成功后订单版本加一。同一 ID 和不同参数必须拒绝。所有影响授权的变化都应更新订单版本。系统不支持异步清算或货币转换。
+业务系统必须在同一事务中通过 `expected_version` 与订单当前版本进行条件写入，以 `operation_id` 去重并永久保留可查询回执。HTTP 同时发送 `Idempotency-Key: run_123`、`If-Match: "1"`。处理成功后订单版本加一。同一 ID 和不同参数必须拒绝。所有影响授权的变化都应更新订单版本。外部订单必须显式声明 `currency` 与 `state`，回执必须显式声明 `currency` 与 `status`。系统不支持异步清算或货币转换。
 
 ```json
 {"order_id":"ORD-7829","operation_id":"run_123","expected_version":1,"amount_cents":500000,"currency":"CNY"}

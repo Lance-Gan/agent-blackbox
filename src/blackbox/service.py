@@ -1,6 +1,7 @@
 """Wire worker-side capabilities separately from the HTTP control plane."""
 
 import logging
+import ssl
 import threading
 from collections.abc import Callable
 from contextlib import ExitStack
@@ -18,12 +19,15 @@ from .worker import Worker
 log = logging.getLogger(__name__)
 
 
-def client() -> httpx.Client:
+def client(config: Settings) -> httpx.Client:
     def no_cookies(request: httpx.Request) -> None:
         request.headers.pop("cookie", None)
 
     return httpx.Client(
         timeout=httpx.Timeout(15, connect=4),
+        verify=ssl.create_default_context(cafile=config.outbound_ca_file)
+        if config.outbound_ca_file
+        else True,
         follow_redirects=False,
         trust_env=False,
         event_hooks={"request": [no_cookies]},
@@ -49,17 +53,17 @@ def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:
             connector = adapter(
                 config.connector_url.rstrip("/"),
                 config.connector_token.get_secret_value(),
-                stack.enter_context(client()),
+                stack.enter_context(client(config)),
             )
         if config.model_url:
-            planner = ResponsesPlanner(config, stack.enter_context(client()))
+            planner = ResponsesPlanner(config, stack.enter_context(client(config)))
         worker = Worker(db, config, connector=connector, planner=planner)
         versions: dict[str, Planner] = {}
         if planner:
             versions["primary"] = planner
             if config.candidate_model:
                 versions["candidate"] = ResponsesPlanner(
-                    config, stack.enter_context(client()), candidate=True
+                    config, stack.enter_context(client(config)), candidate=True
                 )
         lab = Lab(db, config, versions)
         threads = [
@@ -71,7 +75,7 @@ def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:
             )
         ]
         if config.webhook_url:
-            dispatcher = Dispatcher(db, config, stack.enter_context(client()))
+            dispatcher = Dispatcher(db, config, stack.enter_context(client(config)))
             threads.append(
                 threading.Thread(
                     target=auxiliary,

@@ -261,3 +261,35 @@ def test_demo_and_non_tls_targets_disallowed():
     ]:
         with pytest.raises(ValidationError):
             configured(connector="http", connector_url=endpoint, connector_token="test")
+
+
+@pytest.mark.parametrize("missing", ["state", "currency"])
+def test_remote_order_requires_explicit_state_and_currency(missing):
+    order = {k: v for k, v in ORDER.items() if k != missing}
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, json=order))
+        ) as client,
+        pytest.raises(Refused, match=r"order\.incomplete"),
+    ):
+        HttpConnector("https://payments.example", "test", client).read(ORDER["order_id"])
+
+
+@pytest.mark.parametrize("missing", ["status", "currency"])
+def test_receipt_must_explicitly_attest_settlement(missing):
+    payload = {
+        "order_id": "ORD-7829",
+        "version": 2,
+        "amount_cents": 100,
+        "operation_id": "run_123",
+        "currency": "CNY",
+        "status": "settled",
+    }
+    del payload[missing]
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))
+        ) as client,
+        pytest.raises(Refused, match=r"receipt\.incomplete"),
+    ):
+        HttpConnector("https://payments.example", "test", client).receipt("run_123")

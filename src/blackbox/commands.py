@@ -263,7 +263,15 @@ class Commands:
                 raise Problem("not_uncertain", "Only unresolved writes may be reconciled")
             run.status, run.step = Status.QUEUED, Step.VERIFY
             run.attempt, run.due_at = 0, now_ms()
-            record(session, actor.tenant, "reconciliation.requested", actor.subject, {}, run=run)
+            record(
+                session,
+                actor.tenant,
+                "reconciliation.requested",
+                actor.subject,
+                {},
+                run=run,
+                webhook=self.config.webhook(run.tenant) if not run.sandbox else None,
+            )
             return run
 
     def update_policy(self, actor: Actor, policy: Policy, revision: int) -> Tenant:
