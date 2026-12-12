@@ -113,7 +113,7 @@ def orders(request: Request, actor: Principal, limit: PageSize = 100) -> list[Da
     human(actor)
     if config_for(request).target(actor.tenant) != "ledger":
         return []
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         return [
             snapshot_of(order).model_dump()
             for order in session.scalars(
@@ -166,13 +166,13 @@ def runs(
         query = query.where(Run.status == status)
     if sandbox is not None:
         query = query.where(Run.sandbox == sandbox)
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         return [describe_run(run) for run in session.scalars(query.limit(limit).offset(offset))]
 
 
 @router.get("/runs/{run_id}")
 def get_run(request: Request, actor: Principal, run_id: Slug) -> Data:
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         return describe_run(visible_run(session, actor, run_id))
 
 
@@ -195,7 +195,7 @@ def replay(
     key: Key,
     body: ReplayRequest,
 ) -> Data:
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         source = visible_run(session, actor, run_id)
     run, created = commands(request).submit(
         actor,
@@ -222,7 +222,7 @@ def approvals(
     query = select(Approval).where(Approval.tenant == actor.tenant)
     if state and state != "all":
         query = query.where(Approval.state == state)
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         return [
             describe_approval(row)
             for row in session.scalars(
@@ -236,7 +236,7 @@ def approvals(
 @router.get("/approvals/{approval_id}")
 def approval(request: Request, actor: Principal, approval_id: Slug) -> Data:
     human(actor)
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         return describe_approval(approval_for(session, actor.tenant, approval_id))
 
 
@@ -248,7 +248,7 @@ def review(request: Request, actor: Principal, approval_id: Slug, body: Decision
 @router.get("/policy")
 def policy(request: Request, actor: Principal) -> Data:
     human(actor)
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         tenant = tenant_for(session, actor.tenant)
         return {"revision": tenant.revision, "policy": tenant.policy}
 
@@ -315,14 +315,14 @@ async def stream(
 @router.get("/audit/verify")
 def audit_verify(request: Request, actor: Principal) -> Data:
     human(actor)
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         return verify_chain(session, actor.tenant)
 
 
 @router.get("/tokens")
 def tokens(request: Request, actor: Principal) -> list[Data]:
     actor.require(Role.ADMIN)
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         return [
             describe_key(row)
             for row in session.scalars(
@@ -341,7 +341,7 @@ def create_token(request: Request, actor: Principal, body: TokenRequest) -> Data
     principal = Actor(
         tenant=actor.tenant, subject=body.subject, role=Role(body.role), agent=body.agent
     )
-    with db_for(request).transaction(write=True) as session:
+    with db_for(request).transaction(write=True, tenant=actor.tenant) as session:
         key, raw = issue(session, principal, issuer=actor.subject, ttl_seconds=body.ttl_seconds)
         return {**describe_key(key), "token": raw}
 
@@ -350,14 +350,14 @@ def create_token(request: Request, actor: Principal, body: TokenRequest) -> Data
 def revoke_token(request: Request, actor: Principal, key_id: Slug) -> None:
     if actor.credential == key_id:
         raise Problem("own_credential", "Use another administrator to revoke this key")
-    with db_for(request).transaction(write=True) as session:
+    with db_for(request).transaction(write=True, tenant=actor.tenant) as session:
         revoke(session, actor, key_id)
 
 
 @router.get("/deliveries")
 def deliveries(request: Request, actor: Principal, limit: PageSize = 100) -> list[Data]:
     actor.require(Role.ADMIN)
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         query = (
             select(Delivery)
             .where(Delivery.tenant == actor.tenant)
@@ -369,7 +369,7 @@ def deliveries(request: Request, actor: Principal, limit: PageSize = 100) -> lis
 
 @router.post("/deliveries/{delivery_id}/retry")
 def retry_delivery(request: Request, actor: Principal, delivery_id: Slug) -> Data:
-    with db_for(request).transaction(write=True) as session:
+    with db_for(request).transaction(write=True, tenant=actor.tenant) as session:
         return redeliver(session, actor, delivery_id)
 
 
@@ -386,7 +386,7 @@ def suite(request: Request, actor: Principal) -> Data:
 @router.get("/evaluations")
 def experiments(request: Request, actor: Principal, limit: PageSize = 25) -> list[Data]:
     human(actor)
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         query = (
             select(Evaluation)
             .where(Evaluation.tenant == actor.tenant)
@@ -409,11 +409,11 @@ def compare(
 @router.get("/evaluations/{evaluation_id}")
 def get_evaluation(request: Request, actor: Principal, evaluation_id: Slug) -> Data:
     human(actor)
-    with db_for(request).transaction() as session:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
         return evaluations.view(evaluations.lookup(session, actor.tenant, evaluation_id))
 
 
 @router.post("/evaluations/{evaluation_id}/cancel")
 def cancel_evaluation(request: Request, actor: Principal, evaluation_id: Slug) -> Data:
-    with db_for(request).transaction(write=True) as session:
+    with db_for(request).transaction(write=True, tenant=actor.tenant) as session:
         return evaluations.view(evaluations.cancel(session, actor, evaluation_id))

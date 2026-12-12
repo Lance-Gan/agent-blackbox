@@ -12,7 +12,8 @@ from .schema import AuditHead, Base, Order, Run, Tenant
 
 
 class Database:
-    def __init__(self, url: str):
+    def __init__(self, url: str, *, managed_api: bool = False):
+        self.managed_api = managed_api
         self.sqlite = url.startswith("sqlite")
         options: dict[str, Any] = {"pool_pre_ping": True}
         if self.sqlite:
@@ -35,11 +36,21 @@ class Database:
         Base.metadata.create_all(self.engine)
 
     @contextmanager
-    def transaction(self, *, write: bool = False) -> Iterator[Session]:
+    def transaction(self, *, write: bool = False, tenant: str | None = None) -> Iterator[Session]:
         with Session(self.engine, expire_on_commit=False) as session, session.begin():
             if self.sqlite:
                 session.connection().exec_driver_sql("BEGIN IMMEDIATE" if write else "BEGIN")
+            elif tenant is not None:
+                self.set_tenant(session, tenant)
             yield session
+
+    @staticmethod
+    def set_tenant(session: Session, tenant: str) -> None:
+        # Transaction-local even when the connection is reused by another tenant.
+        session.execute(
+            sa.text("SELECT pg_catalog.set_config('blackbox.tenant', :tenant, true)"),
+            {"tenant": tenant},
+        )
 
     def dispose(self) -> None:
         self.engine.dispose()

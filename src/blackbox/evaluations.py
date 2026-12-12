@@ -207,7 +207,7 @@ def queue(
         "suite": "custom" if request.cases else "refund-safety-v1",
     }
     key_hash = digest(request.model_dump())
-    with db.transaction(write=True) as session:
+    with db.transaction(write=True, tenant=actor.tenant) as session:
         tenant_for(session, actor.tenant, lock=True)
         prior = session.scalar(
             select(Evaluation).where(

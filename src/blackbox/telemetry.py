@@ -4,7 +4,7 @@ import secrets
 
 from fastapi import Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Gauge, generate_latest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from .config import Settings
 from .db import Database
@@ -31,14 +31,34 @@ def prometheus(request: Request) -> Response:
     hooks = Gauge("blackbox_webhooks", "Outbox entries by state", ["state"], registry=registry)
     timestamp = now_ms()
     with db.transaction() as session:
-        for state, count in session.execute(select(Run.status, func.count()).group_by(Run.status)):
-            totals.labels(status=state).set(count)
-        due = session.scalar(
-            select(func.min(Run.due_at)).where(
-                Run.status.in_(RUNNABLE), Run.lease_until <= timestamp, Run.due_at < timestamp
+        if db.managed_api:
+            for category, label, amount in session.execute(
+                text("SELECT * FROM public.blackbox_metrics(:at)"), {"at": timestamp}
+            ):
+                if category == "runs":
+                    totals.labels(status=label).set(amount)
+                elif category == "webhooks":
+                    hooks.labels(state=label).set(amount)
+                elif category == "lag_ms":
+                    queue.set(amount / 1000)
+                elif category == "retries":
+                    retries.set(amount)
+        else:
+            for state, count in session.execute(
+                select(Run.status, func.count()).group_by(Run.status)
+            ):
+                totals.labels(status=state).set(count)
+            due = session.scalar(
+                select(func.min(Run.due_at)).where(
+                    Run.status.in_(RUNNABLE), Run.lease_until <= timestamp, Run.due_at < timestamp
+                )
             )
-        )
-        queue.set((timestamp - due) / 1000 if due else 0)
+            queue.set((timestamp - due) / 1000 if due else 0)
+            retries.set(session.scalar(select(func.sum(Run.retries))) or 0)
+            for state, count in session.execute(
+                select(Delivery.state, func.count()).group_by(Delivery.state)
+            ):
+                hooks.labels(state=state).set(count)
         workers.set(
             session.scalar(
                 select(func.count())
@@ -47,11 +67,6 @@ def prometheus(request: Request) -> Response:
             )
             or 0
         )
-        retries.set(session.scalar(select(func.sum(Run.retries))) or 0)
-        for state, count in session.execute(
-            select(Delivery.state, func.count()).group_by(Delivery.state)
-        ):
-            hooks.labels(state=state).set(count)
     return Response(generate_latest(registry), media_type=CONTENT_TYPE_LATEST)
 
 

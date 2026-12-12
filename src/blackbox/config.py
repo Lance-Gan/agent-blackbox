@@ -10,11 +10,19 @@ from .domain import Slug, digest
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="BB_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="BB_",
+        env_file=".env",
+        extra="ignore",
+        env_ignore_empty=True,
+        hide_input_in_errors=True,
+    )
 
     database_url: str = "sqlite:///.data/blackbox.db"
     database_password_file: str | None = None
     runtime_password_file: str | None = None
+    worker_password_file: str | None = None
+    managed_api: bool = False
     mode: Literal["demo", "self-hosted"] = "demo"
     public_url: str = "http://127.0.0.1:8787"
     web_dir: str = "web/dist"
@@ -76,7 +84,16 @@ class Settings(BaseSettings):
             or origin.fragment
         ):
             raise ValueError("Public URL must be an origin without path or trailing slash")
-        if not self.secure and origin.hostname not in ("127.0.0.1", "localhost", "::1"):
+        loopback = origin.hostname in ("127.0.0.1", "localhost", "::1")
+        if self.mode == "demo" and not loopback:
+            raise ValueError("Demo mode requires a loopback URL")
+        if self.managed_api and (
+            self.embedded_worker or make_url(self.database_url).username != "blackbox_app"
+        ):
+            raise ValueError(
+                "Managed API requires its dedicated PostgreSQL role and separate worker"
+            )
+        if not self.secure and not loopback:
             raise ValueError("Use HTTPS outside localhost")
         if self.oidc_issuer and (
             not self.oidc_issuer.startswith("https://")
@@ -103,13 +120,17 @@ class Settings(BaseSettings):
                 raise ValueError("Use HTTPS endpoints without credentials, query or fragment")
             if not self.integration_tenant or self.mode == "demo":
                 raise ValueError("External connectors require a dedicated self-hosted tenant")
-        if self.connector != "ledger" and not (self.connector_url and self.connector_token):
+        if self.connector != "ledger" and not (
+            self.connector_url and (self.managed_api or self.connector_token)
+        ):
             raise ValueError("Configure connector URL and token")
-        if self.webhook_url and (
-            not self.webhook_secret or len(self.webhook_secret.get_secret_value()) < 32
+        if (
+            self.webhook_url
+            and not self.managed_api
+            and (not self.webhook_secret or len(self.webhook_secret.get_secret_value()) < 32)
         ):
             raise ValueError("Configure webhook secret (at least 32 characters)")
-        if self.model_url and not (self.model_name and self.model_key):
+        if self.model_url and not (self.model_name and (self.managed_api or self.model_key)):
             raise ValueError("Configure model name and key")
         return self
 

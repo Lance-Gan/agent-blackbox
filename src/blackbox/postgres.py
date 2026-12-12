@@ -1,39 +1,161 @@
-"""Least-privilege Postgres role for the bundled Compose deployment."""
+"""Managed PostgreSQL identities for the dedicated Compose database."""
 
 from pathlib import Path
+from typing import Any
 
 import psycopg
 from psycopg import sql
 from sqlalchemy.engine import make_url
 
+# Explicit allowlist. Adding a tenant table requires an isolation policy and grants.
+TENANT_TABLES = (
+    "tenants",
+    "audit_heads",
+    "credentials",
+    "orders",
+    "runs",
+    "approvals",
+    "ledger_entries",
+    "events",
+    "deliveries",
+    "evaluations",
+)
 
-def grant_runtime(url: str, password_file: str) -> None:
-    """Run only as the bundled migration identity against its dedicated database."""
-    parsed = make_url(url)
-    if parsed.drivername != "postgresql+psycopg" or parsed.database != "blackbox":
-        raise ValueError("The managed role is only for the bundled PostgreSQL database")
-    secret = Path(password_file).read_text().strip()
+
+def _role(conn: psycopg.Connection[Any], name: str, path: str) -> None:
+    secret = Path(path).read_text().strip()
     if len(secret) < 32:
         raise ValueError("Invalid runtime password file")
-    dsn = parsed.set(drivername="postgresql").render_as_string(hide_password=False)
-    with psycopg.connect(dsn) as conn:
-        if not conn.execute("SELECT rolname FROM pg_roles WHERE rolname='blackbox_app'").fetchone():
-            conn.execute("CREATE ROLE blackbox_app")
+    role = sql.Identifier(name)
+    if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (name,)).fetchone():
+        conn.execute(sql.SQL("CREATE ROLE {}").format(role))
+    conn.execute(
+        sql.SQL(
+            "ALTER ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
+            "NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD {}"
+        ).format(role, sql.Literal(secret))
+    )
+
+
+def _policies(conn: psycopg.Connection[Any]) -> None:
+    for name in TENANT_TABLES:
+        table = sql.Identifier("public", name)
+        column = sql.Identifier("id" if name == "tenants" else "tenant")
+        predicate = sql.SQL(
+            "{} = NULLIF(pg_catalog.current_setting('blackbox.tenant', true), '')"
+        ).format(column)
+        conn.execute(sql.SQL("ALTER TABLE {} ENABLE ROW LEVEL SECURITY").format(table))
+        conn.execute(sql.SQL("DROP POLICY IF EXISTS api_workspace ON {}").format(table))
+        conn.execute(sql.SQL("DROP POLICY IF EXISTS worker_queue ON {}").format(table))
         conn.execute(
             sql.SQL(
-                "ALTER ROLE blackbox_app WITH LOGIN NOSUPERUSER NOCREATEDB "
-                "NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD {}"
-            ).format(sql.Literal(secret))
+                "CREATE POLICY api_workspace ON {} TO blackbox_app USING ({}) WITH CHECK ({})"
+            ).format(table, predicate, predicate)
         )
-        conn.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
-        conn.execute("GRANT CONNECT ON DATABASE blackbox TO blackbox_app")
-        conn.execute("GRANT USAGE ON SCHEMA public TO blackbox_app")
-        conn.execute("GRANT SELECT ON alembic_version TO blackbox_app")
-        conn.execute("GRANT SELECT, INSERT ON events, ledger_entries TO blackbox_app")
+        # Workers poll queues across tenants and remain subject to table grants.
         conn.execute(
-            "GRANT SELECT, INSERT, UPDATE ON tenants, audit_heads, orders, runs, approvals, "
-            "credentials, evaluations, deliveries TO blackbox_app"
+            sql.SQL(
+                "CREATE POLICY worker_queue ON {} TO blackbox_worker USING (true) WITH CHECK (true)"
+            ).format(table)
         )
-        conn.execute(
-            "GRANT SELECT, INSERT, UPDATE, DELETE ON worker_heartbeats, login_attempts TO blackbox_app"
-        )
+
+
+def _grants(conn: psycopg.Connection[Any]) -> None:
+    conn.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+    conn.execute("GRANT CONNECT ON DATABASE blackbox TO blackbox_app, blackbox_worker")
+    conn.execute("GRANT USAGE ON SCHEMA public TO blackbox_app, blackbox_worker")
+    # Remove the original shared runtime grants when upgrading an existing install.
+    conn.execute("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM blackbox_app, blackbox_worker")
+    conn.execute(
+        "GRANT SELECT ON alembic_version, worker_heartbeats TO blackbox_app, blackbox_worker"
+    )
+    conn.execute("GRANT SELECT, INSERT ON events TO blackbox_app, blackbox_worker")
+    conn.execute("GRANT SELECT, INSERT, UPDATE ON deliveries TO blackbox_app, blackbox_worker")
+    conn.execute("GRANT SELECT, INSERT, UPDATE ON audit_heads, tenants TO blackbox_app")
+    conn.execute("GRANT SELECT, INSERT, UPDATE (revoked_at) ON credentials TO blackbox_app")
+    conn.execute("GRANT SELECT, INSERT ON orders TO blackbox_app")
+    conn.execute("GRANT SELECT ON ledger_entries TO blackbox_app")
+    conn.execute(
+        "GRANT SELECT, INSERT, UPDATE (status, step, due_at, attempt, error, updated_at, "
+        "finished_at, lease, lease_until, approval_id) ON runs TO blackbox_app"
+    )
+    conn.execute(
+        "GRANT SELECT, UPDATE (state, reviewer, reviewer_credential, comment, decided_at) "
+        "ON approvals TO blackbox_app"
+    )
+    conn.execute(
+        "GRANT SELECT, INSERT, UPDATE (status, lease, lease_until, finished_at) "
+        "ON evaluations TO blackbox_app"
+    )
+    conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON login_attempts TO blackbox_app")
+
+    # PostgreSQL requires some UPDATE privilege to acquire row locks for revalidation.
+    conn.execute("GRANT SELECT, UPDATE (created_at) ON tenants TO blackbox_worker")
+    conn.execute(
+        "GRANT SELECT (id, tenant, subject, role, agent, expires_at, revoked_at), "
+        "UPDATE (created_at) ON credentials TO blackbox_worker"
+    )
+    conn.execute("GRANT SELECT, UPDATE ON runs, evaluations, audit_heads TO blackbox_worker")
+    conn.execute("GRANT SELECT, INSERT, UPDATE (state) ON approvals TO blackbox_worker")
+    conn.execute("GRANT SELECT, UPDATE (version, refunded_cents) ON orders TO blackbox_worker")
+    conn.execute("GRANT SELECT, INSERT ON ledger_entries TO blackbox_worker")
+    conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON worker_heartbeats TO blackbox_worker")
+
+
+def _helpers(conn: psycopg.Connection[Any]) -> None:
+    # The API starts with an opaque token, before a workspace is known. Return
+    # only the tenant for an exact digest match, then do full checks under RLS.
+    conn.execute("""
+        CREATE OR REPLACE FUNCTION public.blackbox_workspace(p_digest text, p_kind text)
+        RETURNS text LANGUAGE sql STABLE STRICT SECURITY DEFINER
+        SET search_path = pg_catalog, pg_temp AS $$
+            SELECT tenant::text FROM public.credentials
+            WHERE digest = p_digest AND kind = p_kind AND revoked_at IS NULL
+        $$
+    """)
+    # Prometheus only needs deployment-wide totals, never business rows.
+    conn.execute("""
+        CREATE OR REPLACE FUNCTION public.blackbox_metrics(at_ms bigint)
+        RETURNS TABLE(category text, label text, amount bigint)
+        LANGUAGE sql STABLE STRICT SECURITY DEFINER
+        SET search_path = pg_catalog, pg_temp AS $$
+            SELECT 'runs', status::text, count(*) FROM public.runs GROUP BY status
+            UNION ALL
+            SELECT 'webhooks', state::text, count(*) FROM public.deliveries GROUP BY state
+            UNION ALL
+            SELECT 'retries', '', COALESCE(sum(retries), 0)::bigint FROM public.runs
+            UNION ALL
+            SELECT 'lag_ms', '', COALESCE(at_ms - min(due_at), 0) FROM public.runs
+            WHERE status IN ('queued','running','retrying') AND lease_until <= at_ms AND due_at < at_ms
+        $$
+    """)
+    conn.execute(
+        "REVOKE ALL ON FUNCTION public.blackbox_workspace(text,text), "
+        "public.blackbox_metrics(bigint) FROM PUBLIC"
+    )
+    conn.execute(
+        "GRANT EXECUTE ON FUNCTION public.blackbox_workspace(text,text), "
+        "public.blackbox_metrics(bigint) TO blackbox_app"
+    )
+
+
+def grant_runtime(
+    url: str, password_file: str, worker_password_file: str | None, *, roles_only: bool = False
+) -> None:
+    """Run only as the bundled migration identity against its dedicated database."""
+    parsed = make_url(url)
+    if (
+        parsed.drivername != "postgresql+psycopg"
+        or parsed.database != "blackbox"
+        or parsed.username != "blackbox_owner"
+        or not worker_password_file
+    ):
+        raise ValueError("Managed roles require the dedicated Compose database and secrets")
+    dsn = parsed.set(drivername="postgresql").render_as_string(hide_password=False)
+    with psycopg.connect(dsn) as conn:
+        _role(conn, "blackbox_app", password_file)
+        _role(conn, "blackbox_worker", worker_password_file)
+        if not roles_only:
+            _grants(conn)
+            _policies(conn)
+            _helpers(conn)

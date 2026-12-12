@@ -4,7 +4,7 @@ import secrets
 from urllib.parse import urlsplit
 
 from fastapi import Request, Response
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from .audit import record
@@ -82,26 +82,33 @@ def active_role(
     lock: bool = False,
 ) -> bool:
     """Recheck a persisted principal, including its live role and agent binding."""
-    key = session.get(Credential, credential_id, with_for_update=lock)
-    return bool(
-        key
-        and key.tenant == tenant
-        and key.subject == subject
-        and key.role in (role, Role.ADMIN)
-        and (key.agent is None or key.agent == agent)
-        and not key.revoked_at
-        and (key.expires_at is None or key.expires_at > now_ms())
+    statement = select(Credential.id).where(
+        Credential.id == credential_id,
+        Credential.tenant == tenant,
+        Credential.subject == subject,
+        Credential.role.in_((role, Role.ADMIN)),
+        Credential.agent.is_(None) | (Credential.agent == agent),
+        Credential.revoked_at.is_(None),
+        Credential.expires_at.is_(None) | (Credential.expires_at > now_ms()),
     )
+    return bool(session.scalar(statement.with_for_update(read=True) if lock else statement))
 
 
 def resolve(db: Database, raw: str, kind: str) -> Actor:
     if not raw or len(raw) > 256:
         raise Problem("unauthenticated", "Sign in required", 401)
+    digest = token_digest(raw)
     with db.transaction() as session:
-        key = session.scalar(
-            select(Credential).where(
-                Credential.kind == kind, Credential.digest == token_digest(raw)
+        if db.managed_api:
+            tenant = session.scalar(
+                text("SELECT public.blackbox_workspace(:digest, :kind)"),
+                {"digest": digest, "kind": kind},
             )
+            if not tenant:
+                raise Problem("unauthenticated", "Invalid or expired credential", 401)
+            db.set_tenant(session, tenant)
+        key = session.scalar(
+            select(Credential).where(Credential.kind == kind, Credential.digest == digest)
         )
         if not key or key.revoked_at or (key.expires_at and key.expires_at <= now_ms()):
             raise Problem("unauthenticated", "Invalid or expired credential", 401)

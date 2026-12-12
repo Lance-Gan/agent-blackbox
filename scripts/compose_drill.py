@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import uuid
+from pathlib import Path
 
 import httpx
 from smoke import wait_for
@@ -14,31 +15,6 @@ def compose(*args: str, script: str | None = None, expected: int = 0) -> None:
     if process.returncode != expected:
         raise RuntimeError(f"Unexpected exit {process.returncode}, expected {expected}")
 
-
-PERMISSIONS = """
-import os
-from pathlib import Path
-from sqlalchemy import text
-from sqlalchemy.exc import ProgrammingError
-from blackbox.config import Settings
-from blackbox.db import Database
-
-db=Database(Settings().database_url)
-assert os.getuid()==10001
-assert not Path('/run/blackbox/owner/password').exists()
-with db.transaction() as session:
-    assert session.scalar(text("SELECT current_user"))=="blackbox_app"
-for stmt in ("UPDATE events SET actor=actor WHERE false","DELETE FROM events WHERE false",
-             "UPDATE ledger_entries SET version=version WHERE false","DELETE FROM ledger_entries WHERE false"):
-    try:
-        with db.transaction(write=True) as session:
-            session.execute(text(stmt))
-    except ProgrammingError as exc:
-        assert exc.orig.sqlstate=="42501"
-    else:
-        raise AssertionError("Unexpected table privilege: "+stmt)
-print("PASS · unprivileged process and append-only event and ledger privileges")
-"""
 
 CRASH = """
 import os, time
@@ -78,7 +54,17 @@ def main() -> None:
         base_url=base, timeout=10, trust_env=False, headers={"X-Blackbox-Client": "console"}
     ) as client:
         assert client.get("/auth/config").raise_for_status().json()["demo"]
-        compose("exec", "-T", "api", "python", "-", script=PERMISSIONS)
+        for component in ("api", "worker"):
+            compose(
+                "exec",
+                "-T",
+                component,
+                "python",
+                "-",
+                component,
+                "demo",
+                script=Path(__file__).with_name("check_roles.py").read_text(),
+            )
         compose("stop", "worker")
         try:
             run = (

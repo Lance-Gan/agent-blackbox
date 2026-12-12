@@ -29,7 +29,9 @@ def initialize(settings: Settings) -> None:
         Path(".data").mkdir(exist_ok=True, mode=0o700)
     command.upgrade(Config("alembic.ini"), "head")
     if settings.runtime_password_file:
-        grant_runtime(settings.database_url, settings.runtime_password_file)
+        grant_runtime(
+            settings.database_url, settings.runtime_password_file, settings.worker_password_file
+        )
     if settings.mode != "demo":
         return
     db = Database(settings.database_url)
@@ -82,6 +84,9 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init", help="Migrate the database and provision demo examples when enabled")
     sub.add_parser("worker", help="Start the durable worker")
+    sub.add_parser(
+        "restore-roles", help="Prepare the two managed roles before restoring into an empty cluster"
+    )
     bootstrap = sub.add_parser(
         "bootstrap", help="Create a self-hosted workspace and print its first admin token once"
     )
@@ -99,6 +104,16 @@ def main() -> None:
     settings = Settings()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    if args.command == "restore-roles":
+        if not settings.runtime_password_file:
+            parser.error("Run from the Compose migrate service")
+        grant_runtime(
+            settings.database_url,
+            settings.runtime_password_file,
+            settings.worker_password_file,
+            roles_only=True,
+        )
+        return
     if args.command == "init":
         initialize(settings)
         return
@@ -129,7 +144,7 @@ def main() -> None:
             if settings.mode != "self-hosted" or args.tenant == "demo":
                 parser.error("Use BB_MODE=self-hosted and a non-demo workspace ID")
             actor = Actor(tenant=args.tenant, subject=args.subject, role=Role.ADMIN)
-            with db.transaction(write=True) as session:
+            with db.transaction(write=True, tenant=actor.tenant) as session:
                 if session.get(Tenant, actor.tenant):
                     parser.error("Workspace already exists")
                 provision(session, actor.tenant, args.name, demo_orders=args.example_orders)

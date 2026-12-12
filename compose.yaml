@@ -20,17 +20,27 @@ x-common: &common
   BB_DATABASE_PASSWORD_FILE: /run/blackbox/runtime/password
   BB_EMBEDDED_WORKER: "false"
 
+# Only non-secret target metadata is shared by both processes.
+x-integration: &integration
+  <<: *common
+  BB_INTEGRATION_TENANT: ${BB_INTEGRATION_TENANT:-}
+  BB_CONNECTOR: ${BB_CONNECTOR:-ledger}
+  BB_CONNECTOR_URL: ${BB_CONNECTOR_URL:-}
+  BB_WEBHOOK_URL: ${BB_WEBHOOK_URL:-}
+  BB_MODEL_URL: ${BB_MODEL_URL:-}
+  BB_MODEL_NAME: ${BB_MODEL_NAME:-}
+  BB_CANDIDATE_MODEL: ${BB_CANDIDATE_MODEL:-}
+  BB_INPUT_PRICE_PER_MILLION: ${BB_INPUT_PRICE_PER_MILLION:-0}
+  BB_OUTPUT_PRICE_PER_MILLION: ${BB_OUTPUT_PRICE_PER_MILLION:-0}
+  BB_CANDIDATE_INPUT_PRICE_PER_MILLION: ${BB_CANDIDATE_INPUT_PRICE_PER_MILLION:-0}
+  BB_CANDIDATE_OUTPUT_PRICE_PER_MILLION: ${BB_CANDIDATE_OUTPUT_PRICE_PER_MILLION:-0}
+
 x-running: &running
   <<: *service
   restart: unless-stopped
   depends_on:
     database: { condition: service_healthy }
     migrate: { condition: service_completed_successfully }
-  volumes:
-    - runtime_secret:/run/blackbox/runtime:ro
-  env_file:
-    - path: .env
-      required: false
 
 services:
   secrets:
@@ -41,13 +51,14 @@ services:
     volumes:
       - owner_secret:/owner
       - runtime_secret:/runtime
+      - worker_secret:/worker
     command:
       - python
       - -c
       - |
         import os, secrets
         from pathlib import Path
-        for role in ('owner','runtime'):
+        for role in ('owner','runtime','worker'):
             path = Path('/') / role / 'password'
             if not path.exists():
                 tmp = path.with_suffix('.new')
@@ -91,15 +102,28 @@ services:
       BB_DATABASE_URL: postgresql+psycopg://blackbox_owner@database:5432/blackbox
       BB_DATABASE_PASSWORD_FILE: /run/blackbox/owner/password
       BB_RUNTIME_PASSWORD_FILE: /run/blackbox/runtime/password
+      BB_WORKER_PASSWORD_FILE: /run/blackbox/worker/password
     volumes:
       - owner_secret:/run/blackbox/owner:ro
       - runtime_secret:/run/blackbox/runtime:ro
+      - worker_secret:/run/blackbox/worker:ro
 
   api:
     <<: *running
     command: ["api","--host","0.0.0.0","--port","8787"]
+    volumes:
+      - runtime_secret:/run/blackbox/runtime:ro
     environment:
-      <<: *common
+      <<: *integration
+      BB_MANAGED_API: "true"
+      BB_MAX_ACTIVE_RUNS: ${BB_MAX_ACTIVE_RUNS:-250}
+      BB_METRICS_TOKEN: ${BB_METRICS_TOKEN:-}
+      BB_OIDC_ISSUER: ${BB_OIDC_ISSUER:-}
+      BB_OIDC_CLIENT_ID: ${BB_OIDC_CLIENT_ID:-}
+      BB_OIDC_CLIENT_SECRET: ${BB_OIDC_CLIENT_SECRET:-}
+      BB_OIDC_TENANT: ${BB_OIDC_TENANT:-}
+      BB_OIDC_GROUPS: ${BB_OIDC_GROUPS:-}
+      BB_SESSION_TTL: ${BB_SESSION_TTL:-28800}
     ports:
       - "127.0.0.1:${BB_PORT:-8787}:8787"
     healthcheck:
@@ -111,8 +135,17 @@ services:
   worker:
     <<: *running
     command: ["worker"]
+    volumes:
+      - worker_secret:/run/blackbox/worker:ro
     environment:
-      <<: *common
+      <<: *integration
+      BB_DATABASE_URL: postgresql+psycopg://blackbox_worker@database:5432/blackbox
+      BB_DATABASE_PASSWORD_FILE: /run/blackbox/worker/password
+      BB_CONNECTOR_TOKEN: ${BB_CONNECTOR_TOKEN:-}
+      BB_WEBHOOK_SECRET: ${BB_WEBHOOK_SECRET:-}
+      BB_MODEL_KEY: ${BB_MODEL_KEY:-}
+      BB_MAX_ATTEMPTS: ${BB_MAX_ATTEMPTS:-3}
+      BB_BACKOFF_MS: ${BB_BACKOFF_MS:-1000}
       BB_HEARTBEAT_FILE: /tmp/blackbox-heartbeat
       BB_STEP_DELAY_MS: ${BB_STEP_DELAY_MS:-950}
       BB_TICK_MS: ${BB_TICK_MS:-180}
@@ -127,3 +160,4 @@ volumes:
   postgres_data:
   owner_secret:
   runtime_secret:
+  worker_secret:

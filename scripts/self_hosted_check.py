@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import uuid
+from pathlib import Path
 
 import httpx
 from smoke import wait_for
@@ -154,6 +155,16 @@ def main() -> None:
         print(
             "PASS · self-hosted auth, workspace isolation, bound agent, independent review, revocation"
         )
+        for component in ("api", "worker"):
+            result = execute(
+                component,
+                "python",
+                "-",
+                component,
+                tenant,
+                input_data=Path(__file__).with_name("check_roles.py").read_bytes(),
+            )
+            print(result.decode().strip())
         restore(tenant, chain["checked"], chain["hash"])
 
 

@@ -94,7 +94,7 @@ def create_app(
     identity_client: httpx.Client | None = None,
 ) -> FastAPI:
     cfg = config or Settings()
-    database = db or Database(cfg.database_url)
+    database = db or Database(cfg.database_url, managed_api=cfg.managed_api)
     client = identity_client or httpx.Client(timeout=8.0, follow_redirects=False, trust_env=False)
     oidc = OIDC(database, cfg, client)
 
@@ -196,7 +196,7 @@ def create_app(
     @app.post("/auth/logout", status_code=204)
     def logout(response: Response, actor: Actor = Depends(authenticate)) -> None:
         if actor.credential:
-            with database.transaction(write=True) as session:
+            with database.transaction(write=True, tenant=actor.tenant) as session:
                 revoke(session, actor, actor.credential, own_session=True)
         response.delete_cookie(COOKIE, path="/")
 

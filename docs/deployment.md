@@ -30,7 +30,19 @@ docker compose exec -T api python -m blackbox bootstrap team --name "Example" --
 
 最后一条命令仅执行一次，输出首个管理员令牌，90 天到期。请直接存入密码管理器，避免打印到共享终端、聊天、CI 或日志中。正式工作区省略 `--example-orders`。浏览器控制台使用令牌登录时仅在内存中保存。SDK 与 CLI 从 `BB_TOKEN` 读取凭据。实际接入步骤见[接口指南](integrations.md)。
 
-数据库密码首次启动时随机生成。owner 凭据卷仅挂载到初始化与数据库相关容器，API 与 worker 使用单独的运行凭据，默认进程 UID 为 10001。事件表和退款账本的日常账号只有读取和新增权限。租户过滤由应用和复合外键实现，当前未部署 PostgreSQL RLS。高隔离需求请使用独立实例和密钥。应用层哈希链不防范拥有数据库管理权限的攻击者整体重算历史。生产前应配置独立的只追加备份和定期外部锚定。
+### 数据库与服务边界
+
+Compose 首次启动时生成 3 个独立随机密码。API 与 worker 以 UID 10001 运行。数据库端口保持在 Compose 网络内，owner 卷仅供密钥初始化、数据库和迁移程序使用。应用容器分别挂载自己的只读密码卷。部署时请勿将整个 `.env` 挂进服务。Compose 只传递声明过的参数。
+
+| 身份 | 数据范围与权限 |
+| --- | --- |
+| `blackbox_owner` | 初始化、迁移、恢复与权限配置。只供受信任的部署操作 |
+| `blackbox_app` | 单次 API 事务只可见当前工作区。不能新增退款账本、修改订单退款额、写入回执或修改审批证据。持有 SSO 与监控凭据 |
+| `blackbox_worker` | 跨工作区领取任务，执行业务写入。能新增账本，无法更改或删除历史账本，不能读取令牌摘要或修改策略内容。持有外部业务、模型和 Webhook 凭据 |
+
+两个运行角色均不能 UPDATE 或 DELETE 事件。Compose 迁移器为 10 张租户表启用 [PostgreSQL 行级安全策略](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)。API 先按高熵凭据摘要查得工作区并验证身份，业务事务把身份中的租户 ID 写入[事务级配置](https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-ADMIN-SET)。无上下文时看不到业务行，连接回池时配置自动清除。跨工作区的身份定位和聚合监控通过两项[限定权限的函数](https://www.postgresql.org/docs/18/sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY)实现。登录临时状态和 worker 心跳属于部署层。
+
+这层隔离用于防止遗漏查询条件和错写其他工作区。受信任的 API 进程仍可设置租户上下文，worker 需要跨工作区访问队列。RLS 无法抵御运行账号被完全控制或管理员重算审计历史。高隔离需求请使用独立实例、密钥和外部只追加审计存储。自行连接 PostgreSQL 时，单独执行 Alembic 只迁移表结构，需按部署环境配置角色与策略。SQLite 仅执行应用层过滤和外键约束。
 
 ## 身份与权限
 
@@ -66,7 +78,7 @@ docker compose exec -T database pg_dump -U blackbox_owner -d blackbox -Fc --no-o
 docker compose exec -T database pg_restore --list < blackbox.dump
 ```
 
-将备份恢复到**全新的空数据库**，先隔离外部网络并暂停 worker。使用 `pg_restore --exit-on-error --no-owner --no-acl`，完成后重复 migrate 以授予应用角色权限。核对迁移版本、事件数量、账本及独立保存的摘要。对备份之后可能已发往业务系统的操作，先在隔离环境按操作 ID 与业务系统对账。未完成核对前不要启动写入。单份 SQL 备份不包含外部密钥、SSO 配置或密钥卷。
+将备份恢复到**全新的空数据库**，先隔离外部网络并暂停 worker。若新集群中还没有策略引用的角色，先运行 `docker compose up -d --wait database` 和 `docker compose run --rm --no-deps migrate restore-roles`。使用 `pg_restore --exit-on-error --no-owner --no-acl` 恢复后，执行 `docker compose run --rm --no-deps migrate init`，重新建立函数及最小授权。恢复期间禁止应用账号连接。核对迁移版本、事件数量、账本及独立保存的摘要。对备份之后可能已发往业务系统的操作，先在隔离环境按操作 ID 与业务系统对账。未完成核对前不要启动写入。单份 SQL 备份不包含外部密钥、SSO 配置或密钥卷。
 
 ## 可复现实验
 

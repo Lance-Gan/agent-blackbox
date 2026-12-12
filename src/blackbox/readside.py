@@ -84,7 +84,7 @@ def fetch_events(
     *,
     descending: bool = False,
 ) -> list[Data]:
-    with db.transaction() as session:
+    with db.transaction(tenant=actor.tenant) as session:
         query = select(Event).where(Event.tenant == actor.tenant, Event.sequence > after)
         if run_id:
             visible_run(session, actor, run_id)
@@ -99,7 +99,7 @@ def fetch_events(
 
 
 def board(db: Database, actor: Actor) -> Data:
-    with db.transaction() as session:
+    with db.transaction(tenant=actor.tenant) as session:
         workspace = tenant_for(session, actor.tenant)
         # Fetch the cursor before data, so a racing commit is picked up by the stream.
         cursor = (

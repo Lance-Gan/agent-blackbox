@@ -94,7 +94,7 @@ class Commands:
                 "sample": fresh_demo_order,
             }
         )
-        with self.db.transaction(write=True) as session:
+        with self.db.transaction(write=True, tenant=actor.tenant) as session:
             # Serialize submissions per tenant so concurrent retries see the same outcome.
             tenant_for(session, actor.tenant, lock=True)
             prior = session.scalar(
@@ -174,7 +174,7 @@ class Commands:
 
     def review(self, actor: Actor, approval_id: str, choice: DecisionInput) -> Run:
         actor.require(Role.REVIEWER)
-        with self.db.transaction(write=True) as session:
+        with self.db.transaction(write=True, tenant=actor.tenant) as session:
             # Lock the run before the approval, just like the worker and cancel path.
             run_id = session.scalar(
                 select(Approval.run_id).where(
@@ -227,7 +227,7 @@ class Commands:
 
     def cancel(self, actor: Actor, run_id: str) -> Run:
         actor.require(Role.OPERATOR)
-        with self.db.transaction(write=True) as session:
+        with self.db.transaction(write=True, tenant=actor.tenant) as session:
             run = run_for(session, actor.tenant, run_id, lock=True)
             if actor.agent and (
                 run.submitter != actor.subject or run.intent["agent"] != actor.agent
@@ -257,7 +257,7 @@ class Commands:
 
     def reconcile(self, actor: Actor, run_id: str) -> Run:
         actor.require(Role.REVIEWER)
-        with self.db.transaction(write=True) as session:
+        with self.db.transaction(write=True, tenant=actor.tenant) as session:
             run = run_for(session, actor.tenant, run_id, lock=True)
             if run.status != Status.REVIEW:
                 raise Problem("not_uncertain", "Only unresolved writes may be reconciled")
@@ -268,7 +268,7 @@ class Commands:
 
     def update_policy(self, actor: Actor, policy: Policy, revision: int) -> Tenant:
         actor.require(Role.ADMIN)
-        with self.db.transaction(write=True) as session:
+        with self.db.transaction(write=True, tenant=actor.tenant) as session:
             tenant = tenant_for(session, actor.tenant, lock=True)
             if tenant.revision != revision:
                 raise Problem("revision_conflict", "Policy has changed. Reload before saving.")

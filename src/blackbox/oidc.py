@@ -163,6 +163,6 @@ class OIDC:
         ttl = min(config.session_ttl, int(claims["exp"]) - now_ms() // 1000)
         if ttl <= 0:
             raise ValueError("Expired")
-        with self.db.transaction(write=True) as session:
+        with self.db.transaction(write=True, tenant=actor.tenant) as session:
             _, raw = issue(session, actor, issuer=subject, ttl_seconds=ttl, kind="session")
         return raw, ttl
