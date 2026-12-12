@@ -328,6 +328,10 @@ class Blackbox:
     def verify_audit(self) -> Data:
         return cast(Data, self._request("/audit/verify"))
 
+    def refund_budget(self) -> Data:
+        """Read confirmed and still-reserved CNY refund amounts across orders."""
+        return cast(Data, self._request("/refund-budget"))
+
     def policy(self) -> Data:
         return cast(Data, self._request("/policy"))
 

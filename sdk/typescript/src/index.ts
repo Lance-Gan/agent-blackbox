@@ -21,7 +21,22 @@ export type AgentGrant = {
   auto_limit_cents?: number | null
   hard_limit_cents?: number | null
 }
+export type RefundBudget = { workspace_cents?: number | null; agent_cents?: Record<string, number> }
+export type BudgetBalance = {
+  limit_cents: number | null
+  confirmed_cents: number
+  reserved_cents: number
+  remaining_cents: number | null
+}
+export type BudgetReport = {
+  as_of: number
+  revision: number
+  window_seconds: number
+  workspace: BudgetBalance
+  agents: Record<string, BudgetBalance>
+}
 export type Policy = {
+  refund_budget?: RefundBudget | null
   agent_grants?: Record<string, AgentGrant>
   auto_limit_cents: number
   hard_limit_cents: number
@@ -435,6 +450,9 @@ export class Blackbox {
       fingerprint,
       comment,
     })
+  }
+  refundBudget() {
+    return this.#request<BudgetReport>('/refund-budget')
   }
   policy() {
     return this.#request<{ revision: number; policy: Policy }>('/policy')

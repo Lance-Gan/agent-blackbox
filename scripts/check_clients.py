@@ -82,6 +82,11 @@ def check(directory: Path, python: Path, node: Path) -> None:
         trace = cli("trace", submitted["id"])
         assert sum(event["kind"] == "gateway.executed" for event in trace) == 1
         assert cli("verify")["valid"]
+        spend = cli("refund-budget")["workspace"]
+        assert spend["confirmed_cents"] >= 500000 and spend["reserved_cents"] == 0
+        assert js("console.log(JSON.stringify((await bb.refundBudget()).workspace))") == spend
+        assert py("print(json.dumps(bb.refund_budget()['workspace']))") == spend
+        print("PASS · rolling refund budget agrees across both SDKs and CLI")
         from blackbox.domain import canonical, uid
         from blackbox.webhooks import signature
 

@@ -138,6 +138,9 @@ def arguments() -> argparse.ArgumentParser:
         )
         decision.add_argument("--comment", default="")
     commands.add_parser("policy")
+    commands.add_parser(
+        "refund-budget", help="Inspect the rolling 24-hour workspace and agent spend"
+    )
     update = commands.add_parser("policy-apply", help="Apply a JSON file with revision and policy")
     update.add_argument("file", type=Path)
     assess = commands.add_parser("evaluate")
@@ -225,6 +228,8 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.decide(
             args.approval, verb, fingerprint=args.fingerprint, comment=args.comment
         )
+    if verb == "refund-budget":
+        return client.refund_budget()
     if verb == "policy":
         return client.policy()
     if verb == "policy-apply":
