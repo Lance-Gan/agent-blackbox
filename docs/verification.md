@@ -2,6 +2,17 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。下列链接指向私有项目，查看日志与下载产物需要仓库权限。
 
+## 2026-12-13 · 事件快照、外部派发与离线安装
+
+[提交 91d6874](https://github.com/Lance-Gan/agent-blackbox/commit/91d6874aeb5f443616d134a9e450e7e7414f3e09) 在 [Actions 运行 49025005824](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49025005824) 的四个作业全部通过。
+
+- [运行时](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49025005824/job/150795368467)在两种数据库上各通过 313 项相同的测试。SQLite 下 Python 服务包行覆盖率 91%。REST 和 MCP 两种协议各演练 4 个强制退出场景，由两个替代 worker 接管。收到延迟回执时均只有 1 次退款请求。已明确永久拒绝的操作写入 0 次。一直没有回执的操作保持待核对。
+- [控制台和客户端](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49025005824/job/150795368488)通过 15 项浏览器验收。让另一笔 ¥123.45 的订单退款先完成，原申请触发第二次审批。首个快照仍可复测 ¥8,500 的余额，第二个显示 ¥8,376.55。Python、TypeScript 和 CLI 对同一历史事件及幂等键取得同一分支。
+- [Compose](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49025005824/job/150795368224) 在 Linux AMD64 上完成镜像打包、导入、禁用拉取与构建的独立启动、OpenAPI 比对和端到端退款验证。新集群恢复时重放旧版测试集、恢复审批和预算，核验两条账本记录共 ¥7,000，下一笔 ¥0.01 被拒绝。原集群状态未改变。
+- [Kubernetes](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49025005824/job/150795368546) 的临时集群通过双服务滚动重启、worker 扩容与数据库授权检查。审批仍可继续，直接查询账本只有 1 笔 ¥5,000。
+
+同次 Compose 作业在 3 个 worker 和 12 个并发客户端下发出 120 次沙箱提交。20 次重试命中幂等，100 个唯一任务均成功。提交 P95 为 172.44 毫秒，工作流 P95 为 3,189 毫秒，整批完成用时 4.214 秒，折合每秒 23.73 个任务。该数据只描述本次共享 runner 的沙箱负载。
+
 ## 2026-12-13 · 多副本部署、恢复与审批证据
 
 [提交 17c583a](https://github.com/Lance-Gan/agent-blackbox/commit/17c583a5e574e138c00e919d99f6a674c646d4c8) 的[四项验收](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49016049955)均已通过。
