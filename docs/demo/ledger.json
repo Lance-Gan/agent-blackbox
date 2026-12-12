@@ -1,0 +1,15 @@
+{
+    "state": "paid",
+    "ledger": [
+        {
+            "version": 2,
+            "created_at": 1797111331499,
+            "amount_cents": 500000,
+            "operation_id": "run_d59ed559cde14edf9f802fe52ffe77ea"
+        }
+    ],
+    "version": 2,
+    "order_id": "ORD-7FE36ED5",
+    "paid_cents": 850000,
+    "refunded_cents": 500000
+}
