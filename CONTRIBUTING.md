@@ -2,7 +2,7 @@
 
 ## 准备环境
 
-运行时需要 Python 3.12+、uv、Node.js 22.12+ 和 npm。CI 采用 Python 3.13、Node.js 24。单独的 Python SDK 支持 Python 3.10+。Docker 验收还需要 Docker Compose v2.24+。请使用仓库提供的锁文件。
+运行时需要 Python 3.12+、uv、Node.js 22.12+ 和 npm。CI 采用 Python 3.13、Node.js 24。单独的 Python SDK 支持 Python 3.10+。归档测试需要支持 `ssh-keygen -Y sign` 与 `-Y verify` 的 OpenSSH，测试在临时目录生成一次性密钥。Docker 验收还需要 Docker Compose v2.24+。请使用仓库提供的锁文件。
 
 ```sh
 make setup

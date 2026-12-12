@@ -89,7 +89,7 @@ flowchart LR
 - **审计**。事件按工作区排序并串接 SHA-256。回放重建已观察到的历史。沙箱复测读取历史输入和快照，在当前策略下重新运行，模型结果可能变化。
 - **部署**。Compose 与 [Kubernetes](docs/kubernetes.md) 部署分别为迁移、API 和 worker 配置不同数据库权限。支持 OIDC、短期令牌、PostgreSQL 行级策略、[Prometheus 指标与告警](docs/monitoring.md)和签名回调。SQLite 适合单机开发。
 
-进一步阅读 [持久化执行决策](docs/adr/001-durable-boundary.md)、[审批一致性](docs/adr/002-approval-integrity.md) 与 [安全边界](SECURITY.md)。如需在独立环境中验证提交证据，请参考[离线审计](docs/audit.md)。
+进一步阅读 [持久化执行决策](docs/adr/001-durable-boundary.md)、[审批一致性](docs/adr/002-approval-integrity.md) 与 [安全边界](SECURITY.md)。可将归档交给独立审核人签署，再在离线环境[核验签名、工作区和事件链](docs/audit.md)。
 
 ## 验证与边界
 

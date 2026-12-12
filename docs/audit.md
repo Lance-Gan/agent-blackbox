@@ -29,6 +29,44 @@ blackbox audit-check history.ndjson --checkpoint head.json
 
 不提供 `--checkpoint` 时，该字段为 null，验证范围仅包含文件自身的一致性。与数据文件一起被修改的摘要无法提供独立保护。攻击者若能重新计算整条哈希链，单靠内部校验无法发现。应在事件生成期间将摘要定期写入独立权限域，必要时使用外部签名与可信时间戳服务。
 
+## 4. 独立签名与完整归档验签
+
+如果接收人拿到的归档和摘要可能被一同替换，请让另一个权限域的审核人签名。接收人应预先取得**可信公钥、签署身份、预期工作区和已知最低序号**。公钥与撤销清单从独立渠道分发。不要信任随归档一起收到的公钥文件。
+
+此流程使用 [OpenSSH 的文件签名与允许签署人机制](https://man.openbsd.org/ssh-keygen.1#ALLOWED_SIGNERS)。签名端与验证端都需要支持 `ssh-keygen -Y`。运行时和 SDK 均不接收签名私钥。建议使用专用审计密钥，禁止复用登录、部署或业务凭据。
+
+**签署方**应从可信来源取得归档，在受控目录执行普通验算，核对工作区、最新已知摘要、序号和业务记录。确认 `independently_pinned_through` 等于 `checked`。签名的 `head.json` 必须来自同一次 `audit-export`，其字节等于归档第一行，包含末尾 LF。不要使用重新排版的 JSON 或控制台下载的其他摘要文件。
+
+```sh
+blackbox audit-check history.ndjson --checkpoint head.json
+ssh-keygen -Y sign -n agent-blackbox-audit-v1 -f /trusted/keys/audit_signer head.json
+```
+
+签名输出为 `head.json.sig`。将归档与此签名交付给有权读取事件的人。验签机不需要独立持有 `head.json`。专用密钥也可以由签名机的 SSH Agent 保管，具体选项见 [ssh-keygen 手册](https://man.openbsd.org/ssh-keygen.1)。
+
+**接收方**在独立维护的 `/trusted/allowed_signers` 中配置精确的签署人和命名空间。下例中的公钥部分需要替换为审核方真实的公钥类型和 Base64 公钥。
+
+```text
+auditor@example.org namespaces="agent-blackbox-audit-v1" ssh-ed25519 <public-key-base64>
+```
+
+以下假设在交付之前已从其他渠道确认工作区为 `finance`，应至少含 120 条事件。可以在断开网络、未配置服务地址或令牌的环境验签。
+
+```sh
+blackbox audit-check-signed history.ndjson \
+  --signature head.json.sig --tenant finance --min-sequence 120 \
+  --signer auditor@example.org --allowed-signers /trusted/allowed_signers
+```
+
+若维护撤销清单，增加 `--revocations /trusted/revoked_keys`。支持 OpenSSH KRL 或每行一个已撤销公钥。CLI 会调用本机 `ssh-keygen`，请使用受信任的程序路径。只有规范化的归档首行发给该本地进程。验签通过后，SDK 在同一个已打开的归档上逐条重算哈希与事件序号，还会检查末尾是否有多余内容。
+
+- 仅当返回码为 0 且 `signature_verified` 和 `valid` 均为 true 时接受。返回码 3 表示签名、工作区、最低序号或内容检查失败。缺少工具、文件或参数等操作错误也会以非零退出。调用方不得在失败后自动改用普通校验。
+- 本命令要求签名覆盖整个归档。旧签名不能用于增加事件后的新导出。若只想验证历史前缀，用先前独立保存的摘要执行第 3 步，另行确认摘要来源。
+- `--min-sequence` 默认 0。接收方需独立保存最近确认的序号与摘要，验收新版本前同时核对历史前缀。仅凭一个有效签名不能发现有人重放旧的已签名归档，也不能排除签署方自己签发了相互冲突的记录。
+- 签名表示指定密钥认可了这份摘要。它不能提供可信时间、证明商户已入账、加密明文或发现签署前未被记录的事件。签署人应独立核对业务证据。
+
+Python 可直接调用 `blackbox_sdk.verify_signed_export`。参数与 CLI 对应，连字符改为下划线。参见[归档测试](../tests/test_audit_export.py)与[安装后验证](../scripts/check_clients.py)。
+
 ## 文件格式
 
 首行为 `agent-blackbox-audit-v1` 格式的元数据。之后每行包含一个事件。UTF-8 编码，逐行以 LF 结束。对事件去除 `hash` 字段后执行以下运算。

@@ -34,6 +34,8 @@ blackbox --demo audit-export history.ndjson --checkpoint head.json
 blackbox audit-check history.ndjson --checkpoint head.json
 ```
 
+需要验证独立审核人签过名的归档时，使用 `blackbox audit-check-signed` 或 `verify_signed_export`。该模式需要本机安装支持 `-Y verify` 的 OpenSSH。审核人私钥不交给 SDK。参见[信任文件、签署和撤销流程](../../docs/audit.md#4-独立签名与完整归档验签)。
+
 ## 预览授权变化
 
 ```python
