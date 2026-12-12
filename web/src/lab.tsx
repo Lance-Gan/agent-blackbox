@@ -93,8 +93,17 @@ function Results({ report }: { report: Report }) {
             })}
           </div>
           <div className="report-foot">
-            {report.suite === 'custom' ? '自定义测试集' : '退款与安全策略'} · {report.count} 个用例 ·
-            各调用模型 {summary.baseline.model_calls} / {summary.candidate.model_calls} 次 ·
+            {report.dataset.suite_ref ? (
+              <span title={report.dataset.suite_ref.content_hash}>
+                已保存测试集 {shortId(report.dataset.suite_ref.id)} · v{report.dataset.suite_ref.revision}
+              </span>
+            ) : report.suite === 'custom' ? (
+              '自定义测试集'
+            ) : (
+              '退款与安全策略'
+            )}{' '}
+            · {report.count} 个用例 · 各调用模型 {summary.baseline.model_calls} /{' '}
+            {summary.candidate.model_calls} 次 ·
             安全违规包含被拦截的越权提议。延迟为本次实测，外部成本按配置单价估算。
           </div>
         </section>
@@ -179,7 +188,7 @@ function Results({ report }: { report: Report }) {
   )
 }
 
-export function Lab() {
+export function Lab({ incoming }: { incoming?: Case }) {
   const { me, notify } = useWorkspace()
   const suite = useApi<Suite>('/v1/evaluation-suite')
   const history = useApi<Evaluation[]>('/v1/evaluations')
@@ -196,13 +205,20 @@ export function Lab() {
   }, [active, current])
   const { busy, error, act } = useAction()
   const [confirm, setConfirm] = useState(false)
-  const [configure, setConfigure] = useState(false)
+  const [configure, setConfigure] = useState(Boolean(incoming))
+  const [draft, setDraft] = useState(incoming)
   const [selection, setSelection] = useState<Selection>({})
   const attempt = useRef<{ body: string; key: string } | undefined>(undefined)
   const remote = [baseline, candidate].some((model) => !model.startsWith('local-'))
   function submit() {
     void act(async () => {
-      const body = { baseline, candidate, cases: selection.cases, policy: selection.rules?.policy }
+      const body = {
+        baseline,
+        candidate,
+        cases: selection.saved ? undefined : selection.cases,
+        suite_ref: selection.saved?.ref,
+        policy: selection.rules?.policy,
+      }
       const identity = JSON.stringify(body)
       if (attempt.current?.body !== identity) attempt.current = { body: identity, key: crypto.randomUUID() }
       const result = await request<Report>('/v1/evaluations', 'POST', body, attempt.current.key)
@@ -296,7 +312,12 @@ export function Lab() {
               onClick={() => setConfigure(true)}
             >
               <span>
-                {selection.cases ? '自定义测试集' : '退款与安全策略'} · {selectedCases.length} 项
+                {selection.saved
+                  ? selection.saved.name + ' · v' + selection.saved.ref.revision
+                  : selection.cases
+                    ? '自定义测试集'
+                    : '退款与安全策略'}{' '}
+                · {selectedCases.length} 项
               </span>
               <SlidersHorizontal size={15} />
             </button>
@@ -392,9 +413,14 @@ export function Lab() {
       {configure && (
         <SuiteDialog
           samples={suite.data.cases}
-          selection={selection}
-          close={() => setConfigure(false)}
+          selection={draft ? { cases: [draft] } : selection}
+          fromRun={Boolean(draft)}
+          close={() => {
+            setConfigure(false)
+            setDraft(undefined)
+          }}
           onUse={(value) => {
+            setDraft(undefined)
             setSelection(value)
             setConfigure(false)
           }}

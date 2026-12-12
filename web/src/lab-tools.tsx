@@ -1,24 +1,41 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Check, CircleCheck, CircleX, Download, FileJson, RotateCcw, ShieldCheck, Upload } from 'lucide-react'
+import {
+  Archive,
+  Save,
+  Check,
+  CircleCheck,
+  CircleX,
+  Download,
+  FileJson,
+  RotateCcw,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react'
 import { request } from './api'
 import { money, shortId, tools, verdicts } from './format'
 import { Callout, ErrorNote, Json, Modal, exportJson, useAction, useWorkspace } from './ui'
-import type { Case, Policy, ReleasePin, Report } from './types'
+import type { Case, Policy, ReleasePin, Report, SavedSuite } from './types'
+import { SuiteBrowser, SaveRevision } from './SuiteLibrary'
 
-export type Selection = { cases?: Case[]; rules?: { policy: Policy; revision: number } }
+export type Selection = { cases?: Case[]; saved?: SavedSuite; rules?: { policy: Policy; revision: number } }
 
 export function SuiteDialog({
   samples,
   selection,
+  fromRun,
   onUse,
   close,
 }: {
   samples: Case[]
+  fromRun: boolean
   selection: Selection
   onUse: (value: Selection) => void
   close: () => void
 }) {
-  const { board } = useWorkspace()
+  const { board, notify } = useWorkspace()
+  const [view, setView] = useState<'library' | 'save' | 'preview'>('preview')
+  const [base, setBase] = useState<SavedSuite | undefined>(selection.saved)
+  const [generated, setGenerated] = useState(fromRun)
   const { act, busy, error } = useAction()
   const file = useRef<HTMLInputElement>(null)
   const [cases, setCases] = useState(selection.cases)
@@ -26,6 +43,15 @@ export function SuiteDialog({
   const [raw, setRaw] = useState('')
   const [editing, setEditing] = useState(false)
   const tests = cases || samples
+  const changed = !!base && JSON.stringify(base.cases) !== JSON.stringify(cases)
+  const saved = changed ? undefined : base
+  const preview = () => setView('preview')
+  function choose(item: SavedSuite, append = false) {
+    setCases(append && cases ? [...item.cases, ...cases] : item.cases)
+    setBase(item)
+    setGenerated(false)
+    preview()
+  }
 
   function edit() {
     setRaw(JSON.stringify(tests, null, 2))
@@ -55,10 +81,42 @@ export function SuiteDialog({
       setRaw('')
     })
   }
+  if (view === 'library')
+    return (
+      <Modal
+        title="测试集版本库"
+        subtitle="按最近保存时间排序，选择版本后可检查完整用例"
+        onClose={preview}
+        size="wide"
+      >
+        <SuiteBrowser drafts={cases && !saved ? cases.length : 0} onSelect={choose} back={preview} />
+      </Modal>
+    )
+  if (view === 'save')
+    return (
+      <Modal title="保存测试集" size="normal" onClose={preview}>
+        <SaveRevision
+          cases={tests}
+          base={base}
+          changed={changed}
+          back={preview}
+          onSaved={(item) => {
+            choose(item)
+            notify('测试集已保存为 v' + item.ref.revision)
+          }}
+        />
+      </Modal>
+    )
   return (
     <Modal title="配置测试集" subtitle="先校验和预览输入，再运行对照实验" size="wide" onClose={close}>
       <div className="modal-content">
         <div className="suite-actions">
+          {!editing && (
+            <button className="btn compact tint" onClick={() => setView('library')}>
+              <Archive size={15} />
+              版本库
+            </button>
+          )}
           <button className="btn compact" onClick={() => exportJson('refund-safety-cases', samples)}>
             <Download size={15} /> 下载模板
           </button>
@@ -82,6 +140,12 @@ export function SuiteDialog({
               <FileJson size={15} /> 编辑用例
             </button>
           )}
+          {!editing && (
+            <button className="btn compact" onClick={() => setView('save')}>
+              <Save size={15} />
+              {saved ? '另存为' : '保存版本'}
+            </button>
+          )}
           <span className="spacer" />
           <button
             className="text-button"
@@ -89,6 +153,8 @@ export function SuiteDialog({
             onClick={() => {
               void act(async () => {
                 setCases(undefined)
+                setBase(undefined)
+                setGenerated(false)
                 setRules(undefined)
                 setEditing(false)
                 setRaw('')
@@ -115,8 +181,16 @@ export function SuiteDialog({
           </>
         ) : (
           <>
+            {generated && (
+              <Callout>
+                已生成本次运行的测试副本。请核对用例，必要时编辑金额及状态。可保存新版本，或进入版本库合并到已有测试集。
+              </Callout>
+            )}
             <div className="suite-summary">
-              <strong>{cases ? '自定义测试集' : '退款与安全策略'}</strong>
+              <strong>
+                {base ? base.name + ' · v' + base.ref.revision : cases ? '自定义测试集' : '退款与安全策略'}
+              </strong>
+              {changed && <span className="badge amber">未保存的修改</span>}
               <span className="badge violet">{tests.length} 个用例</span>
               <span className="spacer" />
               <span>
@@ -125,9 +199,14 @@ export function SuiteDialog({
                 {tests.filter((c) => c.expected === 'deny').length}
               </span>
             </div>
+            {saved && (
+              <small className="library-hash">
+                已绑定版本 · <code>{saved.ref.content_hash}</code>
+              </small>
+            )}
             <div className="suite-preview">
               {tests.map((item, index) => (
-                <details key={index}>
+                <details key={index} open={generated && index === 0}>
                   <summary>
                     <b>{String(index + 1).padStart(2, '0')}</b>
                     <strong>{item.title}</strong>
@@ -178,8 +257,8 @@ export function SuiteDialog({
             校验并预览
           </button>
         ) : (
-          <button className="btn primary" disabled={busy} onClick={() => onUse({ cases, rules })}>
-            使用测试集
+          <button className="btn primary" disabled={busy} onClick={() => onUse({ cases, rules, saved })}>
+            {changed ? '使用未保存的草稿' : '使用测试集'}
           </button>
         )}
       </footer>

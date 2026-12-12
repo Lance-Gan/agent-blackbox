@@ -41,7 +41,7 @@ import {
   useRunSearch,
 } from './api'
 import { canSubmit, roles, runTitle, shortId } from './format'
-import type { Me, Overview, Run } from './types'
+import type { Case, Me, Overview, Run } from './types'
 import { Context, ErrorNote, Fields, Loading, Logo, Modal, StatusPill, useAction } from './ui'
 import { CreateTask, ReplayDialog, ReviewDialog } from './actions'
 import { OverviewPage, RunPage, RunsPage } from './overview'
@@ -190,6 +190,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   const [mobile, setMobile] = useState(false)
   const [mini, setMini] = useState(() => localStorage.getItem('bb:mini') === 'true')
   const [pinned, setPinned] = useState<string>()
+  const [pendingCase, stageCase] = useState<Case>()
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const overview = useApi<Overview>('/v1/overview', true, 12_000)
@@ -203,6 +204,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   useEffect(() => {
     const changed = () => {
       setMobile(false)
+      if (location.hash !== '#lab') stageCase(undefined)
       setHash(location.hash.slice(1) || 'overview')
       setModal(null)
       window.scrollTo(0, 0)
@@ -437,7 +439,14 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             {overview.isError && <ErrorNote error={overview.error} retry={() => void overview.refetch()} />}
             {page === 'runs' ? (
               id ? (
-                <RunPage id={id} key={id} />
+                <RunPage
+                  id={id}
+                  key={id}
+                  onPrepare={(item) => {
+                    stageCase(item)
+                    location.hash = 'lab'
+                  }}
+                />
               ) : (
                 <RunsPage />
               )
@@ -446,7 +455,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             ) : page === 'policies' ? (
               <Policies />
             ) : page === 'lab' ? (
-              <Lab />
+              <Lab incoming={pendingCase} />
             ) : page === 'audit' ? (
               <Audit />
             ) : page === 'settings' ? (

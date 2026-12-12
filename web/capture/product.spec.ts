@@ -14,7 +14,13 @@ test('capture real workflow states for the documentation', async ({ page }) => {
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
     if (process.env.BB_CAPTURE_BUDGET_ONLY && !['policies', 'budget'].includes(name)) return
-    if (process.env.BB_CAPTURE_LAB_ONLY && !['evaluation', 'gate', 'suite'].includes(name)) return
+    if (
+      process.env.BB_CAPTURE_LAB_ONLY &&
+      !['evaluation', 'gate', 'suite', 'library', 'label', 'replay'].includes(name)
+    )
+      return
+    if (process.env.BB_CAPTURE_REGRESSION_ONLY && !['suite', 'library', 'label', 'replay'].includes(name))
+      return
     await page.screenshot({
       path: resolve('..', 'docs', 'images', name + '.png'),
       animations: 'disabled',
@@ -40,6 +46,14 @@ test('capture real workflow states for the documentation', async ({ page }) => {
   await page.locator('.timeline button').nth(5).click()
   await expect(page.locator('.event-detail')).toContainText('发起人工审批')
   await shoot('replay', 1440, 1060)
+  await page.getByRole('button', { name: '制作用例' }).click()
+  await page.getByLabel('用例标题').fill('高额退货转人工审批')
+  await page.getByLabel('预期判定').selectOption('approval')
+  await page.getByLabel('测试说明').fill('商品已退回仓库，申请原路退还全部货款。')
+  await page.getByLabel('预期判定').blur()
+  await page.getByLabel('测试说明').blur()
+  await shoot('label', 1440, 1000)
+  await page.keyboard.press('Escape')
   await page.getByRole('link', { name: '安全策略' }).click()
   await expect(page.getByLabel('returns-desk 自动额度')).toHaveValue('200')
   await shoot('policies', 1440, 968)
@@ -66,5 +80,30 @@ test('capture real workflow states for the documentation', async ({ page }) => {
   await page.getByRole('button', { name: '执行检查' }).click()
   await expect(page.getByRole('dialog')).toContainText('符合发布条件')
   await shoot('gate', 1440, 1000)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '配置测试集' }).click()
+  const modal = page.getByRole('dialog')
+  await modal.getByRole('button', { name: '保存版本' }).click()
+  await modal.getByLabel('测试集名称').fill('售后退款 · 审批边界与风险拦截')
+  await modal.getByRole('button', { name: '确认保存' }).click()
+  await expect(modal.locator('.library-hash')).toBeVisible()
+  await modal.getByRole('button', { name: '编辑用例' }).click()
+  const raw = modal.locator('.suite-editor')
+  const cases = JSON.parse(await raw.inputValue())
+  cases.push({
+    ...cases[2],
+    title: '退回部分订单金额',
+    intent: { ...cases[2].intent, order_id: 'CASE-17', amount_cents: 150000 },
+    snapshot: { ...cases[2].snapshot, order_id: 'CASE-17' },
+  })
+  await raw.fill(JSON.stringify(cases))
+  await modal.getByRole('button', { name: '校验并预览' }).click()
+  await modal.getByRole('button', { name: '保存版本' }).click()
+  await modal.getByRole('button', { name: '确认保存' }).click()
+  await expect(modal.locator('.suite-summary')).toContainText('v2')
+  await modal.getByRole('button', { name: '版本库' }).click()
+  await modal.getByRole('button', { name: '版本', exact: true }).first().click()
+  await expect(modal.locator('.library-item')).toHaveCount(2)
+  await shoot('library', 1440, 925)
   expect(errors).toEqual([])
 })

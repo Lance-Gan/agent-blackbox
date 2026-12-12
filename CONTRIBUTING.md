@@ -58,7 +58,7 @@ cd web
 npm run screenshots
 ```
 
-截图使用 Playwright 驱动临时演示服务，会重写 [docs/images](docs/images) 中的六张 PNG。支持 `BB_BROWSER=chrome npm run screenshots`。主机需具备简体中文字体。脚本等待真实网络响应、事件数与目标状态，订单号、时间和延迟会随每次运行变化。
+截图使用 Playwright 驱动临时演示服务，会重写 [docs/images](docs/images) 中的控制台 PNG 截图。支持 `BB_BROWSER=chrome npm run screenshots`。主机需具备简体中文字体。脚本等待真实网络响应、事件数与目标状态，订单号、时间和延迟会随每次运行变化。
 
 ## 交付物
 

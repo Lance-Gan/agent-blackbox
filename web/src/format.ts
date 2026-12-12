@@ -72,6 +72,7 @@ export const events: Record<string, string> = {
   'sandbox.applied': '写入沙箱副本',
   'verification.uncertain': '回执待核对',
   'reconciliation.requested': '请求重新核对',
+  'suite.saved': '保存测试集版本',
   'evaluation.queued': '开始版本评估',
   'evaluation.completed': '评估完成',
   'evaluation.failed': '评估失败',

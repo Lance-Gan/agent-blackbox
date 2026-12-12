@@ -154,6 +154,16 @@ export type Overview = {
   worker_seen: number | null
   now: number
 }
+export type SuiteRef = { id: string; revision: number; content_hash: string }
+export type SuiteSummary = {
+  ref: SuiteRef
+  name: string
+  count: number
+  saved_by: string
+  created_at: number
+  sequence: number
+}
+export type SavedSuite = SuiteSummary & { cases: Case[] }
 export type Case = { title: string; intent: Intent; snapshot: Order; expected: Verdict }
 export type Result = {
   title: string
@@ -195,7 +205,10 @@ export type Evaluation = Pair<string> & {
   finished_at: number | null
   error: string | null
 }
-export type Report = Evaluation & { results: Pair<Result[]>; dataset: { cases: Case[]; policy: Policy } }
+export type Report = Evaluation & {
+  results: Pair<Result[]>
+  dataset: { cases: Case[]; policy: Policy; suite_ref?: SuiteRef }
+}
 export type Token = {
   kind: 'token' | 'session'
   current: boolean

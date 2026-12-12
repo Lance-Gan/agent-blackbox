@@ -39,6 +39,8 @@ PostgreSQL stores the durable queue, leases, workflow checkpoints, review eviden
 
 The default planner is a small offline bilingual classifier. Remote Responses-compatible models, HTTPS business adapters, MCP and signed webhooks are opt-in. The evaluation lab measures paired runs on captured snapshots without payment access. The built-in cases are regression examples. Run `uv run --locked python scripts/connector_drill.py` to reproduce a lost payment response on an isolated HTTPS merchant, over both REST and MCP.
 
+[Regression suites](docs/evaluations.md#从历史任务建立回归集) can start from a captured order snapshot. The operator supplies new test wording and an expected outcome. The platform generates a test order ID and retains the financial amounts and state for review. Save immutable revisions, append new cases and refer to a specific revision and content hash when running an experiment.
+
 [Rolling 24-hour refund budgets](docs/refund-budgets.md) can cap a workspace and each agent across orders. Unresolved writes retain their reservations until an authoritative outcome is available. The final budget check and write share a tenant lock and a database transaction.
 
 For opt-in release enforcement, set `BB_MODEL_RELEASE_REQUIRED=true` with a configured remote planner. The API and worker check the pinned evaluation event, dataset, route, prices, policy and expiration at runtime. Exporting a proposal does not deploy it. See [deployment checks](docs/evaluations.md#让评估结果约束远程模型) and run `uv run --locked python scripts/model_release_drill.py` against the local HTTPS fixture.

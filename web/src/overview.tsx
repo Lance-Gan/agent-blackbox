@@ -49,7 +49,8 @@ import {
   useWorkspace,
 } from './ui'
 import { Inspector, Replay, RunActions, TraceGraph } from './trace'
-import type { Run, RunCursor } from './types'
+import { CaseFromRun } from './SuiteLibrary'
+import type { Case, Run, RunCursor } from './types'
 
 function Metrics() {
   const { board } = useWorkspace()
@@ -416,7 +417,7 @@ export function RunsPage() {
   )
 }
 
-export function RunPage({ id }: { id: string }) {
+export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case) => void }) {
   const { data: run, error, refetch } = useRun(id)
   const trace = useTrace(id)
   const replay = location.hash.endsWith('/replay')
@@ -433,6 +434,7 @@ export function RunPage({ id }: { id: string }) {
         {!replay && <StatusPill status={run.status} />}
         <span className="spacer" />
         {!replay && <RunActions run={run} />}
+        <CaseFromRun run={run} onPrepare={onPrepare} />
         <button
           className="btn compact"
           disabled={!trace.data}
