@@ -30,6 +30,7 @@ from .domain import (
     Role,
     Slug,
     Snapshot,
+    SnapshotEvent,
     Status,
     Tool,
     canonical,
@@ -98,6 +99,7 @@ class RunSearch(Contract):
 
 class ReplayRequest(Contract):
     fault: Fault = Fault.NONE
+    snapshot_event: SnapshotEvent | None = None
 
 
 class PolicyUpdate(Contract):
@@ -329,6 +331,7 @@ def replay(
         Intent.model_validate(source.intent),
         key,
         source_run=source.id,
+        snapshot_event=body.snapshot_event,
         sandbox=True,
         fault=body.fault,
     )

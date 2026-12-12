@@ -16,6 +16,7 @@ from .domain import (
     Policy,
     Problem,
     Role,
+    SnapshotEvent,
     Status,
     Step,
     digest,
@@ -23,7 +24,8 @@ from .domain import (
     scrub,
     uid,
 )
-from .evidence import matches, reviewer_binding
+from .evidence import captured_snapshot, matches, reviewer_binding
+from .readside import visible_run
 from .release import inspect_release
 from .schema import Approval, Order, Run, Tenant
 
@@ -68,6 +70,7 @@ class Commands:
         *,
         sandbox: bool = False,
         source_run: str | None = None,
+        snapshot_event: SnapshotEvent | None = None,
         fault: Fault = Fault.NONE,
         model: str = "local-v2",
         fresh_demo_order: bool = False,
@@ -75,6 +78,8 @@ class Commands:
         actor.require(Role.OPERATOR)
         if actor.agent and actor.agent != intent.agent:
             raise Problem("agent_scope", "Credential is bound to a different agent", 403)
+        if snapshot_event and not source_run:
+            raise Problem("source_required", "Snapshot selection requires a source run", 422)
         if (source_run or fault != Fault.NONE) and not sandbox:
             raise Problem("sandbox_required", "Replay and faults require sandbox", 422)
         if fresh_demo_order and (self.config.mode != "demo" or actor.tenant != "demo" or sandbox):
@@ -82,11 +87,13 @@ class Commands:
         binding = self.config.planner_target(actor.tenant) if model == "remote" else None
         if model != "local-v2" and not (model == "remote" and binding and not sandbox):
             raise Problem("unknown_model", "Planner is unavailable for this workspace", 422)
+        point = {"snapshot_event": snapshot_event.model_dump()} if snapshot_event else {}
         request_hash = digest(
             {
                 "intent": intent.model_dump(),
                 "sandbox": sandbox,
                 "source": source_run,
+                **point,
                 "fault": fault,
                 "model": model,
                 "sample": fresh_demo_order,
@@ -118,12 +125,10 @@ class Commands:
             target = "sandbox" if sandbox else self.config.target(actor.tenant)
             snapshot = None
             if source_run:
-                source = run_for(session, actor.tenant, source_run)
-                if not source.snapshot:
-                    raise Problem("no_snapshot", "No captured order is available for replay")
+                source = visible_run(session, actor, source_run)
                 if source.intent != intent.model_dump():
                     raise Problem("replay_input_changed", "Replay must use the original intent")
-                snapshot = source.snapshot
+                snapshot = captured_snapshot(session, source, snapshot_event).model_dump()
             if fresh_demo_order:
                 oid = "ORD-" + uid("sample")[-8:].upper()
                 session.add(Order(tenant=actor.tenant, id=oid, paid_cents=850_000))
@@ -169,6 +174,7 @@ class Commands:
                 {
                     "input": run.intent,
                     "source": source_run,
+                    **point,
                     "sandbox": sandbox,
                     "target": target,
                     "model": model,

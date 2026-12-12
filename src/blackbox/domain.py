@@ -142,6 +142,13 @@ class Intent(Contract):
         return self
 
 
+class SnapshotEvent(Contract):
+    """A reference to a recorded order observation, never a caller-supplied order."""
+
+    sequence: int = Field(ge=1, le=2**63 - 1, strict=True)
+    hash: Hash
+
+
 class Snapshot(Contract):
     order_id: Slug
     version: int = Field(ge=1, strict=True)

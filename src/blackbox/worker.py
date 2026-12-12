@@ -485,7 +485,22 @@ class Worker:
         elif gate.action == "deny":
             reason = gate.result.rule if gate.result.verdict == Verdict.DENY else "approval.invalid"
             finish(run, Status.BLOCKED, reason)
-            self._event(session, run, "policy.blocked", rule=reason, output=run.decision)
+            if (
+                gate.snapshot.order_id == run.intent["order_id"]
+                and gate.snapshot.model_dump() != run.snapshot
+            ):
+                # Keep the observation that explains the refusal, never an unrelated order.
+                run.snapshot, run.simulation = gate.snapshot.model_dump(), None
+                self._event(
+                    session,
+                    run,
+                    "policy.blocked",
+                    rule=reason,
+                    output=run.decision,
+                    snapshot=run.snapshot,
+                )
+            else:
+                self._event(session, run, "policy.blocked", rule=reason, output=run.decision)
         elif gate.action == "expired":
             finish(run, Status.EXPIRED, "approval.expired")
             self._event(session, run, "approval.expired")

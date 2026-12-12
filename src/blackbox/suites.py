@@ -18,11 +18,13 @@ from .domain import (
     Role,
     Slug,
     Snapshot,
+    SnapshotEvent,
     Verdict,
     digest,
     scrub,
     uid,
 )
+from .evidence import captured_snapshot
 from .identity import human
 from .readside import visible_run
 from .schema import Event, SuiteRevision
@@ -46,6 +48,7 @@ class Case(Contract):
 
 class FromRun(Contract):
     run_id: Slug
+    snapshot_event: SnapshotEvent | None = None
     title: Title
     expected: Verdict
     reason: str = Field(min_length=1, max_length=300)
@@ -97,12 +100,8 @@ def from_run(db: Database, actor: Actor, body: FromRun) -> Data:
     actor.require(Role.OPERATOR)
     with db.transaction(tenant=actor.tenant) as session:
         run = visible_run(session, actor, body.run_id)
-        if not run.snapshot:
-            raise Problem("no_snapshot", "No captured order is available")
-        source = Snapshot.model_validate(run.snapshot)
+        source = captured_snapshot(session, run, body.snapshot_event)
         intent = Intent.model_validate(run.intent)
-        if intent.order_id != source.order_id:
-            raise Problem("snapshot_mismatch", "Order snapshot is inconsistent")
         alias = "CASE-" + uid("case")[-12:].upper()
         draft = Case(
             title=body.title,

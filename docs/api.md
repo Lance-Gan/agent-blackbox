@@ -70,6 +70,17 @@ curl --fail-with-body -sS "$base/v1/runs" \
 
 `POST /v1/runs/{id}/replay` 需要新幂等键和 JSON 请求体。原任务必须已有订单快照。传入 `{"fault":"timeout_once"}` 可注入一次超时。新任务使用历史输入、当时快照、当前策略与本地规划器，不调用企业接口。沙箱回执仅代表模拟结果。
 
+### 按历史事件选取订单
+
+`/replay` 和 `POST /v1/evaluation-suite/from-run` 都接受可选的 `snapshot_event`。省略时使用任务最近一次记录的订单。控制台在时间回放中选取当前时点及以前的最后一条有效观察，尚未读取订单时禁用两个操作。
+
+1. 用 `GET /v1/events?run_id=RUN_ID` 读取事件。保留 `order.read`、`evidence.changed` 或带 `data.snapshot` 的 `policy.blocked`。
+2. 仅将选中事件的 `sequence` 和 `hash` 传到 `snapshot_event`。例如在 Python 中组装 `{"fault": "timeout_once", "snapshot_event": {k: event[k] for k in ("sequence", "hash")}}`。以机器身份获取的投影也可直接使用返回的哈希。
+3. 服务端核对工作区、来源任务、运行时事件类型、原始输入和两个事件的内容摘要，从事件中提取订单。无关事件或错误摘要返回 `409 snapshot_event_invalid`。请求不接受客户端提供的订单内容。该检查不替代全链校验。
+4. 相同复测键与相同引用会返回已有分支。相同键更改引用会返回 `409 key_conflict`。分支的 `run.queued.data.snapshot_event` 保存这次选择。制作用例时会重置订单号和版本，不复制来源引用。
+
+复测从观察阶段重新运行，不继承历史审批，也不会回滚账本。即使后续审批或退款改变了业务订单，指定旧事件仍可检验当时的余额。
+
 `GET /v1/audit/verify` 以调用时捕获的工作区链头验证序号、前序哈希和逐条事件哈希。外部保存锚点时记录租户、`checked`、`hash` 与获取时间。请通过单独权限域保管。详见[离线校验与外部摘要](audit.md)。
 
 ## 异常与重试

@@ -87,11 +87,11 @@ def audit_sequence(db: Database, actor: Actor) -> int:
 # configuration, reviewer comments or evidence through its own execution trace.
 # New event kinds expose only the step and status until explicitly reviewed.
 _AGENT_FIELDS: dict[str, set[str]] = {
-    "run.queued": {"input", "model", "sandbox", "fault", "source"},
+    "run.queued": {"input", "model", "sandbox", "fault", "source", "snapshot_event"},
     "order.read": {"input", "output"},
     "plan.created": {"input", "output", "usage"},
     "policy.checked": {"output"},
-    "policy.blocked": {"output", "rule"},
+    "policy.blocked": {"output", "rule", "snapshot"},
     "simulation.completed": {"output", "would_require_approval"},
     "approval.requested": {"approval_id", "expires_at"},
     "approval.approved": {"approval_id"},

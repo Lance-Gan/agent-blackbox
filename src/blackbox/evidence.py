@@ -4,9 +4,64 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .audit import event_body
-from .domain import Decision, Intent, Policy, Proposal, Snapshot, Verdict, digest
+from .domain import (
+    Decision,
+    Intent,
+    Policy,
+    Problem,
+    Proposal,
+    Snapshot,
+    SnapshotEvent,
+    Verdict,
+    digest,
+)
 from .policy import decide, simulate
 from .schema import Approval, Event, Run
+
+
+def captured_snapshot(session: Session, run: Run, point: SnapshotEvent | None) -> Snapshot:
+    """Resolve a point in this run without consulting the live order or merchant."""
+    data = run.snapshot
+    if point is not None:
+        invalid = Problem("snapshot_event_invalid", "Choose an order observation from this run")
+        event = session.get(Event, (run.tenant, point.sequence))
+        if (
+            event is None
+            or event.run_id != run.id
+            or event.actor != "runtime"
+            or event.kind not in {"order.read", "evidence.changed", "policy.blocked"}
+            or event.hash != point.hash
+            or event.hash != digest(event_body(event))
+        ):
+            raise invalid
+        data = event.data.get("output" if event.kind == "order.read" else "snapshot")
+        # Bind the original intent too, so a changed materialized run cannot
+        # pair a different operation with a historical order observation.
+        origin = session.scalar(
+            select(Event)
+            .where(Event.tenant == run.tenant, Event.run_id == run.id)
+            .order_by(Event.sequence)
+            .limit(1)
+        )
+        if (
+            not data
+            or not origin
+            or origin.kind != "run.queued"
+            or origin.sequence >= event.sequence
+            or origin.hash != digest(event_body(origin))
+            or origin.data.get("input") != run.intent
+            or origin.actor != run.submitter
+        ):
+            raise invalid
+    if not data:
+        raise Problem("no_snapshot", "No captured order is available")
+    try:
+        source = Snapshot.model_validate(data)
+    except ValueError as exc:
+        raise Problem("snapshot_mismatch", "Order snapshot is inconsistent") from exc
+    if source.order_id != run.intent["order_id"]:
+        raise Problem("snapshot_mismatch", "Order snapshot is inconsistent")
+    return source
 
 
 def reviewer_binding(approval: Approval) -> str:
