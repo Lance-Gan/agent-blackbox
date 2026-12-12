@@ -32,6 +32,7 @@ build-backend = "hatchling.build"
 packages = ["src/blackbox"]
 
 [tool.pytest.ini_options]
+pythonpath = ["src", "sdk/python/src"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = ["integration: requires a live local service", "postgres: PostgreSQL only"]

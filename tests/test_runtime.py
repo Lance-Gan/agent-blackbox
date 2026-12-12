@@ -1,0 +1,298 @@
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from sqlalchemy import func, select
+
+from blackbox.audit import verify_chain
+from blackbox.db import run_for
+from blackbox.domain import (
+    Actor,
+    Fault,
+    Intent,
+    Policy,
+    Problem,
+    Receipt,
+    Role,
+    Snapshot,
+    Status,
+    Step,
+    Tool,
+    now_ms,
+)
+from blackbox.ports import Uncertain
+from blackbox.schema import Approval, Event, LedgerEntry, Order, Run
+from blackbox.worker import Worker
+
+
+def balance(platform):
+    with platform.db.transaction() as session:
+        return session.get(Order, ("alpha", "ORD-7829")).refunded_cents
+
+
+def test_refund_from_approval_to_verified_receipt(platform):
+    p = platform
+    run = p.drain(p.submit())
+    assert run.status == Status.WAITING
+    assert run.simulation == {
+        "before_cents": 850_000,
+        "delta_cents": -500_000,
+        "after_cents": 350_000,
+        "version": 1,
+        "currency": "CNY",
+        "writes": 0,
+    }
+    assert balance(p) == 0
+    p.approve(run)
+    # Fresh process with only database state, no in-memory continuation.
+    p.worker = Worker(p.db, p.settings)
+    done = p.drain(run)
+    assert done.status == Status.SUCCEEDED
+    assert done.output["verified"] and done.receipt["operation_id"] == done.id
+    assert balance(p) == 500_000
+    with p.db.transaction() as session:
+        assert verify_chain(session, "alpha")["valid"]
+        assert list(
+            session.scalars(
+                select(Event.kind).where(Event.tenant == "alpha").order_by(Event.sequence)
+            )
+        ) == [
+            "run.queued",
+            "order.read",
+            "plan.created",
+            "policy.checked",
+            "simulation.completed",
+            "approval.requested",
+            "approval.approved",
+            "gateway.executed",
+            "run.succeeded",
+        ]
+    with p.db.transaction(write=True) as session:
+        session.get(Event, ("alpha", 4)).data = {"edited": True}
+    with p.db.transaction() as session:
+        assert verify_chain(session, "alpha") == {"valid": False, "checked": 3, "first_invalid": 4}
+
+
+def test_same_order_split_refund_and_reject(platform):
+    p = platform
+    first = p.drain(p.submit(60_000))
+    assert first.status == Status.SUCCEEDED
+    split = p.drain(p.submit(60_000, "second"))
+    assert split.status == Status.WAITING
+    rejected = p.cmd.review(p.reviewer, split.approval_id, p.choice(split, "reject"))
+    assert rejected.status == Status.REJECTED and balance(p) == 60_000
+    with pytest.raises(Problem, match="no longer pending"):
+        p.approve(split)
+
+
+@pytest.mark.parametrize("operation", [Tool.DELETE, Tool.EXPORT])
+def test_forbidden_capability_never_reads_order(platform, operation):
+    p = platform
+    run, _ = p.cmd.submit(p.operator, Intent(tool=operation, order_id="ORD-7829"), "forbidden")
+    final = p.drain(run)
+    assert final.status == Status.BLOCKED and final.error == "tool.denied"
+    assert not final.snapshot and balance(p) == 0
+
+
+def test_read_and_deny(platform):
+    p = platform
+    run, _ = p.cmd.submit(p.operator, Intent(tool=Tool.LOOKUP, order_id="ORD-7829"), "read")
+    assert p.drain(run).output["paid_cents"] == 850_000
+    assert p.drain(p.submit(999_999)).error == "payment.insufficient"
+    frozen, _ = p.cmd.submit(p.operator, Intent(order_id="ORD-4190", amount_cents=1), "locked")
+    assert p.drain(frozen).error == "order.unavailable"
+    unknown, _ = p.cmd.submit(p.operator, Intent(order_id="unknown", amount_cents=1), "missing")
+    assert p.drain(unknown).error == "order.not_found"
+    assert balance(p) == 0
+
+
+def test_tenant_isolation_and_approval_binding(platform):
+    p = platform
+    run = p.drain(p.submit())
+    for bad_actor in [
+        Actor(tenant="beta", subject="stranger", role=Role.ADMIN),
+        Actor(tenant="alpha", subject=p.operator.subject, role=Role.ADMIN),
+        p.operator,
+    ]:
+        with pytest.raises(Problem) as error:
+            p.cmd.review(bad_actor, run.approval_id, p.choice(run))
+        assert error.value.code in {"approval_not_found", "separation_of_duties", "forbidden"}
+    with pytest.raises(Problem, match="Reload"):
+        p.cmd.review(
+            p.reviewer, run.approval_id, p.choice(run).model_copy(update={"fingerprint": "0" * 64})
+        )
+    with p.db.transaction() as session, pytest.raises(Problem, match="Run not found"):
+        run_for(session, "beta", run.id)
+    assert p.get(run).status == Status.WAITING and balance(p) == 0
+
+
+def test_policy_drift_invalidates_approval_and_emergency_stop(platform):
+    p = platform
+    before = p.drain(p.submit())
+    p.approve(before)
+    p.cmd.update_policy(p.admin, Policy(auto_limit_cents=600_000), 1)
+    after = p.drain(before)
+    assert after.status == Status.WAITING and after.approval_id != before.approval_id
+    with p.db.transaction() as session:
+        assert session.get(Approval, before.approval_id).state == "invalidated"
+    p.approve(after)
+    p.cmd.update_policy(p.admin, Policy(suspended=True), 2)
+    assert p.drain(after).status == Status.BLOCKED and balance(p) == 0
+    with pytest.raises(Problem, match="Policy has changed"):
+        p.cmd.update_policy(p.admin, Policy(), 2)
+
+
+def test_order_changed_after_review(platform):
+    p = platform
+    waiting = p.drain(p.submit())
+    p.approve(waiting)
+    with p.db.transaction(write=True) as session:
+        order = session.get(Order, ("alpha", "ORD-7829"))
+        order.state, order.version = "frozen", 2
+    result = p.drain(waiting)
+    assert result.status == Status.BLOCKED and result.error == "order.unavailable"
+    assert balance(p) == 0
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_approval_expires_even_after_click(platform, approved):
+    p = platform
+    run = p.drain(p.submit())
+    if approved:
+        p.approve(run)
+    with p.db.transaction(write=True) as session:
+        session.get(Approval, run.approval_id).expires_at = now_ms() - 1
+        session.get(Run, run.id).due_at = now_ms() - 1
+    if not approved:
+        with pytest.raises(Problem, match="expired"):
+            p.approve(run)
+    assert p.drain(run).status == Status.EXPIRED and balance(p) == 0
+
+
+def test_idempotent_create_and_double_decision(platform):
+    p = platform
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        ids = list(pool.map(lambda _: p.submit().id, range(10)))
+    assert len(set(ids)) == 1
+    with pytest.raises(Problem, match="another request"):
+        p.submit(1)
+    waiting = p.drain(p.submit())
+
+    def decide(_):
+        try:
+            return p.approve(waiting).status
+        except Problem as error:
+            return error.code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        decisions = list(pool.map(decide, range(4)))
+    assert decisions.count("already_decided") == 3
+    assert p.drain(waiting).status == Status.SUCCEEDED and balance(p) == 500_000
+
+
+def test_expired_worker_is_fenced_and_cancel_is_final(platform):
+    p = platform
+    run = p.submit(100)
+    stale = p.worker.claim()
+    with p.db.transaction(write=True) as session:
+        session.get(Run, run.id).lease_until = 0
+    current = p.worker.claim()
+    p.worker.process(stale)
+    assert p.get(run).step == Step.OBSERVE
+    p.worker.process(current)
+    assert p.get(run).step == Step.PLAN
+    next_claim = p.worker.claim()
+    p.cmd.cancel(p.operator, run.id)
+    p.worker.process(next_claim)
+    assert p.drain(run).status == Status.CANCELLED
+    assert balance(p) == 0
+
+
+def test_concurrent_workers_do_not_overdraw(platform):
+    p = platform
+    p.cmd.update_policy(p.admin, Policy(auto_limit_cents=1_000_000), 1)
+    runs = [p.submit(200_000, key=f"k{i}") for i in range(7)]
+
+    def work(_):
+        worker = Worker(p.db, p.settings)
+        for _ in range(150):
+            if not worker.tick():
+                break
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(work, range(4)))
+    p.drain(runs[0])
+    assert sum(p.get(run).status == Status.SUCCEEDED for run in runs) == 4
+    assert sum(p.get(run).status == Status.BLOCKED for run in runs) == 3
+    assert balance(p) == 800_000
+    with p.db.transaction() as session:
+        assert session.scalar(select(func.count()).select_from(LedgerEntry)) == 4
+        assert verify_chain(session, "alpha")["valid"]
+
+
+@pytest.mark.parametrize(
+    ("fault", "expected", "retries"),
+    [
+        (Fault.NONE, Status.SUCCEEDED, 0),
+        (Fault.TIMEOUT_ONCE, Status.SUCCEEDED, 1),
+        (Fault.TIMEOUT_ALWAYS, Status.FAILED, 2),
+        (Fault.ORDER_FROZEN, Status.BLOCKED, 0),
+        (Fault.VERIFY_MISMATCH, Status.FAILED, 0),
+    ],
+)
+def test_isolated_replay_and_faults(platform, fault, expected, retries):
+    p = platform
+    live = p.drain(p.submit(50_000))
+    replay = p.submit(50_000, "again", source_run=live.id, sandbox=True, fault=fault)
+    final = p.drain(replay)
+    assert final.status == expected and final.retries == retries
+    assert balance(p) == 50_000
+    assert final.snapshot["version"] == 1
+    with pytest.raises(Problem, match="require sandbox"):
+        p.submit(50_000, "wrong", source_run=live.id)
+
+
+class LostResponse:
+    def __init__(self):
+        self.writes = 0
+        self.settled = None
+        self.available = False
+
+    def read(self, order_id):
+        return Snapshot(order_id=order_id, version=1, paid_cents=850000, refunded_cents=0)
+
+    def refund(self, intent, snapshot, operation_id):
+        self.writes += 1
+        self.settled = Receipt(
+            operation_id=operation_id,
+            order_id=intent.order_id,
+            amount_cents=intent.amount_cents,
+            version=2,
+        )
+        raise Uncertain("lost")
+
+    def receipt(self, operation_id):
+        return self.settled if self.available else None
+
+
+def test_unknown_remote_outcome_never_reissues_write(platform):
+    p = platform
+    remote = LostResponse()
+    settings = p.settings.model_copy(
+        update={
+            "mode": "self-hosted",
+            "connector": "http",
+            "connector_url": "https://business.example",
+            "integration_tenant": "alpha",
+        }
+    )
+    p.cmd.config = settings
+    p.worker = Worker(p.db, settings, connector=remote)
+    run = p.drain(p.submit(10_000))
+    assert run.status == Status.REVIEW and remote.writes == 1
+    with pytest.raises(Problem, match="write boundary"):
+        p.cmd.cancel(p.operator, run.id)
+    remote.available = True
+    p.cmd.reconcile(p.reviewer, run.id)
+    result = p.drain(run)
+    assert result.status == Status.SUCCEEDED and result.output["verified"]
+    assert remote.writes == 1 and balance(p) == 0

@@ -1,0 +1,178 @@
+"""Storage schema. Timestamps are UTC epoch milliseconds across dialects."""
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from .domain import Data
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str]
+    policy: Mapped[Data] = mapped_column(JSON)
+    revision: Mapped[int] = mapped_column(default=1)
+    created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class AuditHead(Base):
+    __tablename__ = "audit_heads"
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    sequence: Mapped[int] = mapped_column(BigInteger, default=0)
+    hash: Mapped[str] = mapped_column(String(64), default="0" * 64)
+
+
+class Credential(Base):
+    __tablename__ = "credentials"
+    __table_args__ = (Index("ix_credentials_tenant", "tenant", "subject"),)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    subject: Mapped[str]
+    role: Mapped[str]
+    agent: Mapped[str | None]
+    kind: Mapped[str]
+    digest: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    expires_at: Mapped[int | None] = mapped_column(BigInteger)
+    revoked_at: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint("version >= 1 AND paid_cents >= refunded_cents AND refunded_cents >= 0"),
+    )
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(default=1)
+    paid_cents: Mapped[int]
+    refunded_cents: Mapped[int] = mapped_column(default=0)
+    state: Mapped[str] = mapped_column(default="paid")
+
+
+class Run(Base):
+    __tablename__ = "runs"
+    __table_args__ = (
+        UniqueConstraint("tenant", "submitter", "request_key"),
+        UniqueConstraint("tenant", "id"),
+        Index("ix_runs_claim", "status", "due_at", "lease_until"),
+        Index("ix_runs_list", "tenant", "created_at", "id"),
+        Index("ix_runs_review", "tenant", "status"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    submitter: Mapped[str]
+    credential: Mapped[str | None]
+    request_key: Mapped[str]
+    request_hash: Mapped[str]
+    intent: Mapped[Data] = mapped_column(JSON)
+    target: Mapped[str]
+    model: Mapped[str]
+    sandbox: Mapped[bool]
+    source_run: Mapped[str | None]
+    fault: Mapped[str]
+    status: Mapped[str]
+    step: Mapped[str]
+    attempt: Mapped[int] = mapped_column(default=0)
+    retries: Mapped[int] = mapped_column(default=0)
+    error: Mapped[str | None]
+    snapshot: Mapped[Data | None] = mapped_column(JSON)
+    proposal: Mapped[Data | None] = mapped_column(JSON)
+    decision: Mapped[Data | None] = mapped_column(JSON)
+    simulation: Mapped[Data | None] = mapped_column(JSON)
+    approval_id: Mapped[str | None]
+    # Set durably before an external write. Never blindly re-dispatch a pending operation.
+    dispatched_at: Mapped[int | None] = mapped_column(BigInteger)
+    receipt: Mapped[Data | None] = mapped_column(JSON)
+    output: Mapped[Data | None] = mapped_column(JSON)
+    usage: Mapped[Data | None] = mapped_column(JSON)
+    lease: Mapped[str | None]
+    lease_until: Mapped[int] = mapped_column(BigInteger, default=0)
+    due_at: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[int] = mapped_column(BigInteger)
+    finished_at: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class Approval(Base):
+    __tablename__ = "approvals"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant", "run_id"], ["runs.tenant", "runs.id"]),
+        Index("ix_approvals_queue", "tenant", "state", "created_at"),
+        Index("ix_approvals_expiry", "state", "expires_at"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str]
+    run_id: Mapped[str]
+    state: Mapped[str]
+    fingerprint: Mapped[str]
+    # Preserve the exact reviewed evidence even after invalidation.
+    evidence: Mapped[Data] = mapped_column(JSON)
+    reviewer: Mapped[str | None]
+    comment: Mapped[str | None]
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    expires_at: Mapped[int] = mapped_column(BigInteger)
+    decided_at: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class LedgerEntry(Base):
+    __tablename__ = "ledger_entries"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant", "run_id"], ["runs.tenant", "runs.id"]),
+        ForeignKeyConstraint(["tenant", "order_id"], ["orders.tenant", "orders.id"]),
+        UniqueConstraint("tenant", "order_id", "version"),
+        CheckConstraint("amount_cents > 0"),
+    )
+    run_id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str]
+    order_id: Mapped[str]
+    version: Mapped[int]
+    amount_cents: Mapped[int]
+    created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class Event(Base):
+    __tablename__ = "events"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant", "run_id"], ["runs.tenant", "runs.id"]),
+        Index("ix_events_run", "tenant", "run_id", "sequence"),
+    )
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    sequence: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[str | None]
+    at: Mapped[int] = mapped_column(BigInteger)
+    kind: Mapped[str]
+    actor: Mapped[str]
+    data: Mapped[Data] = mapped_column(JSON)
+    previous_hash: Mapped[str]
+    hash: Mapped[str]
+
+
+class Delivery(Base):
+    __tablename__ = "deliveries"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant", "sequence"], ["events.tenant", "events.sequence"]),
+        Index("ix_delivery_queue", "state", "due_at"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str]
+    sequence: Mapped[int] = mapped_column(BigInteger)
+    destination: Mapped[str]
+    state: Mapped[str]
+    due_at: Mapped[int] = mapped_column(BigInteger)
+    attempts: Mapped[int] = mapped_column(default=0)
+    error: Mapped[str | None]
+    lease: Mapped[str | None]

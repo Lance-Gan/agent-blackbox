@@ -1,0 +1,73 @@
+from typing import Literal, Self
+from urllib.parse import urlsplit
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from .domain import Slug, digest
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="BB_", env_file=".env", extra="ignore")
+
+    database_url: str = "sqlite:///.data/blackbox.db"
+    mode: Literal["demo", "self-hosted"] = "demo"
+    public_url: str = "http://127.0.0.1:8787"
+    web_dir: str = "web/dist"
+    embedded_worker: bool = False
+    tick_ms: int = Field(default=200, ge=20, le=60_000)
+    step_delay_ms: int = Field(default=0, ge=0, le=10_000)
+    lease_ms: int = Field(default=60_000, ge=100, le=600_000)
+    backoff_ms: int = Field(default=1000, ge=0, le=60_000)
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    # Outbound connections are opt-in, operator configured and tenant bound.
+    integration_tenant: Slug | None = None
+    connector: Literal["ledger", "http", "mcp"] = "ledger"
+    connector_url: str | None = None
+    connector_token: SecretStr | None = None
+    webhook_url: str | None = None
+    webhook_secret: SecretStr | None = None
+    model_url: str | None = None
+    model_key: SecretStr | None = None
+    model_name: str | None = None
+    candidate_model: str | None = None
+    input_price_per_million: float = Field(default=0, ge=0)
+    output_price_per_million: float = Field(default=0, ge=0)
+    metrics_token: SecretStr | None = None
+
+    @model_validator(mode="after")
+    def validate_outbound(self) -> Self:
+        if urlsplit(self.public_url).scheme not in {"http", "https"}:
+            raise ValueError("Invalid public URL")
+        for endpoint in (self.connector_url, self.webhook_url, self.model_url):
+            if not endpoint:
+                continue
+            parsed = urlsplit(endpoint)
+            if (
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.fragment
+                or parsed.query
+            ):
+                raise ValueError("Use HTTPS endpoints without credentials, query or fragment")
+            if not self.integration_tenant or self.mode == "demo":
+                raise ValueError("External connectors require a dedicated self-hosted tenant")
+        if self.connector != "ledger" and not (self.connector_url and self.connector_token):
+            raise ValueError("Configure connector URL and token")
+        if self.webhook_url and (
+            not self.webhook_secret or len(self.webhook_secret.get_secret_value()) < 32
+        ):
+            raise ValueError("Configure webhook secret (at least 32 characters)")
+        if self.model_url and not (self.model_name and self.model_key):
+            raise ValueError("Configure model name and key")
+        return self
+
+    def target(self, tenant: str) -> str:
+        if self.connector == "ledger" or self.integration_tenant != tenant:
+            return "ledger"
+        return self.connector + ":" + digest(self.connector_url)[:24]
+
+    def webhook(self, tenant: str) -> str | None:
+        return self.webhook_url if self.integration_tenant == tenant else None
