@@ -37,7 +37,7 @@ console.log(experiment.dataset.suite_ref)
 
 `await client.searchRuns({ q: 'ORD-7829', sandbox: false, limit: 10 })` 返回 `items` 和 `next_cursor`。保留查询条件并传入 `before: page.next_cursor` 读取下一页，遇到 `null` 时停止。搜索文本只进入 POST 正文。
 
-`client.events({runId, after, through, search})` 读取一页。`for await (const item of client.history({runId}))` 按时间顺序读取截至开始时最后一个可见序号的完整历史。筛选后的序号不一定连续。
+绑定 Agent 的凭据读取[受限执行轨迹](../../docs/api.md#机器身份的执行轨迹)，返回的 `projection` 为 `agent`。哈希指向完整审计原件。`client.events({runId, after, through, search})` 读取一页。`for await (const item of client.history({runId}))` 按时间顺序读取截至开始时最后一个可见序号的完整历史。筛选后的序号不一定连续。
 
 ## 评估与发布检查
 

@@ -142,6 +142,8 @@ export type Delivery = {
   error: string | null
 }
 export type AuditEvent = {
+  /** A scoped trace omits workspace data. Hashes always refer to the original audit event. */
+  projection?: 'agent'
   sequence: number
   tenant: string
   actor: string

@@ -1,6 +1,6 @@
 """Tenant-scoped reads and stable, explicitly selected API fields."""
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from .audit import serialize_event
@@ -83,6 +83,44 @@ def audit_sequence(db: Database, actor: Actor) -> int:
         )
 
 
+# A bound credential must not inherit workspace policy, spend, deployment
+# configuration, reviewer comments or evidence through its own execution trace.
+# New event kinds expose only the step and status until explicitly reviewed.
+_AGENT_FIELDS: dict[str, set[str]] = {
+    "run.queued": {"input", "model", "sandbox", "fault", "source"},
+    "order.read": {"input", "output"},
+    "plan.created": {"input", "output", "usage"},
+    "policy.checked": {"output"},
+    "policy.blocked": {"output", "rule"},
+    "simulation.completed": {"output", "would_require_approval"},
+    "approval.requested": {"approval_id", "expires_at"},
+    "approval.approved": {"approval_id"},
+    "approval.rejected": {"approval_id"},
+    "evidence.changed": {"output", "snapshot"},
+    "gateway.dispatched": {"output", "operation_id"},
+    "gateway.executed": {"output"},
+    "sandbox.applied": {"output"},
+    "gateway.responded": {"output", "operation_id"},
+    "gateway.response_unknown": {"operation_id"},
+    "run.succeeded": {"output"},
+    "run.failed": {"error", "output"},
+    "step.retry": {"attempt", "due_at", "error"},
+    "lease.recovered": {"attempt"},
+    "verification.uncertain": {"error"},
+}
+
+
+def event_for(actor: Actor, event: Event) -> Data:
+    item = serialize_event(event)
+    if actor.agent:
+        allowed = {"step", "status"} | _AGENT_FIELDS.get(event.kind, set())
+        item["projection"] = "agent"
+        item["data"] = {key: value for key, value in event.data.items() if key in allowed}
+        if event.actor not in ("runtime", actor.subject):
+            item["actor"] = "user"
+    return item
+
+
 def fetch_events(
     db: Database,
     actor: Actor,
@@ -110,9 +148,19 @@ def fetch_events(
             number = term.removeprefix("#")
             if number.isascii() and number.isdigit() and int(number) <= 2**63 - 1:
                 filters.append(Event.sequence == int(number))
+            # Match the displayed actor. Searching a private reviewer ID must
+            # never disclose their involvement through the presence of a row.
+            principal = (
+                case(
+                    (Event.actor.in_((actor.subject, "runtime")), Event.actor),
+                    else_="user",
+                )
+                if actor.agent
+                else Event.actor
+            )
             filters.extend(
                 column.icontains(term, autoescape=True)
-                for column in (Event.kind, Event.actor, Event.run_id, Event.hash)
+                for column in (Event.kind, principal, Event.run_id, Event.hash)
             )
         if kinds:
             filters.append(Event.kind.in_(kinds))
@@ -120,7 +168,7 @@ def fetch_events(
             query = query.where(or_(*filters))
         ordering = Event.sequence.desc() if descending else Event.sequence.asc()
         return [
-            serialize_event(event)
+            event_for(actor, event)
             for event in session.scalars(query.order_by(ordering).limit(limit))
         ]
 

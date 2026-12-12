@@ -176,6 +176,8 @@ class Overview(PolicyVersion):
 
 
 class AuditEvent(Contract):
+    # A scoped agent receives a projection. Digests always identify the original audit event.
+    projection: Literal["agent"] | None = None
     tenant: Slug
     sequence: int
     run_id: Slug | None

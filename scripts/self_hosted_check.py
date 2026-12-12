@@ -259,6 +259,26 @@ def main() -> None:
                 .json()["workspace"]["confirmed_cents"]
                 == 0
             )
+            trace = (
+                worker.get("/v1/events", params={"run_id": done["id"]}).raise_for_status().json()
+            )
+            assert all(item["projection"] == "agent" for item in trace)
+            assert all(
+                {"rules", "budget", "comment", "reviewer_binding", "release"}.isdisjoint(
+                    item["data"]
+                )
+                for item in trace
+            )
+            assert all(item["actor"] in ("runtime", "service-operator", "user") for item in trace)
+            with worker.stream("GET", "/v1/events/stream") as stream:
+                stream.raise_for_status()
+                lines = stream.iter_lines()
+                for expected in trace:
+                    actual = next(
+                        json.loads(line[6:]) for line in lines if line.startswith("data: ")
+                    )
+                    assert actual == expected
+            print("PASS · scoped SSE and REST omit other principals, workspace policy and spending")
             assert worker.get("/v1/suites").status_code == 403
             suite = save_regression(admin, done, second)
             admin.delete("/v1/tokens/" + key).raise_for_status()

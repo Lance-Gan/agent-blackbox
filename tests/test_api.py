@@ -113,6 +113,8 @@ def test_bearer_role_and_scope_isolation(database, client):
             "next_cursor": None,
         }
         assert client.get(path + "/" + run["id"], headers=actor).status_code == 404
+        if actor == other:
+            assert client.post(path + "/" + run["id"] + "/cancel", headers=actor).status_code == 404
         assert client.get("/v1/events?run_id=" + run["id"], headers=actor).status_code == 404
     assert client.post(path + "/search", headers=operator, json={"q": "ord-7829"}).json() == {
         "items": [run],
@@ -525,3 +527,86 @@ def test_run_search_only_sees_stored_scrubbed_reasons(database, client):
         .json()
     )
     assert page["items"] == [result]
+
+
+def test_scoped_trace_filters_workspace_policy_budget_review_and_actor_search(platform, client):
+    from blackbox.domain import Policy, RefundBudget
+
+    p = platform
+    p.cmd.update_policy(
+        p.admin,
+        Policy(
+            allowed_agents=["refund-assistant", "independent-department"],
+            refund_budget=RefundBudget(workspace_cents=900_000),
+        ),
+        1,
+    )
+    _, machine = token(p.db, Role.OPERATOR, "service-a", agent="refund-assistant")
+    _, reviewer = token(p.db, Role.REVIEWER, "private-supervisor")
+    _, viewer = token(p.db, Role.VIEWER, "audit-reader")
+    run = (
+        client.post("/v1/runs", headers={**machine, "Idempotency-Key": "refund"}, json=PAYLOAD)
+        .raise_for_status()
+        .json()
+    )
+    path = "/v1/runs/" + run["id"]
+    for _ in range(4):
+        assert p.worker.tick()
+    waiting = client.get(path, headers=machine).raise_for_status().json()
+    decision = {
+        "decision": "approve",
+        "fingerprint": waiting["decision"]["fingerprint"],
+        "comment": "internal handling note",
+    }
+    client.post(
+        "/v1/approvals/" + waiting["approval_id"] + "/decision", headers=reviewer, json=decision
+    ).raise_for_status()
+    assert p.worker.tick() and p.worker.tick()
+    assert client.get(path, headers=machine).json()["output"]["verified"]
+    endpoint = "/v1/events?run_id=" + run["id"]
+    private = client.get(endpoint, headers=viewer).raise_for_status()
+    reduced = client.get(endpoint, headers=machine).raise_for_status()
+    for text in (
+        "internal handling note",
+        "private-supervisor",
+        "independent-department",
+        "900000",
+        "reviewer_binding",
+        "evidence_hash",
+    ):
+        assert text in private.text and text not in reduced.text
+    assert all("projection" not in item for item in private.json())
+    original = {item["sequence"]: item for item in private.json()}
+    assert len(original) == len(reduced.json())
+    for item in reduced.json():
+        assert item["projection"] == "agent" and item["hash"] == original[item["sequence"]]["hash"]
+        assert {"step", "status"} <= item["data"].keys()
+    compact = {item["kind"]: item for item in reduced.json()}
+    assert compact["policy.checked"]["data"]["output"]["verdict"] == "approval"
+    assert compact["approval.approved"]["actor"] == "user"
+    assert compact["run.succeeded"]["data"]["output"]["verified"]
+    assert client.get(endpoint + "&q=private-supervisor", headers=machine).json() == []
+    assert len(client.get(endpoint + "&q=private-supervisor", headers=viewer).json()) == 1
+    assert len(client.get(endpoint + "&q=user", headers=machine).json()) == 1
+    assert client.get("/v1/audit/verify", headers=viewer).json()["valid"]
+
+
+def test_scoped_trace_unknown_event_has_no_implicit_field_access(platform):
+    from blackbox.audit import record
+    from blackbox.readside import fetch_events
+
+    p = platform
+    run = p.submit()
+    machine = p.operator.model_copy(update={"agent": "refund-assistant"})
+    with p.db.transaction(write=True) as session:
+        record(
+            session,
+            "alpha",
+            "future.action",
+            "admin",
+            {"output": {"policy": "private"}, "internal": True},
+            run=run,
+        )
+    event = fetch_events(p.db, machine, 0, 1, descending=True)[0]
+    assert event["kind"] == "future.action" and event["actor"] == "user"
+    assert event["data"] == {"step": "observe", "status": "queued"}

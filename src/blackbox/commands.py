@@ -261,7 +261,7 @@ class Commands:
             if actor.agent and (
                 run.submitter != actor.subject or run.intent["agent"] != actor.agent
             ):
-                raise Problem("agent_scope", "Cannot cancel another agent's run", 403)
+                raise Problem("run_not_found", "Run not found", 404)
             if (
                 run.status in FINAL
                 or run.status == Status.REVIEW

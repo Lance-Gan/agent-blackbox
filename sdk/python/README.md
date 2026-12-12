@@ -60,6 +60,8 @@ print(job["dataset"]["suite_ref"])
 
 `client.search_runs("ORD-7829", sandbox=False, limit=10)` 返回 `items` 和 `next_cursor`。继续翻页时保留筛选条件并传入 `before=page["next_cursor"]`。游标为空时停止。CLI 支持 `--before` 传游标 JSON，`blackbox search -` 从标准输入读取一行，方便避免把敏感订单号写到命令行历史中。
 
+绑定 Agent 的凭据只返回[受限执行轨迹](../../docs/api.md#机器身份的执行轨迹)。带 `projection="agent"` 的记录省略工作区规则、预算和审批人信息。哈希仍指向完整审计原件。
+
 `client.history(run_id)` 捕获开始时可见的最后序号，然后按时间顺序逐页返回事件。`blackbox trace` 输出相同范围的 JSON 数组。对长期运行的大型工作区，建议使用 `client.history()` 迭代器或离线归档命令以避免在内存中累积完整历史。
 
 使用 `blackbox refund-budget` 或 `client.refund_budget()` 查看[跨订单用量](../../docs/refund-budgets.md)。金额单位为人民币分。已启用预算的工作区更新策略时需要保留 `refund_budget`。
