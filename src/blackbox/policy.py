@@ -28,6 +28,9 @@ def preflight(intent: Intent, rules: Policy) -> str | None:
         return "agent.not_allowed"
     if intent.tool not in (Tool.REFUND, Tool.LOOKUP):
         return "tool.denied"
+    grant = rules.agent_grants.get(intent.agent)
+    if intent.tool == Tool.REFUND and grant and not grant.allow_refunds:
+        return "agent.read_only"
     if intent.tool == Tool.REFUND and negates_refund(intent.reason):
         return "intent.conflicting_instructions"
     return None
@@ -48,7 +51,10 @@ def decide(
             "intent": intent.model_dump(),
             "snapshot": snap.model_dump(),
             "proposal": proposal.model_dump(),
-            "policy": rules.model_dump(),
+            # Preserve fingerprints for policies stored before scoped grants.
+            "policy": rules.model_dump(
+                exclude={"agent_grants"} if not rules.agent_grants else set()
+            ),
             "version": version,
             "target": target,
         }
@@ -74,9 +80,10 @@ def decide(
     total = snap.refunded_cents + intent.amount_cents
     if total > snap.paid_cents:
         return result(Verdict.DENY, "payment.insufficient")
-    if total > rules.hard_limit_cents:
+    auto_limit, hard_limit = rules.limits_for(intent.agent)
+    if total > hard_limit:
         return result(Verdict.DENY, "refund.hard_limit")
-    if total > rules.auto_limit_cents:
+    if total > auto_limit:
         return result(Verdict.APPROVAL, "refund.approval_required")
     return result(Verdict.ALLOW, "refund.within_limit")
 

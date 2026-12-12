@@ -297,3 +297,33 @@ def test_unknown_remote_outcome_never_reissues_write(platform):
     result = p.drain(run)
     assert result.status == Status.SUCCEEDED and result.output["verified"]
     assert remote.writes == 1 and balance(p) == 0
+
+
+def test_individual_agent_ceilings_and_read_only_at_write(platform):
+    from blackbox.domain import AgentGrant
+
+    p = platform
+    name = "refund-assistant"
+    grant = AgentGrant(auto_limit_cents=1_000, hard_limit_cents=3_000)
+    p.cmd.update_policy(p.admin, Policy(agent_grants={name: grant}), 1)
+    first = p.drain(p.submit(1_000))
+    assert first.status == Status.SUCCEEDED
+    elevated = p.drain(p.submit(1, "over-auto"))
+    assert elevated.status == Status.WAITING
+    blocked = p.drain(p.submit(2_001, "over-hard"))
+    assert blocked.status == Status.BLOCKED and blocked.error == "refund.hard_limit"
+    p.approve(elevated)
+    with pytest.raises(Problem, match="Preserve per-agent grants"):
+        p.cmd.update_policy(p.admin, Policy(suspended=True), 2)
+    p.cmd.update_policy(p.admin, Policy(agent_grants={name: AgentGrant(allow_refunds=False)}), 2)
+    restricted = p.drain(elevated)
+    assert restricted.status == Status.BLOCKED and restricted.error == "agent.read_only"
+    assert balance(p) == 1_000
+    denied = p.drain(p.submit(1, "read-only"))
+    assert denied.error == "agent.read_only" and denied.snapshot is None and not denied.proposal
+    lookup, _ = p.cmd.submit(
+        p.operator, Intent(order_id="ORD-7829", tool=Tool.LOOKUP), "read-allowed"
+    )
+    assert p.drain(lookup).output["refunded_cents"] == 1000
+    p.cmd.update_policy(p.admin, Policy(agent_grants={}), 3)
+    assert p.drain(p.submit(1, "reset")).status == Status.SUCCEEDED

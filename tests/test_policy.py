@@ -69,3 +69,42 @@ def test_negation_can_only_remove_write_permission(reason):
         read, Snapshot(order_id="order", paid_cents=100, refunded_cents=0, version=1)
     )
     assert proposal.tool == Tool.LOOKUP
+
+
+@given(
+    base=st.integers(min_value=0, max_value=500_000),
+    cap=st.integers(min_value=0, max_value=500_000),
+    agent_base=st.integers(min_value=0, max_value=1_000_000),
+    agent_cap=st.integers(min_value=0, max_value=1_000_000),
+)
+def test_agent_grant_cannot_expand_tenant_authority(base, cap, agent_base, agent_cap):
+    from blackbox.domain import AgentGrant
+
+    limits = sorted([base, cap])
+    narrower = sorted([agent_base, agent_cap])
+    grant = AgentGrant(auto_limit_cents=narrower[0], hard_limit_cents=narrower[1])
+    policy = Policy(
+        auto_limit_cents=limits[0],
+        hard_limit_cents=limits[1],
+        allowed_agents=["specialist", "ordinary"],
+        agent_grants={"specialist": grant},
+    )
+    auto, hard = policy.limits_for("specialist")
+    assert (auto, hard) == (min(limits[0], narrower[0]), min(limits[1], narrower[1]))
+    assert policy.limits_for("ordinary") == tuple(limits)
+
+
+@pytest.mark.parametrize(
+    "grant",
+    [
+        {"allow_refunds": False, "auto_limit_cents": 100},
+        {"allow_refunds": "false"},
+        {"auto_limit_cents": 200, "hard_limit_cents": 100},
+        {"auto_limit_cents": -1},
+    ],
+)
+def test_reject_invalid_agent_grants(grant):
+    with pytest.raises(ValidationError):
+        Policy(agent_grants={"refund-assistant": grant})
+    with pytest.raises(ValidationError):
+        Policy(agent_grants={"unknown-agent": {"allow_refunds": False}})

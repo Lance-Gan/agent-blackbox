@@ -18,6 +18,7 @@ const errors: Record<string, string> = {
   stale_approval: '审批依据已更新，请重新核对。',
   evaluation_busy: '已有评估在进行中，请等待当前评估完成。',
   credential_not_found: '未找到对应凭据。',
+  agent_grants_required: '请加载并核对当前 Agent 授权，再保存策略。',
   revision_conflict: '其他管理员更新了策略，请重新加载后再保存。',
   validation: '请检查必填项、金额精度和输入格式。',
   forbidden: '当前角色无权执行此操作。',

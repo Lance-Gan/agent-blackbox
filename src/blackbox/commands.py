@@ -281,6 +281,11 @@ class Commands:
             if tenant.revision != revision:
                 raise Problem("revision_conflict", "Policy has changed. Reload before saving.")
             before = tenant.policy
+            if before.get("agent_grants") and "agent_grants" not in policy.model_fields_set:
+                raise Problem(
+                    "agent_grants_required",
+                    "Preserve per-agent grants or explicitly provide a replacement",
+                )
             tenant.policy = policy.model_dump(mode="json")
             tenant.revision += 1
             record(

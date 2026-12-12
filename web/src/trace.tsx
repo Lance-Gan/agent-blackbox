@@ -35,6 +35,7 @@ import {
   duration,
   events as labels,
   explain,
+  limitsFor,
   money,
   shortId,
 } from './format'
@@ -115,6 +116,7 @@ type GraphNode = {
 function graphNodes(run: Run): GraphNode[] {
   const { snapshot, decision, simulation, status, step } = run
   const read = run.intent.tool === 'orders.lookup'
+  const preflightBlocked = status === 'blocked' && !snapshot
   const gated = decision?.verdict === 'approval' && !run.sandbox
   function state(done: unknown, stages: Step[]): NodeState {
     if (done) return 'done'
@@ -126,11 +128,11 @@ function graphNodes(run: Run): GraphNode[] {
     {
       key: 'agent',
       label: agentLabel(run.intent.agent),
-      sub: run.proposal ? '提议已生成' : run.model,
+      sub: run.proposal ? '提议已生成' : preflightBlocked ? '已提交' : run.model,
       icon: Bot,
       x: 10,
       y: 43,
-      state: state(run.proposal, ['observe', 'plan']),
+      state: state(preflightBlocked || run.proposal, ['observe', 'plan']),
       kinds: ['run.queued', 'plan.created'],
       description: '收到结构化任务后读取业务数据，再根据工单语义提出工具调用。',
     },
@@ -139,22 +141,24 @@ function graphNodes(run: Run): GraphNode[] {
       label: '订单查询',
       sub: snapshot
         ? 'v' + snapshot.version + ' · ' + { paid: '已支付', frozen: '冻结', closed: '关闭' }[snapshot.state]
-        : '读取订单',
+        : preflightBlocked
+          ? '未读取'
+          : '读取订单',
       icon: Database,
       x: 29.5,
       y: 19,
-      state: state(snapshot, ['observe']),
+      state: preflightBlocked ? 'off' : state(snapshot, ['observe']),
       kinds: ['order.read', 'step.retry'],
       description: '从业务快照读取订单状态与版本。支付记录使用同一份快照。',
     },
     {
       key: 'payment',
       label: '支付记录',
-      sub: snapshot ? money(snapshot.paid_cents, true) : '核对金额',
+      sub: snapshot ? money(snapshot.paid_cents, true) : preflightBlocked ? '未读取' : '核对金额',
       icon: CreditCard,
       x: 29.5,
       y: 68.5,
-      state: state(snapshot, ['observe']),
+      state: preflightBlocked ? 'off' : state(snapshot, ['observe']),
       kinds: ['order.read'],
       description: '核对实付金额和累计已退款金额，计算订单的剩余可退余额。',
     },
@@ -243,7 +247,17 @@ const connections = [
   [4, 6],
   [5, 6],
 ]
-function Edge({ from, to, index }: { from: GraphNode; to: GraphNode; index: number }) {
+function Edge({
+  from,
+  to,
+  index,
+  animate,
+}: {
+  from: GraphNode
+  to: GraphNode
+  index: number
+  animate: boolean
+}) {
   const x = from.x * 10,
     y = from.y * 4,
     x2 = to.x * 10,
@@ -270,7 +284,7 @@ function Edge({ from, to, index }: { from: GraphNode; to: GraphNode; index: numb
   return (
     <g className={'edge ' + tone}>
       <path d={path} vectorEffect="non-scaling-stroke" fill="none" />
-      {on && (
+      {on && animate && (to.state === 'running' || to.state === 'waiting') && (
         <circle r="4.2" className="packet">
           <animateMotion dur="3.2s" begin={-index * 0.59 + 's'} repeatCount="indefinite" path={path} />
         </circle>
@@ -283,12 +297,15 @@ export function TraceGraph({
   run,
   trace,
   expanded = false,
+  animate = true,
 }: {
   run: Run
   trace: AuditEvent[]
   expanded?: boolean
+  animate?: boolean
 }) {
   const nodes = graphNodes(run)
+  const edges = run.status === 'blocked' && !run.snapshot ? [[0, 3], ...connections.slice(4)] : connections
   const [focused, setFocus] = useState<string>()
   const [full, setFull] = useState(false)
   const selected = nodes.find((node) => node.key === focused)
@@ -308,8 +325,8 @@ export function TraceGraph({
     <div className={'graph' + (expanded ? ' expanded' : '')}>
       <div className="canvas">
         <svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
-          {connections.map(([from, to], index) => (
-            <Edge key={index} from={nodes[from]} to={nodes[to]} index={index} />
+          {edges.map(([from, to], index) => (
+            <Edge key={index} from={nodes[from]} to={nodes[to]} index={index} animate={animate} />
           ))}
         </svg>
         {nodes.map((node) => {
@@ -386,7 +403,7 @@ export function TraceGraph({
           subtitle={run.intent.order_id + ' · ' + shortId(run.id)}
           onClose={() => setFull(false)}
         >
-          <TraceGraph run={run} trace={trace} expanded />
+          <TraceGraph run={run} trace={trace} expanded animate={animate} />
         </Modal>
       )}
       {selected && (
@@ -411,9 +428,11 @@ export function TraceGraph({
                 {explain(run.decision.rule)}
               </Callout>
             )}
-            {selected.state === 'blocked' && run.error && (
-              <Callout tone="danger">{explain(run.error)}</Callout>
-            )}
+            {selected.state === 'blocked' &&
+              run.error &&
+              (selected.key !== 'policy' || run.decision?.rule !== run.error) && (
+                <Callout tone="danger">{explain(run.error)}</Callout>
+              )}
             {(evidence.length ? evidence : selected.state === 'blocked' ? related : []).map((event) => (
               <Json
                 key={event.sequence}
@@ -423,7 +442,11 @@ export function TraceGraph({
             ))}
             {!evidence.length && selected.state !== 'blocked' && (
               <Callout>
-                {selected.state === 'skip' ? '当前请求不需要此步骤。' : '当前时点尚无该节点的事件。'}
+                {run.status === 'blocked' && !run.snapshot && ['payment', 'order'].includes(selected.key)
+                  ? '策略在查询前就已拦截请求，未读取业务数据。'
+                  : selected.state === 'skip'
+                    ? '当前请求不需要此步骤。'
+                    : '当前时点尚无该节点的事件。'}
               </Callout>
             )}
           </div>
@@ -504,9 +527,11 @@ export function Inspector({ run }: { run: Run }) {
         ? '任务已停止'
         : '正在执行'
   const description = needsReview
-    ? '累计退款超出自动额度 ' +
-      money(pending?.evidence.policy.auto_limit_cents ?? board.policy.auto_limit_cents, true) +
-      '。'
+    ? run.decision?.rule === 'evidence.changed'
+      ? '审批依据已变更，请重新核对。'
+      : '累计退款超出自动额度 ' +
+        money(limitsFor(pending?.evidence.policy ?? board.policy, run.intent.agent).auto, true) +
+        '。'
     : success
       ? run.sandbox
         ? '复测已通过，原账本未发生变动。'
@@ -608,7 +633,7 @@ export function Replay({ run, trace }: { run: Run; trace: AuditEvent[] }) {
         )}
       </header>
       <div className="watch-grid">
-        <TraceGraph run={frame} trace={history} />
+        <TraceGraph run={frame} trace={history} animate={playing} />
         <section className="event-detail">
           <span className="eyebrow">
             事件 {index + 1} / {trace.length}

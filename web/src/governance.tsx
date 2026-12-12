@@ -23,7 +23,8 @@ import {
 } from 'lucide-react'
 import { refresh, request, useApi } from './api'
 import { cents } from './actions'
-import { agentLabel, clock, events, explain, money, roles, shortId, timeLabel } from './format'
+import { GrantEditor, loadGrants, scopeLabel, serializeGrants, validGrant } from './grants'
+import { agentLabel, clock, events, explain, limitsFor, money, roles, shortId, timeLabel } from './format'
 import {
   Callout,
   CopyButton,
@@ -123,7 +124,7 @@ export function Approvals() {
               <Fields
                 rows={[
                   ['命中策略', explain(item.evidence.decision.rule)],
-                  ['策略上限', money(item.evidence.policy.auto_limit_cents, true)],
+                  ['策略上限', money(limitsFor(item.evidence.policy, item.evidence.intent.agent).auto, true)],
                   ['申请人', item.evidence.submitter],
                   item.state === 'pending'
                     ? ['过期时间', clock(item.expires_at, true)]
@@ -163,13 +164,16 @@ export function Policies() {
   const [hard, setHard] = useState(String(initial.hard_limit_cents / 100))
   const [ttl, setTtl] = useState(String(initial.approval_ttl_seconds))
   const [agents, setAgents] = useState(initial.allowed_agents.join(', '))
+  const [drafts, setDrafts] = useState(() => loadGrants(initial))
   const [confirm, setConfirm] = useState<'save' | 'toggle' | null>(null)
   const { busy, error, act } = useAction()
   const names = agents
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
+  const grants = serializeGrants(names, drafts)
   const proposed: Policy = {
+    agent_grants: grants,
     auto_limit_cents: cents(auto),
     hard_limit_cents: cents(hard),
     approval_ttl_seconds: Number(ttl),
@@ -187,13 +191,15 @@ export function Policies() {
     names.length > 0 &&
     names.length <= 100 &&
     names.every((n) => /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(n)) &&
-    new Set(names).size === names.length
+    new Set(names).size === names.length &&
+    Object.values(grants).every(validGrant)
   const stale = loaded !== board.revision
   function sync(policy: Policy, rev: number) {
     setAuto(String(policy.auto_limit_cents / 100))
     setHard(String(policy.hard_limit_cents / 100))
     setTtl(String(policy.approval_ttl_seconds))
     setAgents(policy.allowed_agents.join(', '))
+    setDrafts(loadGrants(policy))
     setLoaded(rev)
   }
   function save() {
@@ -276,7 +282,7 @@ export function Policies() {
             </Callout>
           )}
           {admin ? (
-            <div className="button-row">
+            <div className="button-row policy-buttons">
               <span className="spacer" />
               <button className="btn" onClick={() => sync(initial, board.revision)}>
                 重置
@@ -294,9 +300,14 @@ export function Policies() {
             <Callout>只有管理员可以修改策略。</Callout>
           )}
         </section>
-        <section className="panel pad rules">
+        <GrantEditor policy={proposed} values={drafts} update={setDrafts} disabled={!admin} />
+      </div>
+      <section className="panel pad rules">
+        <div className="rule-header">
           <h2>策略判定顺序</h2>
-          <p className="subtext">策略先于业务写入强制执行，默认拒绝未授权操作。</p>
+          <p className="subtext">各 Agent 可进一步收紧以下工作区限制。</p>
+        </div>
+        <div className="rule-steps">
           {[
             ['01', '主体与工具', '仅允许授权 Agent 读取订单或申请退款。导出与删除始终被拒绝。'],
             ['02', '订单与支付状态', '订单必须可退款，累计金额不能超过已付余额。'],
@@ -322,8 +333,8 @@ export function Policies() {
               </div>
             </div>
           ))}
-        </section>
-      </div>
+        </div>
+      </section>
       {confirm && (
         <Modal
           title={
@@ -350,7 +361,7 @@ export function Policies() {
                   ['自动额度', money(cents(auto))],
                   ['硬上限', money(cents(hard))],
                   ['有效期', ttl + ' 秒'],
-                  ['允许的 Agent', names.join(', ')],
+                  ...names.map((name): [string, string] => [name, scopeLabel(proposed, name)]),
                 ]}
               />
             )}

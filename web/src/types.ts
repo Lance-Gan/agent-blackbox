@@ -53,7 +53,13 @@ export type Receipt = {
   currency: 'CNY'
   status: 'settled'
 }
+export type AgentGrant = {
+  allow_refunds: boolean
+  auto_limit_cents?: number | null
+  hard_limit_cents?: number | null
+}
 export type Policy = {
+  agent_grants?: Record<string, AgentGrant>
   auto_limit_cents: number
   hard_limit_cents: number
   approval_ttl_seconds: number

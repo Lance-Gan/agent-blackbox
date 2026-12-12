@@ -1,4 +1,4 @@
-import type { Fault, Role, Run, Status, Tool, Verdict } from './types'
+import type { Fault, Policy, Role, Run, Status, Tool, Verdict } from './types'
 
 export const statuses: Record<Status, string> = {
   queued: '排队中',
@@ -84,6 +84,7 @@ export const events: Record<string, string> = {
 }
 const rules: Record<string, string> = {
   'agent.not_allowed': 'Agent 未获得执行许可',
+  'agent.read_only': '此 Agent 仅可查询订单，不能提交退款',
   'tool.denied': '工具不在许可范围内',
   'plan.outside_intent': '模型提议与授权请求不一致',
   'payment.insufficient': '申请金额超过可退余额',
@@ -154,7 +155,19 @@ export function shortId(id: string) {
   return id.slice(0, id.indexOf('_') + 1) + id.split('_').at(-1)?.slice(0, 8)
 }
 export function agentLabel(agent: string) {
-  return agent === 'refund-assistant' ? '客服 Agent' : agent
+  if (agent === 'refund-assistant') return '客服 Agent'
+  if (agent === 'order-reader') return '订单查询 Agent'
+  if (agent === 'returns-desk') return '售后 Agent'
+  return agent
+}
+
+export function limitsFor(policy: Policy, agent: string) {
+  const grant =
+    policy.agent_grants && Object.hasOwn(policy.agent_grants, agent) ? policy.agent_grants[agent] : undefined
+  const readOnly = grant?.allow_refunds === false
+  const hard = readOnly ? 0 : Math.min(policy.hard_limit_cents, grant?.hard_limit_cents ?? Infinity)
+  const auto = Math.min(hard, policy.auto_limit_cents, grant?.auto_limit_cents ?? Infinity)
+  return { readOnly, auto, hard }
 }
 export function runTitle(run: Run) {
   return tools[run.intent.tool] + ' · ' + run.intent.order_id

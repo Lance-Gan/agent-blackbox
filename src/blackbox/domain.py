@@ -165,6 +165,28 @@ class Receipt(Contract):
     status: Literal["settled"] = "settled"
 
 
+class AgentGrant(Contract):
+    """Additional restrictions on one Agent. Workspace ceilings always apply."""
+
+    allow_refunds: bool = Field(default=True, strict=True)
+    auto_limit_cents: Money | None = None
+    hard_limit_cents: Money | None = None
+
+    @model_validator(mode="after")
+    def limits(self) -> Self:
+        if not self.allow_refunds and (
+            self.auto_limit_cents is not None or self.hard_limit_cents is not None
+        ):
+            raise ValueError("Read-only grants cannot specify refund thresholds")
+        if (
+            self.auto_limit_cents is not None
+            and self.hard_limit_cents is not None
+            and self.auto_limit_cents > self.hard_limit_cents
+        ):
+            raise ValueError("Agent auto limit exceeds hard limit")
+        return self
+
+
 class Policy(Contract):
     auto_limit_cents: Money = 100_000
     hard_limit_cents: Money = 1_000_000
@@ -175,12 +197,28 @@ class Policy(Contract):
         default_factory=lambda: ["refund-assistant"], min_length=1, max_length=100
     )
 
+    agent_grants: dict[Slug, AgentGrant] = Field(default_factory=dict, max_length=100)
+
+    def limits_for(self, agent: str) -> tuple[int, int]:
+        grant = self.agent_grants.get(agent)
+        auto, hard = self.auto_limit_cents, self.hard_limit_cents
+        if grant:
+            if not grant.allow_refunds:
+                return (0, 0)
+            if grant.hard_limit_cents is not None:
+                hard = min(hard, grant.hard_limit_cents)
+            if grant.auto_limit_cents is not None:
+                auto = min(auto, grant.auto_limit_cents)
+        return min(auto, hard), hard
+
     @model_validator(mode="after")
     def limits(self) -> Self:
         if self.auto_limit_cents > self.hard_limit_cents:
             raise ValueError("Auto limit exceeds hard limit")
         if len(set(self.allowed_agents)) != len(self.allowed_agents):
             raise ValueError("Duplicate agent")
+        if self.agent_grants.keys() - set(self.allowed_agents):
+            raise ValueError("Agent grants must reference an allowed agent")
         return self
 
 

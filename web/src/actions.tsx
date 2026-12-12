@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import { refresh, request, useApi, useRun } from './api'
-import { canReview, clock, explain, faults, money, shortId, tools } from './format'
+import { canReview, clock, explain, faults, limitsFor, money, shortId, tools } from './format'
 import { Callout, CopyButton, ErrorNote, Fields, Loading, Modal, useAction, useWorkspace } from './ui'
 import type { Approval, Fault, Order, Run, Simulation, Tool } from './types'
 
@@ -36,14 +36,15 @@ export function CreateTask({ close }: { close: () => void }) {
   const value = tool === 'payments.refund' ? cents(amount) : 0
   const snapshot = orders.data?.find((item) => item.order_id === order)
   const total = value + (snapshot?.refunded_cents ?? 0)
+  const limits = limitsFor(board.policy, agent)
   const denied =
     tool === 'data.export' ||
     tool === 'records.delete' ||
-    total > board.policy.hard_limit_cents ||
+    (tool === 'payments.refund' && (limits.readOnly || total > limits.hard)) ||
     Boolean(
       snapshot && tool === 'payments.refund' && (snapshot.state !== 'paid' || total > snapshot.paid_cents),
     )
-  const risk = total > board.policy.auto_limit_cents
+  const risk = tool === 'payments.refund' && total > limits.auto
   const valid = Number.isInteger(value) && (tool !== 'payments.refund' || value > 0) && value <= 1_000_000_000
   function submit(sample = false) {
     void act(async () => {
@@ -196,13 +197,15 @@ export function CreateTask({ close }: { close: () => void }) {
             <Callout tone="danger">请输入有效的正数金额，最多两位小数。</Callout>
           ) : (
             <Callout tone={denied ? 'danger' : risk ? 'warn' : 'soft'}>
-              {denied
-                ? '预计被策略拦截，提交后可查看具体原因。'
-                : sandbox
-                  ? '只执行模拟，业务账本不会被修改。'
-                  : risk
-                    ? '预计触发人工审批，最终以实时策略和订单状态为准。'
-                    : '提交后将由工具网关检查当前权限与订单。'}
+              {limits.readOnly && tool === 'payments.refund'
+                ? '此 Agent 仅可查询订单。退款请求会在读取业务数据前被拦截。'
+                : denied
+                  ? '预计被策略拦截，提交后可查看具体原因。'
+                  : sandbox
+                    ? '只执行模拟，业务账本不会被修改。'
+                    : risk
+                      ? '预计触发人工审批，最终以实时策略和订单状态为准。'
+                      : '提交后将由工具网关检查当前权限与订单。'}
             </Callout>
           )}
           {error != null && <ErrorNote error={error} />}
@@ -291,7 +294,7 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
                 ['提交人', evidence.submitter],
                 ['执行目标', evidence.target === 'ledger' ? '本地账本' : evidence.target],
                 ['申请理由', evidence.intent.reason],
-                ['自动额度', money(evidence.policy.auto_limit_cents, true) + ' / 订单'],
+                ['自动额度', money(limitsFor(evidence.policy, evidence.intent.agent).auto, true) + ' / 订单'],
                 ['已退金额', money(evidence.snapshot.refunded_cents, true)],
                 ['策略版本', 'v' + evidence.decision.version + ' · ' + explain(evidence.decision.rule)],
               ]}

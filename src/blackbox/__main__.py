@@ -15,7 +15,7 @@ from .api import create_app
 from .commands import Commands
 from .config import Settings
 from .db import Database, provision
-from .domain import Actor, Fault, Intent, Role, Slug, Tool
+from .domain import Actor, AgentGrant, Fault, Intent, Policy, Role, Slug, Tool
 from .evaluations import Experiment, Lab, queue
 from .identity import DEMO_AGENT, issue
 from .postgres import grant_runtime
@@ -39,7 +39,14 @@ def initialize(settings: Settings) -> None:
         with db.transaction(write=True) as session:
             if session.get(Tenant, "demo"):
                 return
-            provision(session, "demo", "Blackbox Labs", demo_orders=True)
+            workspace = provision(session, "demo", "Blackbox Labs", demo_orders=True)
+            workspace.policy = Policy(
+                allowed_agents=["refund-assistant", "order-reader", "returns-desk"],
+                agent_grants={
+                    "order-reader": AgentGrant(allow_refunds=False),
+                    "returns-desk": AgentGrant(auto_limit_cents=20_000, hard_limit_cents=300_000),
+                },
+            ).model_dump(mode="json")
         seed_examples(db, settings)
     finally:
         db.dispose()

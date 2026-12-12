@@ -55,6 +55,29 @@ Compose 首次启动时生成 3 个独立随机密码。API 与 worker 以 UID 1
 
 操作员令牌可绑定一个 Agent。绑定后仅可查询自己的任务与事件，不能访问整租户审批、审计工作台、评估或策略。建议单个服务使用独立主体，不要共享身份。审批人与提交人必须不同。在写入前，worker 再次核对执行人与审批人的凭据、角色和主体。撤销、有效期届满、审批人退出 SSO 会话或角色不匹配都会阻止尚未派发的写入。迁移到 `0004` 之前已经批准而尚未执行的自托管任务没有绑定审批凭据，会被阻止，需核对记录后重新提交。核对已经派发的操作不受暂停影响。
 
+### 每个 Agent 的权限
+
+工作区策略的 `allowed_agents` 是准入名单。`agent_grants` 可以进一步限制其中的特定 Agent。以下是新建演示库的配置。自托管工作区默认只允许 `refund-assistant`。控制台中新加入的主体默认设为只读。
+
+```json
+{
+  "auto_limit_cents": 100000,
+  "hard_limit_cents": 1000000,
+  "approval_ttl_seconds": 3600,
+  "suspended": false,
+  "allowed_agents": ["refund-assistant", "order-reader", "returns-desk"],
+  "agent_grants": {
+    "order-reader": {"allow_refunds": false},
+    "returns-desk": {"auto_limit_cents": 20000, "hard_limit_cents": 300000}
+  }
+}
+```
+
+- 未单独限制的 Agent 继承工作区默认值。自动额度与硬上限分别取两层策略较低值，自动额度不会超过有效硬上限。适用金额按同一订单的累计退款计算。将自动额度设为 0 可要求每笔退款都审批。
+- `order-reader` 的退款意图在读取订单和调用规划器前就会被阻止。即使提供审批也不能越过只读规则。`returns-desk` 的 ¥200.01 退款需要审批，¥3,000.01 的申请会被拦截。
+- 自托管请将机器令牌绑定到指定 Agent。无绑定的操作员可选择名单中的任意 Agent。
+- `PUT /v1/policy` 使用最近一次读取的 `revision` 和完整 `policy` 替换策略。已有单独授权时，旧客户端省略 `agent_grants` 会收到 409。显式传入空对象会移除全部单独限制。请先逐项确认。
+
 ### OIDC
 
 使用 [OpenID Connect 授权码流程](https://openid.net/specs/openid-connect-core-1_0.html)，采用 PKCE S256、state、nonce 以及签名与受众校验。仅支持 HTTPS、一个签发者和一个目标租户。身份提供方必须支持 client_secret_basic，返回包含 `groups` 列表的 RS256 或 ES256 ID Token。把 `BB_PUBLIC_URL/auth/callback` 注册为精确回调。映射必须唯一匹配一个角色。会话寿命不超过 ID Token 有效期与 `BB_SESSION_TTL` 中的较短者。应用登出会撤销本地会话。外部身份源移除用户后，既有会话在本地到期前可能继续有效。
