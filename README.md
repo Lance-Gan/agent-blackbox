@@ -36,7 +36,7 @@ docker compose up -d --build --wait
 | **按 Agent 设置只读权限和退款额度** | **比较版本的可靠性、违规、延迟与成本** |
 | [![策略管理](docs/images/policies.png)](docs/images/policies.png) | [![评估报告](docs/images/evaluation.png)](docs/images/evaluation.png) |
 
-[跨订单预算与预占](docs/refund-budgets.md) · [手机端审批预览](docs/images/mobile.png) · [重新生成截图](CONTRIBUTING.md#生成界面截图)
+[策略影响预览](docs/policy-preview.md) · [跨订单预算与预占](docs/refund-budgets.md) · [手机端审批预览](docs/images/mobile.png) · [重新生成截图](CONTRIBUTING.md#生成界面截图)
 
 ## 接入一个 Agent
 

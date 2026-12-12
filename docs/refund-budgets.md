@@ -39,7 +39,10 @@ Worker 先检查身份、权限和静态限制。实际提交时锁住租户行�
 ```sh
 blackbox policy > before.json
 jq '.policy.refund_budget = {"workspace_cents":700000,"agent_cents":{"refund-assistant":750000}}' before.json > proposed.json
-blackbox policy-apply proposed.json
+blackbox policy-preview proposed.json > comparison.json
+jq '.changes' comparison.json
+# 核对变更后再运行发布命令
+blackbox policy-apply proposed.json --expected-hash "$(jq -er .proposed_hash comparison.json)"
 blackbox refund-budget
 ```
 

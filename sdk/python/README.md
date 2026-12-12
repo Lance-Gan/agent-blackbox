@@ -33,6 +33,17 @@ blackbox --demo audit-export history.ndjson --checkpoint head.json
 blackbox audit-check history.ndjson --checkpoint head.json
 ```
 
+## 预览授权变化
+
+```python
+draft = client.policy()
+draft["policy"]["auto_limit_cents"] = 500_000
+report = client.preview_policy(**draft, limit=50)
+print(report["changes"], report["newly_automatic"], report["unknown"])
+```
+
+只有管理员可预览和发布。核对后使用 `client.update_policy(**draft, expected_hash=report["proposed_hash"])`。命令行 `blackbox policy-preview proposal.json --no-relaxations` 可检查权限放宽，详见[预览语义](../../docs/policy-preview.md)。
+
 ## 选择历史订单
 
 从 `trace` 输出中读取 `order.read`、`evidence.changed` 或带 `data.snapshot` 的 `policy.blocked` 的 `sequence`。在 `replay` 和 `case-from-run` 命令中传入 `--sequence "$SEQUENCE"` 可选择该时点的订单。未指定时使用最近一次观察。两种调用均由服务端读取审计事件，客户端不会上传订单快照。

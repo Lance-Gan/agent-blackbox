@@ -10,6 +10,8 @@
 
 `GET /v1/me` 返回工作区、角色、绑定的 Agent、执行目标与可用远程模型。租户来自已认证身份。建议为每个服务签发单独的、限时且绑定 Agent 的操作员令牌。独立审批人使用独立身份。
 
+管理员可以先用 `POST /v1/policy/preview` 比较候选策略对实际样本与 Agent 授权的影响，再将 `proposed_hash` 作为 `PUT /v1/policy` 的 `expected_hash` 发布。详见[策略影响预览](policy-preview.md)。
+
 `GET /v1/refund-budget` 提供工作区和 Agent 的已核验金额、预占和可用预算，单位为人民币分。管理员通过 `PUT /v1/policy` 更改 `refund_budget`。启用后须保留该字段，停用时传 `null`，详见[滚动 24 小时预算](refund-budgets.md)。
 
 已完成的对照评估可调用 `POST /v1/evaluations/{id}/gate` 进行[发布检查](evaluations.md#在-ci-中设置发布条件)，只读原有证据，无需幂等键。管理员可调用 `POST /v1/evaluations/{id}/release-pin` 导出候选远程模型的[部署证据](evaluations.md#让评估结果约束远程模型)，请求体可为 `{}`。该操作不更改部署。`GET /v1/model-release` 返回本工作区的可用性、检查原因、有效时间和已配置的证据。两个接口均禁止绑定 Agent 的令牌。
