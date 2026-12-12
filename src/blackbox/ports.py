@@ -25,13 +25,3 @@ class BusinessConnector(Protocol):
 
 class Planner(Protocol):
     def plan(self, intent: Intent, snapshot: Snapshot) -> tuple[Proposal, Data]: ...
-
-
-class LocalPlanner:
-    def plan(self, intent: Intent, snapshot: Snapshot) -> tuple[Proposal, Data]:
-        return Proposal(
-            tool=intent.tool,
-            amount_cents=intent.amount_cents,
-            order_id=intent.order_id,
-            rationale="Apply the requested operation to the original order, subject to policy.",
-        ), {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0, "source": "local"}

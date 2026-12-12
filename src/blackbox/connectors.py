@@ -248,7 +248,11 @@ class ResponsesPlanner(Outbound):
             raise ValueError("Model is not configured")
         super().__init__(config.model_url, config.model_key.get_secret_value(), client)
         self.model = model
-        self.prices = (config.input_price_per_million, config.output_price_per_million)
+        self.prices = (
+            (config.candidate_input_price_per_million, config.candidate_output_price_per_million)
+            if candidate
+            else (config.input_price_per_million, config.output_price_per_million)
+        )
 
     def plan(self, intent: Intent, snapshot: Snapshot) -> tuple[Proposal, Data]:
         result, _ = self.call(

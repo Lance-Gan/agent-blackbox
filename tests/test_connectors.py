@@ -130,9 +130,12 @@ def test_business_protocol_full_workflow(platform, adapter):
     ],
 )
 def test_remote_fail_closed(status, body, error):
-    with httpx.Client(
-        transport=httpx.MockTransport(lambda req: httpx.Response(status, content=body))
-    ) as client, pytest.raises(error):
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(status, content=body))
+        ) as client,
+        pytest.raises(error),
+    ):
         HttpConnector("https://account.example", "secret", client).read("123")
 
 
@@ -192,13 +195,16 @@ def test_multiple_or_invalid_model_calls_rejected():
         model_key="model-test",
         model_name="tested",
     )
-    with httpx.Client(
-        transport=httpx.MockTransport(
-            lambda req: httpx.Response(
-                200, json={"status": "completed", "output": [{"type": "function_call"}] * 2}
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(
+                lambda req: httpx.Response(
+                    200, json={"status": "completed", "output": [{"type": "function_call"}] * 2}
+                )
             )
-        )
-    ) as client, pytest.raises(Refused):
+        ) as client,
+        pytest.raises(Refused),
+    ):
         ResponsesPlanner(config, client).plan(
             Intent(order_id="ORD-7829", amount_cents=100), Snapshot.model_validate(ORDER)
         )

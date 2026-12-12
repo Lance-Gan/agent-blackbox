@@ -32,8 +32,9 @@ from .domain import (
     uid,
 )
 from .gateway import apply_ledger, authorize, expected_receipt, read_ledger_receipt, read_local
+from .local_model import LocalPlanner
 from .policy import decide, preflight, simulate
-from .ports import BusinessConnector, LocalPlanner, Planner, Refused, Transient, Uncertain
+from .ports import BusinessConnector, Planner, Refused, Transient, Uncertain
 from .schema import Approval, Credential, Run, Tenant
 from .telemetry import heartbeat
 

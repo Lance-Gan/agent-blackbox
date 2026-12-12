@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
+from . import evaluations
 from .audit import verify_chain
 from .commands import Commands, approval_for
 from .config import Settings
@@ -32,7 +33,7 @@ from .domain import (
 from .gateway import snapshot_of
 from .identity import DEMO_AGENT, authenticate, describe_key, human, issue, revoke
 from .readside import board, describe_approval, describe_run, fetch_events, runs_query, visible_run
-from .schema import Approval, Credential, Delivery, Order, Run
+from .schema import Approval, Credential, Delivery, Evaluation, Order, Run
 from .webhooks import describe_delivery, redeliver
 
 router = APIRouter(prefix="/v1")
@@ -370,3 +371,49 @@ def deliveries(request: Request, actor: Principal, limit: PageSize = 100) -> lis
 def retry_delivery(request: Request, actor: Principal, delivery_id: Slug) -> Data:
     with db_for(request).transaction(write=True) as session:
         return redeliver(session, actor, delivery_id)
+
+
+@router.get("/evaluation-suite")
+def suite(request: Request, actor: Principal) -> Data:
+    human(actor)
+    return {
+        "models": evaluations.models_for(config_for(request), actor.tenant),
+        "cases": [case.model_dump(mode="json") for case in evaluations.examples()],
+        "policy": Policy().model_dump(),
+    }
+
+
+@router.get("/evaluations")
+def experiments(request: Request, actor: Principal, limit: PageSize = 25) -> list[Data]:
+    human(actor)
+    with db_for(request).transaction() as session:
+        query = (
+            select(Evaluation)
+            .where(Evaluation.tenant == actor.tenant)
+            .order_by(Evaluation.created_at.desc())
+            .limit(limit)
+        )
+        return [evaluations.view(job, detail=False) for job in session.scalars(query)]
+
+
+@router.post("/evaluations", status_code=202)
+def compare(
+    request: Request, response: Response, actor: Principal, key: Key, body: evaluations.Experiment
+) -> Data:
+    job, created = evaluations.queue(db_for(request), config_for(request), actor, key, body)
+    if not created:
+        response.status_code = 200
+    return evaluations.view(job)
+
+
+@router.get("/evaluations/{evaluation_id}")
+def get_evaluation(request: Request, actor: Principal, evaluation_id: Slug) -> Data:
+    human(actor)
+    with db_for(request).transaction() as session:
+        return evaluations.view(evaluations.lookup(session, actor.tenant, evaluation_id))
+
+
+@router.post("/evaluations/{evaluation_id}/cancel")
+def cancel_evaluation(request: Request, actor: Principal, evaluation_id: Slug) -> Data:
+    with db_for(request).transaction(write=True) as session:
+        return evaluations.view(evaluations.cancel(session, actor, evaluation_id))

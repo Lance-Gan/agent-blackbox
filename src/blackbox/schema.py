@@ -190,3 +190,33 @@ class WorkerHeartbeat(Base):
     __tablename__ = "worker_heartbeats"
     id: Mapped[str] = mapped_column(primary_key=True)
     last_seen: Mapped[int] = mapped_column(BigInteger, index=True)
+
+
+class Evaluation(Base):
+    __tablename__ = "evaluations"
+    __table_args__ = (
+        UniqueConstraint("tenant", "submitter", "request_key"),
+        Index("ix_eval_queue", "status", "lease_until", "created_at"),
+        Index("ix_eval_history", "tenant", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    submitter: Mapped[str]
+    credential: Mapped[str | None]
+    request_key: Mapped[str]
+    request_hash: Mapped[str]
+    baseline: Mapped[str]
+    candidate: Mapped[str]
+    model_config_hash: Mapped[str]
+    dataset: Mapped[Data] = mapped_column(JSON)
+    dataset_hash: Mapped[str]
+    status: Mapped[str]
+    cursor: Mapped[int] = mapped_column(default=0)
+    results: Mapped[Data] = mapped_column(JSON)
+    summary: Mapped[Data | None] = mapped_column(JSON)
+    lease: Mapped[str | None]
+    lease_until: Mapped[int] = mapped_column(BigInteger, default=0)
+    recoveries: Mapped[int] = mapped_column(default=0)
+    error: Mapped[str | None]
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    finished_at: Mapped[int | None] = mapped_column(BigInteger)

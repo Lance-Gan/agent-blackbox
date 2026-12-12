@@ -4,8 +4,8 @@ from hypothesis import strategies as st
 from pydantic import ValidationError
 
 from blackbox.domain import Intent, Policy, Proposal, Snapshot, Verdict
+from blackbox.local_model import LocalPlanner
 from blackbox.policy import decide, simulate
-from blackbox.ports import LocalPlanner
 
 
 @given(

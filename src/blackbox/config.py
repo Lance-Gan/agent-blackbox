@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     candidate_model: str | None = None
     input_price_per_million: float = Field(default=0, ge=0)
     output_price_per_million: float = Field(default=0, ge=0)
+    candidate_input_price_per_million: float = Field(default=0, ge=0)
+    candidate_output_price_per_million: float = Field(default=0, ge=0)
     metrics_token: SecretStr | None = None
     max_active_runs: int = Field(default=250, ge=1, le=50000)
     oidc_issuer: str | None = None

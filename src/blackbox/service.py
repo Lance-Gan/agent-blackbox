@@ -10,6 +10,8 @@ import httpx
 from .config import Settings
 from .connectors import HttpConnector, McpConnector, ResponsesPlanner
 from .db import Database
+from .evaluations import Lab
+from .ports import Planner
 from .webhooks import Dispatcher
 from .worker import Worker
 
@@ -52,7 +54,22 @@ def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:
         if config.model_url:
             planner = ResponsesPlanner(config, stack.enter_context(client()))
         worker = Worker(db, config, connector=connector, planner=planner)
-        threads = []
+        versions: dict[str, Planner] = {}
+        if planner:
+            versions["primary"] = planner
+            if config.candidate_model:
+                versions["candidate"] = ResponsesPlanner(
+                    config, stack.enter_context(client()), candidate=True
+                )
+        lab = Lab(db, config, versions)
+        threads = [
+            threading.Thread(
+                target=auxiliary,
+                args=(stop, lab.tick, max(config.tick_ms, 400)),
+                daemon=True,
+                name="evaluations",
+            )
+        ]
         if config.webhook_url:
             dispatcher = Dispatcher(db, config, stack.enter_context(client()))
             threads.append(
