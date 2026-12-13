@@ -110,9 +110,10 @@ jobs:
       - name: Build local distribution packages
         run: |
           uv run --locked python scripts/export_openapi.py
+          uv run --locked python -I scripts/build_review.py
           uv build sdk/python --out-dir dist
           npm pack ./sdk/typescript --pack-destination dist
-          cd dist && sha256sum openapi.json *.whl *.tar.gz *.tgz > SHA256SUMS
+          cd dist && sha256sum openapi.json review.html *.whl *.tar.gz *.tgz > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: blackbox-sdk-${{ github.sha }}

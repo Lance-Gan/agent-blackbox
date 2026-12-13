@@ -1,0 +1,160 @@
+import { expect, test, type TestInfo } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { scan } from './scan'
+
+test.skip(!!process.env.BB_E2E_URL, 'The evidence viewer is built from the local checkout')
+
+function build(info: TestInfo) {
+  const target = info.outputPath('review.html')
+  execFileSync(
+    process.env.BB_TEST_PYTHON || resolve('..', '.venv', 'bin', 'python'),
+    ['-I', 'scripts/build_review.py', '--output', target],
+    { cwd: resolve('..') },
+  )
+  return target
+}
+
+test('both recordings and separate evidence chains are usable with the network disconnected', async ({
+  page,
+  context,
+}, info) => {
+  const requests: string[] = [],
+    errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('request', (r) => {
+    if (/^https?:/.test(r.url())) requests.push(r.url())
+  })
+  await context.setOffline(true)
+  await page.goto(pathToFileURL(build(info)).href)
+  await expect(page.locator('#integrity')).toContainText('已核验 · 211 条事件')
+  await expect(page.locator('#assets a')).toHaveCount(13)
+  await expect(page.locator('#chapters button')).toHaveCount(10)
+  await scan(page, 'offline-review')
+  const video = page.locator('video')
+  if (await video.evaluate((v: HTMLVideoElement) => v.canPlayType('video/mp4; codecs="avc1.640032"'))) {
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1)
+    await page.locator('#chapters button').nth(4).click()
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(18)
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+  } else {
+    await expect(page.locator('#video-error')).toBeVisible()
+    await page.locator('#chapters button').nth(4).click()
+  }
+  await page.locator('#locate').click()
+  await expect(page.locator('#audit-title')).toBeFocused()
+  const selected = page.locator('#selected')
+  await expect(selected).toContainText('#51 · 执行器接管')
+  const evidence = page.locator('#json')
+  const row = JSON.parse(await evidence.innerText())
+  expect(row.data.attempt).toBe(2)
+  await page.locator('#related').click()
+  await expect(page.locator('#search')).toHaveValue(row.data.session_id)
+  await expect(selected).toContainText('#51 · 执行器接管')
+  const active = page.locator('#events [aria-current=true]')
+  await active.focus()
+  await page.keyboard.press('End')
+  await expect(active).toBeFocused()
+  await expect(selected).toContainText('#92')
+  await expect(page.locator('#next')).toBeDisabled()
+  await page.keyboard.press('ArrowUp')
+  await expect(active).toBeFocused()
+  expect(JSON.parse(await evidence.innerText()).data.session_id).toBe(row.data.session_id)
+  await page.keyboard.press('ArrowDown')
+  await expect(selected).toContainText('#92')
+  await page.locator('#related').click()
+  await expect(page.locator('#events button')).toHaveCount(168)
+  await page.locator('#search').fill('#56')
+  await expect(selected).toContainText('#56')
+  await expect(page.locator('#previous')).toBeDisabled()
+  await page.locator('#scope').selectOption({ label: '预算 22 · 未通过' })
+  await expect(selected).toContainText('没有匹配')
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(page.locator('#search')).toBeFocused()
+  await page.locator('#search').fill('runtime.recovered')
+  await expect(page.locator('#events button')).toHaveCount(4)
+  await expect(selected).toContainText('#49')
+  await page.locator('#next').click()
+  await expect(selected).toContainText('#51')
+  await page.locator('#previous').click()
+  await expect(selected).toContainText('#49')
+
+  await expect(page.locator('#result')).toContainText('通过。')
+  await expect(page.locator('#proof')).toContainText('#40')
+  await page.locator('#budget22').click()
+  await expect(page.locator('#budget22')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#result')).toContainText('total_units')
+  await expect(page.locator('#summary')).toContainText('23 / 22')
+  await page.locator('#raw').click()
+  const content = page.locator('#content')
+  expect(JSON.parse(await content.innerText()).gate.passed).toBe(false)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#raw')).toBeFocused()
+  await page.locator('#proof').click()
+  await expect(selected).toContainText('#116')
+  await page.getByRole('button', { name: /接管记录/ }).click()
+  await expect(selected).toContainText('#129')
+  await page.locator('#budget23').click()
+  await expect(page.locator('#summary')).toContainText('23 / 23')
+  await page.locator('#refund').click()
+  await expect(page.locator('#chapters button')).toHaveCount(10)
+  await expect(page.locator('#control')).toBeHidden()
+  await expect(page.locator('#events button')).toHaveCount(43)
+  await expect(page.locator('#summary')).toContainText('¥3,500')
+  await page.locator('#proof').click()
+  const receipt = JSON.parse(await evidence.innerText()).data.output.receipt
+  await page.locator('#raw').click()
+  expect(JSON.parse(await content.innerText()).ledger).toMatchObject([
+    { operation_id: receipt.operation_id, amount_cents: 500000 },
+  ])
+  await page.locator('#close').click()
+  await page.locator('#assets summary').last().click()
+  const downloadPromise = page.waitForEvent('download')
+  await page.locator('[download="ledger.json"]').click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('ledger.json')
+  const digest = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex')
+  expect(digest(await download.path())).toBe(digest('../docs/demo/ledger.json'))
+  await page.locator('#recheck').click()
+  await expect(page.locator('#recheck')).toBeEnabled()
+  await expect(selected).toContainText('#35')
+  await expect(page.locator('#verified')).toContainText('两个检查点均匹配')
+  for (const width of [1280, 900, 393, 340]) {
+    await page.setViewportSize({ width, height: 820 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await page.locator('#runtime').click()
+  await expect(selected).toContainText('#27 · 创建会话')
+  await expect(page.locator('#count')).toContainText('168 / 168')
+  await expect(page.locator('#budget23')).toHaveAttribute('aria-pressed', 'true')
+  expect(errors).toEqual([])
+  expect(requests).toEqual([])
+})
+
+test('a replaced demo file and matching replacement digest fail the pinned checks before display', async ({
+  page,
+  context,
+}, info) => {
+  const target = build(info)
+  const pageText = readFileSync(target, 'utf8')
+  const bytes = Buffer.from('{"ledger":[]}')
+  const modified = pageText.replace(
+    /"ledger\.json":\{"hash":"[a-f0-9]{64}","value":"[a-zA-Z0-9+/=]+"\}/,
+    '"ledger.json":' +
+      JSON.stringify({
+        hash: createHash('sha256').update(bytes).digest('hex'),
+        value: bytes.toString('base64'),
+      }),
+  )
+  expect(modified === pageText).toBe(false)
+  writeFileSync(target, modified)
+  await context.setOffline(true)
+  await page.goto(pathToFileURL(target).href)
+  await expect(page.locator('#failure')).toContainText('ledger.json 文件摘要不匹配')
+  await expect(page.locator('#review')).toBeHidden()
+  await expect(page.locator('a[download]')).toHaveCount(0)
+  await expect(page.locator('video')).not.toHaveAttribute('src', /.+/)
+})

@@ -13,7 +13,7 @@
 | 用 3 次读取验证预算拦截，在隔离环境检查故障恢复、工具选择与版本分歧 | **[54 秒库存演练](docs/demo/runtime/blackbox-runtime.mp4)** · [核对 168 条事件与三份报告](docs/demo/runtime/README.md) |
 | 一笔 ¥5,000 退款触发审批，批准后核验到账结果，再从旧快照注入超时 | **[47 秒退款实录](docs/demo/blackbox.mp4)** · [核对 43 条事件与本地账本](docs/demo/README.md) |
 
-两段实录都含中文字幕。在源码根目录运行 `python3 -I scripts/runtime_sample.py` 可离线复核库存演练，需 Python 3.10+。当前私有验收版本为 [0.3.1](CHANGELOG.md)。
+**没有 Docker 也可以看实录和原始证据。** 用 Python 3.10+ 在源码根目录运行 `python3 -I scripts/build_review.py`，打开 `dist/review.html`。两段实录含中文字幕和 20 个可跳转章节，支持按事件定位、比较两次预算实验、核对退款回执和账本。详见[离线验收页](docs/demo/runtime/README.md#离线验收页)。当前私有验收版本为 [0.3.1](CHANGELOG.md)。
 
 ## 快速启动
 

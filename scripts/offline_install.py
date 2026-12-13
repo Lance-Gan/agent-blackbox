@@ -105,6 +105,11 @@ def verify_files(root: Path) -> dict[str, Any]:
         or set(data["images"]) != {"app", "database", "secrets"}
     ):
         raise ValueError("Incorrect release manifest")
+    # Older v1 archives did not include the optional browser viewer.
+    viewer = root / "review.html"
+    has_viewer = "review_sha256" in data or viewer.exists() or viewer.is_symlink()
+    if has_viewer and ("review.html" not in checked or data.get("review_sha256") != sha256(viewer)):
+        raise ValueError("Missing or mismatched offline viewer")
     for role, record in data["images"].items():
         tag = record["tag"]
         if (

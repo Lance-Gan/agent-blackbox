@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src blob:; style-src 'sha256-__BB_CSS_HASH__'; script-src 'sha256-__BB_JS_HASH__'; base-uri 'none'; form-action 'none'">
+    <title>Blackbox · 离线验收</title>
+    <link rel="icon" href="data:image/svg+xml;base64,__BB_LOGO__">
+    <style>__BB_CSS__</style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand"><img src="data:image/svg+xml;base64,__BB_LOGO__" width="32" height="32" alt="">Blackbox<span>离线验收</span></div>
+        <a href="#files" id="integrity"><span id="state" role="status">尚未校验</span></a>
+      </div>
+    </header>
+    <section id="loading" class="wrap">
+      <h1 id="loading-title">正在核对两份演示归档</h1>
+      <p role="alert" id="failure">若页面停在此处，请用 Chrome 打开完整的 HTML 文件，确认文件未被修改，且允许在本地运行脚本。</p>
+    </section>
+    <main class="wrap" id="review" hidden>
+      <div class="heading">
+        <div><p class="eyebrow" id="source"></p><h1 id="title"></h1></div>
+        <div class="switch" role="group" aria-label="选择实录">
+          <button id="runtime">库存预留 <span>54 秒</span></button>
+          <button id="refund">订单退款 <span>47 秒</span></button>
+        </div>
+      </div>
+      <section aria-label="演示视频与关联证据" class="stage">
+        <div class="player">
+          <video id="film" playsinline controls preload="auto" aria-label="工作台实录"></video>
+          <p id="video-error" hidden>当前浏览器无法播放视频。仍可选择章节查看关联事件，或从页面底部下载原片。</p>
+          <div class="caption"><p id="caption"></p><button id="locate">关联事件</button></div>
+        </div>
+        <aside>
+          <div class="line"><h2>实录章节</h2><span id="step" class="mono"></span></div>
+          <div class="chapters" id="chapters"></div>
+          <p id="note" class="muted"></p>
+        </aside>
+      </section>
+      <section class="panel" aria-label="对照结果">
+        <div class="line"><h2 id="labHeading"></h2><div class="switch" id="control" role="group" aria-label="切换已录制的候选预算"><button id="budget23">预算 23</button><button id="budget22">预算 22</button></div></div>
+        <div id="summary" class="summary"></div>
+        <div class="line verdict" id="verdict"><span id="result" aria-live="polite"></span><div class="buttons"><button id="proof"></button><button id="raw">查看报告</button></div></div>
+        <div id="details" class="facts"></div>
+      </section>
+      <section id="audit" class="panel" aria-labelledby="audit-title">
+        <div class="line"><h2 id="audit-title" tabindex="-1">原始事件</h2><a href="#title">回到实录 ↑</a></div>
+        <div class="tools">
+          <label>筛选阶段<select id="scope"></select></label>
+          <label>查找记录<input id="search" type="search" placeholder="序号、类型、操作主体或业务 ID"></label>
+          <span id="count" role="status"></span>
+        </div>
+        <div class="inspector">
+          <div class="events" id="events" role="group" aria-label="选择事件，上下方向键逐条查看" aria-keyshortcuts="ArrowUp ArrowDown Home End"></div>
+          <div class="event">
+            <div class="line">
+              <h3 id="selected" aria-live="polite"></h3>
+              <div class="buttons"><button id="previous">上一条</button><button id="next">下一条</button></div>
+            </div>
+            <div class="line info"><span id="meta"></span><button id="related">仅看该会话</button></div>
+            <pre id="json" tabindex="0" aria-label="事件 JSON"></pre>
+          </div>
+        </div>
+      </section>
+      <section class="panel" id="files">
+        <div class="line"><h2>文件与校验</h2><button id="recheck">重新核验</button></div>
+        <p id="verified" role="status"></p>
+        <p class="muted">浏览器逐文件计算 SHA-256，并将两条演示链分别校验至随包检查点。录屏和检查点随页提供，只能证明内部一致性。业务报告的完整重算可在源码目录执行 <code>python3 -I scripts/runtime_sample.py</code>。</p>
+        <div id="assets"></div>
+      </section>
+      <footer>Blackbox __BB_VERSION__　·　离线实录，不连接业务服务。切换章节和预算只查看已保存的记录。<a href="#title">返回顶部 ↑</a></footer>
+    </main>
+    <dialog id="document" aria-labelledby="doc-title">
+      <div class="line"><h2 id="doc-title"></h2><button id="close" autofocus>关闭</button></div>
+      <pre id="content" tabindex="0" aria-label="文件 JSON"></pre>
+    </dialog>
+    <script id="data" type="application/json">__BB_DATA__</script>
+    <script>__BB_JS__</script>
+  </body>
+</html>

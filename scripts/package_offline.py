@@ -69,6 +69,7 @@ def build_clients(source: Path, destination: Path, env: dict[str, str]) -> None:
         cwd=source,
         env={**env, "PYTHONPATH": str(source / "src")},
     )
+    run(sys.executable, "-I", "scripts/build_review.py", cwd=source, env=env)
     run("uv", "build", "sdk/python", "--out-dir", str(staging), cwd=source, env=env)
     run(
         "npm",
@@ -80,7 +81,7 @@ def build_clients(source: Path, destination: Path, env: dict[str, str]) -> None:
         env=env,
     )
     run("npm", "pack", "./sdk/typescript", "--pack-destination", str(staging), cwd=source, env=env)
-    for pattern in ("openapi.json", "*.whl", "*.tar.gz", "*.tgz"):
+    for pattern in ("openapi.json", "review.html", "*.whl", "*.tar.gz", "*.tgz"):
         [item] = staging.glob(pattern)
         shutil.copyfile(item, destination / item.name)
 
@@ -213,6 +214,7 @@ def pack(out: Path) -> Path:
             "images": {},
         }
         build_clients(source, bundle, env)
+        release["review_sha256"] = sha256(bundle / "review.html")
         pack_images(source, bundle, release, env)
         (bundle / "release.json").write_text(json.dumps(release, indent=2, sort_keys=True) + "\n")
         sums = "".join(f"{sha256(path)}  {path.name}\n" for path in sorted(bundle.iterdir()))

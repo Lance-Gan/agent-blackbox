@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 import httpx
+from build_review import build as build_review
 from offline_install import sha256, verify_files
 from runtime_sample import collect, verify
 from smoke import exercise
@@ -54,6 +55,9 @@ def check(archive: Path) -> None:
             != (ROOT / "scripts/offline_install.py").read_bytes()
         ):
             raise ValueError("This drill only runs a bundle from the current revision")
+        if (folder / "review.html").read_bytes() != build_review():
+            raise ValueError("The included viewer differs from the current evidence")
+        print("Verified offline viewer against both recording archives", flush=True)
         subprocess.run([sys.executable, "offline.py", "load"], cwd=folder, env=env, check=True)
         compose = [
             "docker",

@@ -1,0 +1,5 @@
+# Keep the exact bytes of checkpointed recordings on all checkout platforms.
+docs/demo/**/*.ndjson -text
+docs/demo/**/*.json -text
+docs/demo/**/*.srt -text
+docs/demo/**/*.mp4 binary

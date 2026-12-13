@@ -149,3 +149,30 @@ def test_render_preserves_secret_placeholders_and_rejects_service_drift(kit, mon
     spec["services"]["other"] = {}
     with pytest.raises(ValueError):
         package_offline.render(spec, record)
+
+
+@pytest.mark.parametrize("mode", ["complete", "missing", "unlisted", "replaced", "unbound"])
+def test_viewer_must_match_checksums_and_release_when_present(kit, tmp_path, mode):
+    install, record = kit
+    manifest = tmp_path / "release.json"
+    viewer = tmp_path / "review.html"
+    viewer.write_bytes(b"original")
+    if mode != "unbound":
+        record["review_sha256"] = install.sha256(viewer)
+    manifest.write_text(json.dumps(record))
+    if mode == "missing":
+        viewer.unlink()
+    if mode == "replaced":
+        viewer.write_bytes(b"replacement")
+    # A re-export with a recalculated checksum must still match the pinned manifest.
+    sums = "".join(
+        f"{install.sha256(item)}  {item.name}\n"
+        for item in tmp_path.iterdir()
+        if item.name != "SHA256SUMS" and not (mode == "unlisted" and item == viewer)
+    )
+    (tmp_path / "SHA256SUMS").write_text(sums)
+    if mode == "complete":
+        assert install.verify_files(tmp_path) == record
+    else:
+        with pytest.raises(ValueError, match="offline viewer"):
+            install.verify_files(tmp_path)

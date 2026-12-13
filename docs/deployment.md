@@ -21,8 +21,8 @@ uv run --locked python scripts/package_offline.py --out-dir dist/offline
 uv run --locked python scripts/check_offline.py dist/offline/agent-blackbox-*-linux-*.tar.gz
 ```
 
-1. 打包脚本从 `git archive HEAD` 读取源码，构建带提交标识的应用，按摘要选取 PostgreSQL 和密钥初始化镜像，同时构建 wheel、源码包、npm 包和 OpenAPI。部署文件保留变量占位符，构建机的 `.env`、数据库、密钥卷和未提交改动不会进入 Git 快照。请在可信的干净检出中执行，构建前检查已跟踪的文件和构建脚本。生成的归档包含私有源代码，按源码的权限分发。
-2. 复现脚本要求本机当前提交与归档一致。它校验 SHA-256，解压到独立临时目录，导入并核验镜像，在随机命名项目中通过 [Compose](https://docs.docker.com/reference/cli/docker/compose/up/) 的 `--no-build --pull never` 参数启动，核对 Web 和 OpenAPI。接着运行[库存演练](demo/runtime/README.md)，离线复算两份会话实验及一份固定输入对照，再验证审批、退款回执、重试和审计。结束时仅清理该临时项目和临时卷，导入的镜像保留。测试验证本地依赖完整性，没有模拟机房网络物理断开。
+1. 打包脚本从 `git archive HEAD` 读取源码，构建带提交标识的应用，按摘要选取 PostgreSQL 和密钥初始化镜像，同时构建 wheel、源码包、npm 包、OpenAPI 和内嵌两段实录的[离线验收页](demo/runtime/README.md#离线验收页)。部署文件保留变量占位符，构建机的 `.env`、数据库、密钥卷和未提交改动不会进入 Git 快照。请在可信的干净检出中执行，构建前检查已跟踪的文件和构建脚本。生成的归档包含私有源代码，按源码的权限分发。
+2. 复现脚本要求本机当前提交与归档一致。它校验 SHA-256，解压到独立临时目录，逐字节比对重建的 `review.html`，导入并核验镜像，在随机命名项目中通过 [Compose](https://docs.docker.com/reference/cli/docker/compose/up/) 的 `--no-build --pull never` 参数启动，核对 Web 和 OpenAPI。接着运行[库存演练](demo/runtime/README.md)，离线复算两份会话实验及一份固定输入对照，再验证审批、退款回执、重试和审计。结束时仅清理该临时项目和临时卷，导入的镜像保留。测试验证本地依赖完整性，没有模拟机房网络物理断开。
 3. 将一个归档放入独立目录，把外层摘要通过受信任渠道交给接收方。接收方先独立核验，再按[离线启动指南](offline-quickstart.md)导入。同一路径已经存在时打包脚本会拒绝覆盖，使用其他输出目录区分构建。校验和不能代替签名或供应链身份验证。
 4. 离线包只交付程序。迁移已有工作区还要进行[备份与恢复](#备份)。若要分发可选的 Python MCP 扩展，另行准备其依赖源。
 

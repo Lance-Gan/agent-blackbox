@@ -29,7 +29,9 @@ docker compose -f compose.yaml -p blackbox-offline-demo up -d --no-build --pull 
 
 ### 离线查看带证据的实录
 
-可将已核验的私有源代码解压到新目录。在包目录运行下列命令，使用 Python 3.10+ 和内附 SDK 验证录制时的三份报告。全过程不需要启动容器。视频位于 `sample-src/docs/demo/runtime/blackbox-runtime.mp4`，同目录含简体中文字幕和按画面时间核对事件的说明。
+在可信渠道确认外层压缩包来源、运行 `python3 offline.py check` 后，可直接用 Chrome 打开包根目录的 `review.html`。它内嵌两段实录、字幕、实验报告、账本和事件，可断网检索。先从库存章节跳到接管事件 #51，再切换预算 23 和 22 两份报告。切换至退款后，从另一条独立历史的 #35 查看交易回执。页面只读取演示资料，无需运行容器或执行 `load`。
+
+也可将已核验的私有源代码解压到新目录。在包目录运行下列命令，使用 Python 3.10+ 和内附 SDK 验证录制时的三份报告。全过程不需要启动容器。视频位于 `sample-src/docs/demo/runtime/blackbox-runtime.mp4`，同目录含简体中文字幕和按画面时间核对事件的说明。
 
 ```sh
 mkdir sample-src && tar -xzf source.tar.gz -C sample-src

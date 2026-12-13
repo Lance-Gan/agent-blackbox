@@ -27,10 +27,16 @@
 | 工作区回归 | 加入实录的 9 项验收后，SQLite 通过 633 项，另 1 项仅适用于 PostgreSQL。PostgreSQL 通过 634 项，迁移后 `alembic check` 没有结构差异。Python 后端行覆盖率 93%，OpenAPI 导出 69 条路径、78 个操作和 139 个结构定义 |
 | 实录与离线复算 | [录像](demo/runtime/blackbox-runtime.mp4)来自 `73ed1cd`。全片 1,611 帧、10 个章节、14 段可选中文字幕，长度 53.7 秒。核对 168 条事件、同数据集两份预算实验及一份逐题报告。`make sample` 可复核，`--recreate` 可独立生成新的测试工作区和报告 |
 
+### 随包离线验收页
+
+- 在加入[离线验收页](demo/runtime/README.md#离线验收页)及安装清单检查的阶段，SQLite 通过 638 项并跳过 1 个 PostgreSQL 专用检查，PostgreSQL 通过 639 项。TypeScript SDK 通过 17 项，Chrome 通过 52 项。
+- 本机 Chrome 禁用网络后，依次播放两个视频的全部 20 个章节。浏览器分别复算 168 和 43 条事件，核对 13 份文件，逐个切换章节定位。320–1440 像素的 9 个宽度中没有页面横向溢出。
+- [断网浏览器用例](../web/e2e/offline-review.spec.ts)覆盖键盘、检索、预算切换、账本下载和摘要匹配。替换账本且同时更新随文件记录的摘要后，浏览器拒绝展示。此检查不能防御完整 HTML 及其中的校验代码一起被替换。
+
 ### GitHub 上的阶段验收
 
 - [模型报告核验](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49116265766)、[事件定位](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49117362329)、[分歧比较](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49118412444)及[工具图发布检查](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49120533554)分别通过四项作业。
-- [0.3.0](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49121472657)通过运行时、控制台与 SDK、Compose 和 Kubernetes 作业。[0.3.1](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49122929191) 同样通过四项作业。当前版本应以[最近提交的状态](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)为准。
+- [0.3.0](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49121472657)通过运行时、控制台与 SDK、Compose 和 Kubernetes 作业。[0.3.1](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49122929191) 与[实录验收](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49125084661)同样通过四项作业。当前版本应以[最近提交的状态](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)为准。
 
 上述结果来自模拟业务、临时身份源、本机协议端点或 CI 隔离环境。它们不代表任何特定商户、计费模型、企业 IdP 或生产集群的验收。
 
