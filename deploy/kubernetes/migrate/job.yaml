@@ -22,7 +22,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: migrate
-          image: agent-blackbox:0.2.0
+          image: agent-blackbox:0.3.0
           imagePullPolicy: IfNotPresent
           securityContext:
             readOnlyRootFilesystem: true
