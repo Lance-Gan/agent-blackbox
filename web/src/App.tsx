@@ -1,3 +1,4 @@
+import { PageBoundary } from './PageBoundary'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity,
@@ -540,90 +541,97 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             )}
             {overview.isError && <ErrorNote error={overview.error} retry={() => void overview.refetch()} />}
             {page === 'overview' && <OverviewSwitch sessions={sessionHome} />}
-            {sessionHome ? (
-              <Suspense fallback={<Loading />}>
-                <LiveBoard query={hash.split('?')[1] ?? ''} />
-              </Suspense>
-            ) : historical || page === 'simulation' ? (
-              <Suspense fallback={<Loading />}>
-                {historical ? (
-                  <Machine
-                    key={hash}
+            <PageBoundary key={page + '/' + (id ?? '')}>
+              {sessionHome ? (
+                <Suspense fallback={<Loading />}>
+                  <LiveBoard query={hash.split('?')[1] ?? ''} />
+                </Suspense>
+              ) : historical || page === 'simulation' ? (
+                <Suspense fallback={<Loading />}>
+                  {historical ? (
+                    <Machine
+                      key={hash}
+                      onPrepare={(item) => {
+                        stageCase(item)
+                        location.hash = 'lab'
+                      }}
+                    />
+                  ) : (
+                    <Simulation key={hash} />
+                  )}
+                </Suspense>
+              ) : page === 'runs' ? (
+                id ? (
+                  <RunPage
+                    id={id}
+                    key={id}
                     onPrepare={(item) => {
                       stageCase(item)
                       location.hash = 'lab'
                     }}
                   />
                 ) : (
-                  <Simulation key={hash} />
-                )}
-              </Suspense>
-            ) : page === 'runs' ? (
-              id ? (
-                <RunPage
-                  id={id}
-                  key={id}
-                  onPrepare={(item) => {
-                    stageCase(item)
-                    location.hash = 'lab'
-                  }}
-                />
+                  <RunsPage key={hash} />
+                )
+              ) : page === 'agents' || page === 'tools' ? (
+                <Suspense fallback={<Loading />}>
+                  {page === 'agents' ? <Agents key={hash} id={id} /> : <Catalog id={id} />}
+                </Suspense>
+              ) : page === 'operations' ? (
+                <OperationsPage scope={id} />
+              ) : page === 'approvals' ? (
+                <Approvals />
+              ) : page === 'policies' ? (
+                <Policies />
+              ) : page === 'lab' ? (
+                <>
+                  <div className="ev-navigation" role="group" aria-label="评估类型">
+                    <a
+                      href="#lab"
+                      aria-current={id !== 'sessions' && id !== 'decisions' ? 'page' : undefined}
+                    >
+                      <FlaskConical size={16} />
+                      订单模型
+                    </a>
+                    <a href="#lab/sessions" aria-current={id === 'sessions' ? 'page' : undefined}>
+                      <Layers size={16} />
+                      会话回归
+                    </a>
+                    <a href="#lab/decisions" aria-current={id === 'decisions' ? 'page' : undefined}>
+                      <GitFork size={16} />
+                      模型对照
+                    </a>
+                  </div>
+                  {id === 'decisions' ? (
+                    <Suspense fallback={<Loading />}>
+                      <Benchmarks key={hash} />
+                    </Suspense>
+                  ) : id === 'sessions' ? (
+                    <Suspense fallback={<Loading />}>
+                      <Experiments key={hash} />
+                    </Suspense>
+                  ) : (
+                    <Lab incoming={pendingCase} />
+                  )}
+                </>
+              ) : page === 'audit' ? (
+                <Audit />
+              ) : page === 'settings' ? (
+                <Settings />
+              ) : page === 'overview' && !board.policy.suspended && !demoReady && !pinned ? (
+                <Loading text="正在准备本次演示订单" />
               ) : (
-                <RunsPage key={hash} />
-              )
-            ) : page === 'agents' || page === 'tools' ? (
-              <Suspense fallback={<Loading />}>
-                {page === 'agents' ? <Agents key={hash} id={id} /> : <Catalog id={id} />}
-              </Suspense>
-            ) : page === 'operations' ? (
-              <OperationsPage scope={id} />
-            ) : page === 'approvals' ? (
-              <Approvals />
-            ) : page === 'policies' ? (
-              <Policies />
-            ) : page === 'lab' ? (
-              <>
-                <div className="ev-navigation" role="group" aria-label="评估类型">
-                  <a href="#lab" aria-current={id !== 'sessions' && id !== 'decisions' ? 'page' : undefined}>
-                    <FlaskConical size={16} />
-                    订单模型
-                  </a>
-                  <a href="#lab/sessions" aria-current={id === 'sessions' ? 'page' : undefined}>
-                    <Layers size={16} />
-                    会话回归
-                  </a>
-                  <a href="#lab/decisions" aria-current={id === 'decisions' ? 'page' : undefined}>
-                    <GitFork size={16} />
-                    模型对照
-                  </a>
-                </div>
-                {id === 'decisions' ? (
-                  <Suspense fallback={<Loading />}>
-                    <Benchmarks key={hash} />
-                  </Suspense>
-                ) : id === 'sessions' ? (
-                  <Suspense fallback={<Loading />}>
-                    <Experiments key={hash} />
-                  </Suspense>
-                ) : (
-                  <Lab incoming={pendingCase} />
-                )}
-              </>
-            ) : page === 'audit' ? (
-              <Audit />
-            ) : page === 'settings' ? (
-              <Settings />
-            ) : page === 'overview' && !board.policy.suspended && !demoReady && !pinned ? (
-              <Loading text="正在准备本次演示订单" />
-            ) : (
-              <OverviewPage pinned={pinned} setPinned={setPinned} />
-            )}
+                <OverviewPage pinned={pinned} setPinned={setPinned} />
+              )}
+            </PageBoundary>
           </main>
         </div>
         {modal?.type === 'launch' && (
-          <Suspense fallback={<Loading />}>
-            <Launch close={close} agent={modal.agent} tool={modal.tool} />
-          </Suspense>
+          <PageBoundary close={close}>
+            <Suspense fallback={<Loading />}>
+              <Launch close={close} agent={modal.agent} tool={modal.tool} />
+            </Suspense>
+          </PageBoundary>
         )}
         {modal?.type === 'create' && <CreateTask close={close} />}
         {modal?.type === 'review' && <ReviewDialog id={modal.id} close={close} />}
