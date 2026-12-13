@@ -7,7 +7,7 @@ from .client import Blackbox, BlackboxError, DeliveryState, Fault, Tool
 from .experiment import verify_experiment, verify_signed_experiment
 from .webhook import VerifiedWebhook, WebhookError, verify_webhook
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 __all__ = [
     "AuditIntegrityError",

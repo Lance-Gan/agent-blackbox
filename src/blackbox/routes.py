@@ -538,13 +538,14 @@ async def stream(
     ):
         raise Problem("invalid_cursor", "Invalid event cursor", 400)
     cursor = max(after, int(last_event_id or 0))
+    draining = request.app.state.draining
     db = db_for(request)
 
     async def generate() -> AsyncIterator[str]:
         nonlocal cursor
         yield "retry: 2000\n\n"
         idle = 0
-        while not await request.is_disconnected():
+        while not draining() and not await request.is_disconnected():
             try:
                 current = await run_in_threadpool(authenticate, request)
                 if current != actor:
@@ -560,6 +561,8 @@ async def stream(
             else:
                 batch = await run_in_threadpool(fetch_events, db, actor, cursor, 100)
                 for event in batch:
+                    if draining():
+                        return
                     cursor = event["sequence"]
                     yield f"id: {cursor}\nevent: audit\ndata: {canonical(event)}\n\n"
                 if len(batch) == 100:

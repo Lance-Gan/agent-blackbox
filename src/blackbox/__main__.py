@@ -158,13 +158,24 @@ def main() -> None:
         ):
             parser.error("Standalone demo servers can only bind to loopback")
         # Do not log query strings such as single-use OIDC authorization codes.
-        uvicorn.run(
-            create_app(settings),
-            host=args.host,
-            port=args.port,
-            access_log=False,
-            proxy_headers=False,
+        app = create_app(settings)
+        http_server = uvicorn.Server(
+            uvicorn.Config(
+                app,
+                host=args.host,
+                port=args.port,
+                access_log=False,
+                proxy_headers=False,
+                # Bound unresponsive clients inside Compose's 35s stop window.
+                timeout_graceful_shutdown=20,
+            )
         )
+        # Lifespan teardown starts only after HTTP handlers finish. Use the
+        # server's earlier exit signal so SSE generators can return normally.
+        app.state.draining = lambda: http_server.should_exit
+        http_server.run()
+        if not http_server.started:
+            raise SystemExit(3)
         return
     db = Database(settings.database_url)
     try:

@@ -505,7 +505,13 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 title={connection === 'live' ? 'SSE 已连接' : '事件流正在重连'}
               >
                 <Radio size={16} />
-                {live ? '实时连接' : connection !== 'live' ? '连接中' : '等待执行器'}
+                {live
+                  ? '实时连接'
+                  : connection === 'retry'
+                    ? '正在重连'
+                    : connection === 'connecting'
+                      ? '连接中'
+                      : '等待执行器'}
               </button>
               <button
                 className="command"

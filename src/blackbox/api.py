@@ -177,6 +177,7 @@ def create_app(
             "For submission retries keep the original Idempotency-Key and request body."
         ),
     )
+    app.state.draining = lambda: False
     app.state.db = database
     app.state.settings = cfg
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts(cfg))

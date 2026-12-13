@@ -344,8 +344,18 @@ def main() -> None:
                 intermediate["step"] == "verify"
                 and intermediate["receipt"]["amount_cents"] == 500000
             )
-            compose("restart", "api")
+            # Keep the same kind of cursor stream as an operator's console open
+            # while restarting between commit and receipt verification.
+            cursor = client.get("/v1/overview").raise_for_status().json()["cursor"]
+            with client.stream(
+                "GET", "/v1/events/stream", params={"after": cursor, "mode": "cursor"}
+            ) as stream:
+                frames = stream.raise_for_status().iter_lines()
+                assert next(frames) == "retry: 2000" and next(frames) == ""
+                compose("restart", "api")
+                assert list(frames) == [], "Expected a clean end to the idle SSE stream"
             wait_for(client, "/readyz", "status", "ready")
+            print("PASS · API restart closed an open console stream after commit")
         finally:
             compose("start", "worker")
         finished = wait_for(client, path, "status", "succeeded")

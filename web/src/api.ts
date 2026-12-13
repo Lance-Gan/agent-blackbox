@@ -254,6 +254,7 @@ export function useRealtime(board: Overview | undefined) {
     let cursor = initial.current ?? 0
     let debounce: number | undefined
     let reconnect: number | undefined
+    let resync = false
     const update = () => {
       if (debounce === undefined)
         debounce = window.setTimeout(() => {
@@ -271,8 +272,18 @@ export function useRealtime(board: Overview | undefined) {
           window.dispatchEvent(new Event('blackbox:revoked'))
           return
         }
-        if (!response.ok || !response.body) throw Error('Offline')
+        if (
+          !response.ok ||
+          !response.body ||
+          response.headers.get('content-type')?.split(';')[0].trim() !== 'text/event-stream'
+        ) {
+          await response.body?.cancel().catch(() => undefined)
+          throw Error('Offline')
+        }
         setStatus('live')
+        // A refetch during the outage may have failed, even if the tenant was idle.
+        if (resync) update()
+        resync = false
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
         let buffer = ''
         while (!controller.signal.aborted) {
@@ -287,7 +298,7 @@ export function useRealtime(board: Overview | undefined) {
               return
             }
             const id = frame.match(/^id: (\d+)$/m)
-            if (id) {
+            if (id && Number.isSafeInteger(Number(id[1])) && Number(id[1]) > cursor) {
               cursor = Number(id[1])
               update()
             }
@@ -297,6 +308,7 @@ export function useRealtime(board: Overview | undefined) {
         if (controller.signal.aborted) return
       }
       if (!controller.signal.aborted) {
+        resync = true
         setStatus('retry')
         update()
         reconnect = window.setTimeout(connect, 2300)

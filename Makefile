@@ -26,6 +26,7 @@ test:
 
 smoke:
 	$(UV) run --locked python scripts/smoke.py
+	$(UV) run --locked python scripts/stream_drill.py
 
 connectors:
 	$(UV) run --locked python scripts/connector_drill.py

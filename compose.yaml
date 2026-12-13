@@ -1,7 +1,7 @@
 name: agent-blackbox
 
 x-service: &service
-  image: agent-blackbox:0.3.0
+  image: agent-blackbox:0.3.1
   pull_policy: never
   read_only: true
   cap_drop: [ALL]

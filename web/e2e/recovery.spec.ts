@@ -29,3 +29,49 @@ test('a missing page chunk leaves navigation usable and never retries a mutation
   await expect(page.getByRole('button', { name: '运行 fulfillment' })).toBeVisible()
   expect(writes).toEqual([])
 })
+
+test('a rolling restart preserves an unsent task and resumes the last complete cursor', async ({ page }) => {
+  const cursors: number[] = []
+  const writes: string[] = []
+  let begin!: () => void
+  const release = new Promise<void>((resolve) => {
+    begin = resolve
+  })
+  let refreshed = false
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname
+    if (path === '/v1/runtime/sessions' && r.method() === 'POST') writes.push(path)
+    if (path === '/v1/runtime/catalog' && cursors.length >= 3) refreshed = true
+  })
+  await page.route('**/v1/events/stream?*', async (route) => {
+    const url = new URL(route.request().url())
+    const after = Number(url.searchParams.get('after'))
+    cursors.push(after)
+    if (cursors.length === 1) {
+      // A complete frame, a stale delivery and a tail interrupted by shutdown.
+      await release
+      return route.fulfill({
+        contentType: 'text/event-stream; charset=utf-8',
+        body: `id: ${after}\nevent: cursor\ndata: {}\n\nid: ${after - 1}\nevent: cursor\ndata: {}\n\nid: ${after + 1}\nevent: cursor`,
+      })
+    }
+    // A reverse proxy's HTML fallback must not be interpreted as an SSE frame.
+    if (cursors.length === 2) return route.fulfill({ contentType: 'text/html', body: 'id: 922337\n\n' })
+    return route.continue()
+  })
+  await page.goto('/#agents')
+  await page.getByRole('button', { name: '运行 fulfillment', exact: true }).click()
+  const objective = page.getByLabel('任务目标')
+  const text = '只核对库存，不自动提交。'
+  await objective.fill(text)
+  begin()
+  await expect(page.locator('.live')).toHaveText('正在重连')
+  await expect.poll(() => cursors.length).toBeGreaterThanOrEqual(3)
+  await expect(page.locator('.live')).toHaveText('实时连接')
+  await expect.poll(() => refreshed).toBe(true)
+  expect(cursors[0]).toBeGreaterThan(0)
+  expect(cursors.slice(0, 3)).toEqual(Array(3).fill(cursors[0]))
+  await expect(objective).toHaveValue(text)
+  await expect(objective).toBeFocused()
+  expect(writes).toEqual([])
+})
