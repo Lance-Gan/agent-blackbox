@@ -433,6 +433,20 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
               沙箱复测
             </button>
           )}
+          {source.kind === 'session' && mayCreate && (
+            <button
+              className="btn compact"
+              disabled={!anchor}
+              onClick={() => {
+                if (anchor)
+                  location.hash =
+                    '#lab/sessions/new/' + row.id + '?at=' + anchor.sequence + '&hash=' + anchor.hash
+              }}
+            >
+              <FlaskConical size={15} />
+              创建评估集
+            </button>
+          )}
           {mayCreate && (
             <button
               className="btn compact primary"

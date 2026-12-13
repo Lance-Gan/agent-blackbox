@@ -20,6 +20,14 @@ Open [the console](http://127.0.0.1:8787). On first use the browser submits a fr
 
 The demo is unauthenticated, binds the host loopback interface and needs no external services or model keys. Keep it private. For team use, deploy a separate Compose project with `BB_MODE=self-hosted`, provision a tenant, and use scoped bearer credentials or OIDC. The console is in Chinese. The REST contract is available from [OpenAPI](http://127.0.0.1:8787/openapi.json).
 
+## Trace and test an agent
+
+Open [Agent Runtime](http://127.0.0.1:8787/#agents) and run `fulfillment`. The runtime derives a dependency graph from the tool contracts, performs reads and pauses before reserving stock. In [Time Machine](docs/simulation-lab.md), select the last event and create a regression suite. The three suggested cases run on two local planners, with a historical inventory snapshot, a shortage and a lost worker lease. A correct refusal can still fail the test if the agent proposed a forbidden tool or consumed too many units.
+
+[![Paired results including the early stop on insufficient inventory](docs/images/trial.png)](docs/session-experiments.md)
+
+The [runtime guide](docs/agent-runtime.md) covers manifests, grants, remote planning and SDK-driven proposals. The [simulation lab](docs/simulation-lab.md) uses isolated historical observations. The [paired report](docs/session-experiments.md) links each finding to a sandbox session and its audit event. This comparison measures two local strategies. It does not change the live model or authorize any real write.
+
 ## Integrate
 
 Install the [Python client and CLI](sdk/python/README.md) with `python -m pip install ./sdk/python`. A [TypeScript package](sdk/typescript/README.md) is available for Node.js and Fetch clients.

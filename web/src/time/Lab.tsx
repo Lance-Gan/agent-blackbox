@@ -543,6 +543,12 @@ function ScenarioCard({ row }: { row: BranchDetail }) {
             {possible ? '从此分支继续' : '从原快照重试'}
           </a>
         )}
+        {row.kind === 'session' && canSubmit(me.role) && (
+          <a className="btn compact" href={'#lab/sessions/branch/' + row.id}>
+            <FlaskConical size={14} />
+            转为评估用例
+          </a>
+        )}
       </div>
       <div className="sl-fingerprint">
         配置指纹 <code>{row.fingerprint}</code>
@@ -590,9 +596,9 @@ function Report({ ids }: { ids: string[] }) {
           <Download size={14} />
           导出报告
         </button>
-        <a className="btn compact" href="#lab">
+        <a className="btn compact" href={first.kind === 'session' ? '#lab/sessions' : '#lab'}>
           <FlaskConical size={14} />
-          版本评估
+          {first.kind === 'session' ? '会话回归' : '版本评估'}
         </a>
       </div>
       {multiple && (

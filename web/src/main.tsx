@@ -10,6 +10,7 @@ import './responsive.css'
 import './workbench.css'
 import './runtime/runtime.css'
 import './time/time.css'
+import './experiments/experiments.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

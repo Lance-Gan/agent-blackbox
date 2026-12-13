@@ -58,6 +58,7 @@ import { OperationsPage } from './Operations'
 import { useSessionSearch } from './time/search'
 import { title as toolTitle } from './runtime/model'
 import { SessionBadge } from './runtime/Inbox'
+const Experiments = lazy(() => import('./experiments/Experiments'))
 const Machine = lazy(() => import('./time/Machine'))
 const Simulation = lazy(() => import('./time/Lab'))
 
@@ -566,7 +567,25 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             ) : page === 'policies' ? (
               <Policies />
             ) : page === 'lab' ? (
-              <Lab incoming={pendingCase} />
+              <>
+                <div className="ev-navigation" role="group" aria-label="评估类型">
+                  <a href="#lab" aria-current={id !== 'sessions' ? 'page' : undefined}>
+                    <FlaskConical size={16} />
+                    订单模型
+                  </a>
+                  <a href="#lab/sessions" aria-current={id === 'sessions' ? 'page' : undefined}>
+                    <Layers size={16} />
+                    会话回归
+                  </a>
+                </div>
+                {id === 'sessions' ? (
+                  <Suspense fallback={<Loading />}>
+                    <Experiments key={hash} />
+                  </Suspense>
+                ) : (
+                  <Lab incoming={pendingCase} />
+                )}
+              </>
             ) : page === 'audit' ? (
               <Audit />
             ) : page === 'settings' ? (

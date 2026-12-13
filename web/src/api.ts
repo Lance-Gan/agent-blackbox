@@ -13,6 +13,10 @@ export class ApiError extends Error {
   }
 }
 const errors: Record<string, string> = {
+  'experiment.integrity': '报告与固定清单或执行证据不一致，请核对原始审计记录。',
+  'experiment.missing': '没有找到该评估，或无权访问。',
+  'experiment.repeated': '存在相同的输入和执行条件。请合并重复测试，或修改故障条件、步数或库存假设。',
+  'experiment.assertion': '预期值与工具输出定义不匹配，或指定了会话范围外的工具。',
   'simulation.unobserved': '选定时刻还未记录所需结果，沙箱不会访问在线工具补齐数据。',
   'simulation.receipt_mismatch': '模拟核验未通过，请检查回执与参数差异。',
   'simulation.missing': '没有找到该分支，或无权访问。',
