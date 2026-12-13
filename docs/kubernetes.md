@@ -15,7 +15,7 @@ uv run --locked python scripts/check_kubernetes.py
 ## 部署前准备
 
 1. 准备专用 namespace，例如 `blackbox`。使用符合 [Restricted 标准](https://kubernetes.io/docs/concepts/security/pod-security-standards/)的准入配置。Pod 默认 UID / GID 10001、只读根文件系统、丢弃所有 Linux capabilities，不挂载 ServiceAccount token。限制其他主体在该命名空间创建 Pod、执行 exec、端口转发及读取 Secret 的权限。能够在 API 容器中执行命令的主体可签发管理员令牌。
-2. 构建同一份可追溯镜像，放入组织控制的私有仓库。两套清单中的 `agent-blackbox:0.1.0` 是本地镜像名。为两套清单使用相同的 `images` Kustomize 覆盖项，设置 `name: agent-blackbox`、`newName` 和可信 `digest: sha256:…`。配置私有拉取凭据。更新时必须改变摘要，避免复用已缓存的同名标签。
+2. 构建同一份可追溯镜像，放入组织控制的私有仓库。两套清单中的 `agent-blackbox:0.2.0` 是本地镜像名。为两套清单使用相同的 `images` Kustomize 覆盖项，设置 `name: agent-blackbox`、`newName` 和可信 `digest: sha256:…`。配置私有拉取凭据。更新时必须改变摘要，避免复用已缓存的同名标签。
 3. 预置独立的 PostgreSQL 集群与名为 `blackbox` 的数据库。迁移角色为 `blackbox_owner`，需要表及函数所有权，以及创建和调整两个固定运行角色的能力。首次使用前在一次性数据库验证权限，[角色初始化逻辑](../src/blackbox/postgres.py)会修改集群级登录角色与密码。不能与同名角色的其他项目共用集群。不支持角色管理的托管数据库需由 DBA 适配。CI 中的临时 PostgreSQL Pod 没有持久卷，不属于部署清单。
 4. 设置 [runtime.env](../deploy/kubernetes/runtime/runtime.env) 中的 `BB_PUBLIC_URL` 为实际 HTTPS 来源，不带路径和尾部斜杠。OIDC 的非机密信息写入 [api.env](../deploy/kubernetes/runtime/api.env)，模型与连接器的非机密地址等写入共享配置。禁止将密码、密钥或令牌写入这些文件。连接器默认为本地账本。
 5. 配置可信 HTTPS 入口。后端为 `blackbox-api:8787`，保留 Host 和 Origin，关闭 SSE 响应缓冲。只向受信任网络开放，单独限制 `/metrics`。模板不创建公网负载均衡器、证书或 DNS 记录。

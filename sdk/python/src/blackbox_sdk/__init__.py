@@ -5,6 +5,8 @@ from .audit import AuditIntegrityError, export_audit, verify_export
 from .client import Blackbox, BlackboxError, DeliveryState, Fault, Tool
 from .webhook import VerifiedWebhook, WebhookError, verify_webhook
 
+__version__ = "0.2.0"
+
 __all__ = [
     "AuditIntegrityError",
     "Blackbox",
@@ -14,6 +16,7 @@ __all__ = [
     "Tool",
     "VerifiedWebhook",
     "WebhookError",
+    "__version__",
     "export_audit",
     "verify_export",
     "verify_signed_export",

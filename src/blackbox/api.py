@@ -17,6 +17,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from . import __version__
 from .config import Settings
 from .contracts import AuthConfig
 from .db import Database, check_mode
@@ -164,7 +165,7 @@ def create_app(
 
     app = FastAPI(
         title="Agent Blackbox",
-        version="0.1.0",
+        version=__version__,
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,

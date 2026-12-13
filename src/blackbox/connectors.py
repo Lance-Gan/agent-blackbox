@@ -5,6 +5,7 @@ from contextlib import suppress
 import httpx
 from pydantic import ValidationError
 
+from . import __version__
 from .config import Settings
 from .domain import Data, Decline, Intent, Proposal, Receipt, Snapshot, canonical, uid
 from .model_contract import PLANNING_REQUEST
@@ -149,7 +150,7 @@ class McpSession(Outbound):
             {
                 "protocolVersion": PROTOCOL,
                 "capabilities": {},
-                "clientInfo": {"name": "agent-blackbox", "version": "0.1.0"},
+                "clientInfo": {"name": "agent-blackbox", "version": __version__},
             },
             headers,
         )

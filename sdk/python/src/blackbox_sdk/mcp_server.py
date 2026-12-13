@@ -15,6 +15,7 @@ from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import __version__
 from .client import Blackbox, BlackboxError, Data
 
 Identifier = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$")]
@@ -188,7 +189,7 @@ def create_server(client: Blackbox, *, allow_refunds: bool = False) -> Server[An
 
     return Server(
         "agent-blackbox",
-        version="0.1.0",
+        version=__version__,
         instructions="Use existing case IDs. Stop on awaiting_approval or needs_reconciliation. "
         "Never resubmit a refund with a different case ID to bypass review.",
         on_list_tools=discover,

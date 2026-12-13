@@ -39,6 +39,7 @@ export type Fault =
 export type Verdict = 'allow' | 'approval' | 'deny'
 export type Data = Record<string, unknown>
 export type Me = {
+  version?: string
   subject: string
   tenant: string
   agent: string | null

@@ -102,6 +102,7 @@ export function Settings() {
             rows={[
               ['组织', board.workspace],
               ['租户 ID', me.tenant],
+              ['运行时版本', me.version ?? '服务端未报告'],
               ['部署模式', me.mode === 'demo' ? '演示环境' : '自托管'],
               ['当前角色', roles[me.role]],
               ['业务连接', me.target === 'ledger' ? '本地账本' : me.target.split(':')[0].toUpperCase()],

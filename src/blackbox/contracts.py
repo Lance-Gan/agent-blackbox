@@ -45,6 +45,7 @@ class AuthConfig(Contract):
 
 
 class PrincipalView(Contract):
+    version: str
     subject: str
     tenant: Slug
     agent: Slug | None

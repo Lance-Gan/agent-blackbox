@@ -200,5 +200,5 @@ jobs:
           echo "$RUNNER_TEMP/blackbox-bin" >> "$GITHUB_PATH"
       - name: Deploy, scale and restart during review
         run: |
-          docker build -t agent-blackbox:0.1.0 .
+          docker build -t agent-blackbox:0.2.0 .
           uv run --locked python -u scripts/kind_check.py

@@ -15,6 +15,8 @@ import httpx
 from check_kubernetes import BASE
 from smoke import wait_for
 
+from blackbox import __version__
+
 HERE = Path(__file__).resolve().parent
 NODE = (
     "kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed"
@@ -53,7 +55,7 @@ class Cluster:
         )
 
     def setup(self) -> None:
-        self.kind("load", "docker-image", "agent-blackbox:0.1.0")
+        self.kind("load", "docker-image", f"agent-blackbox:{__version__}")
         self.run("create", "namespace", NAMESPACE)
         self.run("label", "namespace", NAMESPACE, "pod-security.kubernetes.io/enforce=restricted")
         for secret, role in (

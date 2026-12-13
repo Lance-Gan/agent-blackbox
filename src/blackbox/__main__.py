@@ -11,6 +11,7 @@ from alembic import command
 from alembic.config import Config
 from pydantic import TypeAdapter
 
+from . import __version__
 from .api import create_app
 from .commands import Commands
 from .config import Settings
@@ -94,6 +95,7 @@ def seed_examples(db: Database, settings: Settings) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m blackbox")
+    parser.add_argument("--version", action="version", version="Agent Blackbox " + __version__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init", help="Migrate the database and provision demo examples when enabled")
     sub.add_parser("worker", help="Start the durable worker")

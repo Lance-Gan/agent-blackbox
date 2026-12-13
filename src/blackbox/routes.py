@@ -11,7 +11,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import or_, select
 from starlette.concurrency import run_in_threadpool
 
-from . import budgets, evaluations, gates, impact, operations, release, suites
+from . import __version__, budgets, evaluations, gates, impact, operations, release, suites
 from . import contracts as views
 from .audit import verify_chain
 from .commands import Commands, approval_for
@@ -139,6 +139,7 @@ def me(request: Request, actor: Principal) -> Data:
         "agent": actor.agent,
         "role": actor.role,
         "mode": cfg.mode,
+        "version": __version__,
         "target": cfg.target(actor.tenant),
         "remote_model": cfg.model_name
         if cfg.integration_tenant == actor.tenant and cfg.model_url

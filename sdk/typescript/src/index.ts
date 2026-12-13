@@ -484,6 +484,10 @@ export class Blackbox {
       role: string
       agent: string | null
       mode: string
+      version?: string
+      target: string
+      remote_model: string | null
+      sso: boolean
     }>('/me')
   }
   runtimeCatalog() {

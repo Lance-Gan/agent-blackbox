@@ -2,6 +2,20 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。下列链接指向私有项目，查看日志与下载产物需要仓库权限。
 
+## 2026-12-13 · 从工具目录到可核对的历史分支
+
+本地演示从 `0.1.0` 升级至 `0.2.0` 时，先将原库的 PostgreSQL 自定义格式备份恢复到独立容器，以新凭据运行 `0012 → 0015` 迁移。正式切换本机演示服务后再次核对，原有 5 个任务 ID 和 33 条事件哈希逐条一致，完整审计校验通过，API、worker 与数据库均健康。备份与凭据留在本机，仓库不包含演示库转储。
+
+| 核查范围 | 结果及证据 |
+| --- | --- |
+| HTTPS 与 MCP 读工具 | [7b823cd 的 CI](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49072694075) 四项通过。[集成演练](../scripts/runtime_drill.py)在本机临时 TLS 服务中用两轮模型协议响应选择 CRM 查询和折扣工具。模拟分支没有外部调用 |
+| 会话运营 | [2c268fa 的 CI](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49073271532) 四项通过。业务和模拟会话分别汇总，明细按相同的半开时间范围检索 |
+| 预检和跨语言提交 | [f35cc74 的 CI](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49073788489) 四项通过。使用安装后的 SDK 和 CLI 复核同一份预检，携带同一指纹和幂等键仅创建一个任务 |
+| 失效授权和历史回放 | [5bfed60 的 CI](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49074561177) 四项通过。覆盖脱敏输入、预检后授权变更、恢复编辑，以及写入前后不同的审批状态 |
+| 引导演练 | [1bc7b75 的本地验收](../web/e2e/drill.spec.ts)包含在 40 项 Chrome 测试内。两个本地调度策略各执行 3 个沙箱任务，分别消耗 25 和 23 个单位。候选通过 3 项，预算从 23 降至 22 只触发 `total_units`。源会话、原审批和库存未改变 |
+
+[产品操作步骤](simulation-lab.md#从空工作区开始演练) · [浏览器实测](images/drill.png) · [回到失联恢复事件](images/drill-recovery.png)。上面的结果覆盖本地示例业务、隔离协议服务和一次迁移，不代表真实服务商可用性或生产部署承诺。
+
 ## 2026-12-13 · 可复核的控制台实录
 
 [提交 810e6ca](https://github.com/Lance-Gan/agent-blackbox/commit/810e6ca2b10f7a563c45dd7d5557a7abe328e12c) 的 [Actions 运行 49028925314](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028925314) 四项作业通过。[运行时](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028925314/job/150807992205) 在两种数据库各通过 358 项测试。[控制台和 SDK](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49028925314/job/150807992203) 通过 21 项浏览器验收，新增桌面与手机界面自动可访问性检查和键盘交互测试。

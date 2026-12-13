@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .attestation import verify_signed_export
 from .audit import AuditIntegrityError, export_audit, verify_export
 from .client import Blackbox, BlackboxError
@@ -62,6 +63,7 @@ def load_document(path: Path) -> Any:
 
 def arguments() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="blackbox", description="Agent Blackbox runtime client")
+    root.add_argument("--version", action="version", version="Agent Blackbox SDK " + __version__)
     root.add_argument("--url", default=os.environ.get("BB_URL", "http://127.0.0.1:8787"))
     root.add_argument(
         "--demo", action="store_true", help="Use the local demo identity instead of BB_TOKEN"

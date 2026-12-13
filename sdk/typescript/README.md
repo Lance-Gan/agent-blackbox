@@ -16,7 +16,7 @@ npm ci
 npm pack
 ```
 
-在使用方项目执行 `npm install /path/to/agent-blackbox-sdk-0.1.0.tgz`。
+在使用方项目执行 `npm install /path/to/agent-blackbox-sdk-0.2.0.tgz`。
 
 ```ts
 import { Blackbox } from '@agent-blackbox/sdk'
