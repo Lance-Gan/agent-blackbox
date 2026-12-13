@@ -286,3 +286,16 @@ test('a positive chain check without the requested event is not a confirmed matc
     assert.equal((await client.verifyAudit()).valid, true)
   }
 })
+
+test('reviewing a model release is separate from activation and sends no API secrets in its payload', async () => {
+  const client = new Blackbox({baseUrl, token: 'operator', fetch: async (url, options) => {
+    assert.equal(new URL(url).pathname, '/v1/runtime/benchmarks/bench_1/release-pin')
+    assert.equal(options.method, 'POST')
+    assert.deepEqual(JSON.parse(options.body), {max_age_seconds: 7200, min_cases: 2})
+    return Response.json({benchmark_id: 'bench_1'})
+  }})
+  assert.throws(() => client.benchmarkReleasePin('id', {minCases: true}))
+  assert.throws(() => client.benchmarkReleasePin('id', {maxAgeSeconds: 59}))
+  assert.throws(() => client.benchmarkReleasePin('../unsafe'))
+  assert.equal((await client.benchmarkReleasePin('bench_1', {maxAgeSeconds: 7200, minCases: 2})).benchmark_id, 'bench_1')
+})

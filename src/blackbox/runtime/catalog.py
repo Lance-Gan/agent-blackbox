@@ -194,7 +194,7 @@ def remote_model(settings: Settings, tenant: str) -> str | None:
     if (
         settings.runtime_model_enabled
         and settings.integration_tenant == tenant
-        and not settings.model_release_required
+        and (not settings.model_release_required or settings.runtime_release_required)
     ):
         return settings.model_name
     return None
@@ -376,7 +376,9 @@ def bind(settings: Settings, tenant: str, profile: Profile, request: SessionRequ
         {
             "tenant": tenant,
             "model": request.model,
-            "planner": settings.planner_target(tenant) if request.model == "remote" else None,
+            "planner": settings.runtime_planner_target(tenant, request)
+            if request.model == "remote"
+            else None,
             "prices": [settings.input_price_per_million, settings.output_price_per_million]
             if request.model == "remote"
             else None,
@@ -399,6 +401,23 @@ def bind(settings: Settings, tenant: str, profile: Profile, request: SessionRequ
     return Binding(
         profile=profile, tools=specs, limits=limits, routing=routing, algorithm=ALGORITHM
     )
+
+
+def live_binding(
+    session: Session, settings: Settings, tenant: str, profile: Profile, request: SessionRequest
+) -> Binding:
+    """Use for execution and live previews. Historical menu reconstruction remains read-only."""
+    binding = bind(settings, tenant, profile, request)
+    if request.model == "remote" and settings.runtime_release_required:
+        # Reports reconstruct their own historical menus via bind, independently of
+        # live admission. Delay this import so the catalog can serve both paths.
+        from .promotion import checked, denied
+
+        pin = settings.runtime_pin(request)
+        if not pin:
+            raise denied("missing")
+        checked(session, settings, tenant, pin, (request, binding))
+    return binding
 
 
 def candidates(

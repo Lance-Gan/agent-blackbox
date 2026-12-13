@@ -10,7 +10,7 @@ from ..identity import DEMO_AGENT, active_role, human
 from ..schema import AgentSession, Event, Tenant
 from ..simulation import SessionScenario
 from . import actions, sandbox
-from .catalog import bind, candidates, profiles, remote_model, resolve
+from .catalog import candidates, live_binding, profiles, remote_model, resolve
 from .contracts import (
     Binding,
     PreviewWarning,
@@ -98,7 +98,7 @@ class Runtime:
         profile = profiles(session, self.settings, workspace.id).get(request.agent)
         if not profile:
             raise Problem("runtime.agent_denied", "No runtime grant for this agent", 403)
-        binding = bind(self.settings, workspace.id, profile, request)
+        binding = live_binding(session, self.settings, workspace.id, profile, request)
         return binding, digest([request.model_dump(), binding.model_dump()])
 
     def preview(self, actor: Actor, request: SessionRequest) -> SessionPreview:

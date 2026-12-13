@@ -8,6 +8,8 @@
 
 [外部变更](../../docs/record-changes.md)处于 `needs_reconciliation` 时，操作员可用 `bb.reconcile_session(session_id)` 或 `blackbox session-reconcile "$SESSION_ID"` 重新读取原回执，不会再次派发变更。
 
+[通用模型发布检查](../../docs/runtime-release.md)使用 `client.runtime_releases()` 或 `blackbox runtime-releases`。管理员可用 `client.benchmark_release_pin(job, min_cases=4, max_age_seconds=86400)` 或 `blackbox benchmark-release-pin "$JOB" --min-cases 4 --max-age-seconds 86400` 导出提案。生成提案不会改变模型版本。
+
 [固定输入模型对照](../../docs/model-benchmarks.md)使用 `session_decisions`、`preview_benchmark` 和 `start_benchmark(spec, preview_hash=plan["preview_hash"], key="compare-1")`。用 `wait_benchmark` 等待最终判分。远程预测还要求管理员明确设置 `allow_remote=True`。已完成的报告可用 `verify_benchmark` 或 `verify_signed_benchmark` 在本地重算。CLI 的 `benchmark-check` 与 `benchmark-check-signed` 支持独立链头或签名，参见[模型对照离线核验](../../docs/model-benchmarks.md#离线核验)。
 
 [会话回归评估](../../docs/session-experiments.md)可用 `start_experiment` 成对提交、`wait_experiment` 读取最终判分、`cancel_experiment` 停止未完成的分支。CLI 使用 `experiment-start trial.json --key trial-1 --wait`，门槛未通过时退出码为 3。

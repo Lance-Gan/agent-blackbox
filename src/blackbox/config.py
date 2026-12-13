@@ -9,7 +9,7 @@ from sqlalchemy.engine import make_url
 
 from .domain import Contract, Hash, Slug, digest
 from .model_contract import PLANNING_REQUEST
-from .runtime.contracts import ActionManifest, ToolManifest
+from .runtime.contracts import ActionManifest, RuntimeReleasePin, SessionRequest, ToolManifest
 
 
 class ReleasePolicy(Contract):
@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     runtime_actions_key: SecretStr | None = None
     runtime_model_enabled: bool = False
     runtime_remote_benchmarks: bool = False
+    runtime_release_required: bool = False
+    runtime_releases: list[RuntimeReleasePin] = Field(default_factory=list, max_length=32)
     webhook_url: str | None = None
     webhook_secret: SecretStr | None = None
     model_url: str | None = None
@@ -243,7 +245,19 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Remote tool benchmarks require self-hosted runtime planning and two distinct model IDs with bounded rates"
             )
-        if self.runtime_model_enabled and (not self.model_url or self.model_release_required):
+        if self.runtime_release_required and (
+            self.mode != "self-hosted" or not self.runtime_model_enabled
+        ):
+            raise ValueError("Runtime releases require self-hosted remote planning")
+        scopes = {(pin.agent, pin.target, tuple(pin.observations)) for pin in self.runtime_releases}
+        if len(scopes) != len(self.runtime_releases):
+            raise ValueError("Provide one release per runtime scope")
+        if self.runtime_releases and not self.runtime_release_required:
+            raise ValueError("Enable runtime_release_required before supplying runtime releases")
+        if self.runtime_model_enabled and (
+            not self.model_url
+            or (self.model_release_required and not self.runtime_release_required)
+        ):
             raise ValueError(
                 "Runtime remote planning needs an explicit model independent of refund release gates"
             )
@@ -296,6 +310,34 @@ class Settings(BaseSettings):
                 if candidate
                 else self.output_price_per_million,
             }
+        )
+
+    def runtime_pin(self, request: SessionRequest) -> RuntimeReleasePin | None:
+        return next(
+            (
+                pin
+                for pin in self.runtime_releases
+                if pin.agent == request.agent
+                and pin.target == request.target
+                and pin.observations == request.observations
+            ),
+            None,
+        )
+
+    def runtime_planner_target(self, tenant: str, request: SessionRequest) -> str | None:
+        if not self.runtime_release_required:
+            return self.planner_target(tenant)
+        # Runtime and refund model releases use different evidence. Preserve
+        # in-flight sessions when only an unrelated scope or signing key changes.
+        pin = self.runtime_pin(request)
+        return digest(
+            [
+                "runtime-release-v1",
+                tenant,
+                self.model_url,
+                self.model_name,
+                pin.model_dump() if pin else None,
+            ]
         )
 
     def planner_target(self, tenant: str) -> str | None:

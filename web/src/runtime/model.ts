@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query'
 import { request, useApi } from '../api'
 import type { AuditEvent } from '../types'
 import { money } from '../format'
+import { releaseReasons } from './releaseReasons'
 
 export const sessions = '/v1/runtime/sessions'
 // The two reads can straddle a worker commit. Poll even a terminal session until
@@ -74,6 +75,7 @@ export const controllers = {
   remote: '远程模型',
 }
 export const labels: Record<string, string> = {
+  ...releaseReasons,
   'runtime.grant_changed': 'Agent 授权已变更，原会话停止执行。',
   'runtime.route_changed': '工具清单或模型路由已变化。',
   'runtime.actor_revoked': '发起人权限已失效。',

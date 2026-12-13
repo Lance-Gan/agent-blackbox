@@ -16,6 +16,7 @@ import { canSubmit, clock, shortId } from '../format'
 import { Callout, Empty, ErrorNote, Loading, Pager, useWorkspace } from '../ui'
 import { base, home, reportUrl, statusNames } from './model'
 import { Builder } from './Builder'
+import { Admission } from './Release'
 import { Report } from './Report'
 import './benchmarks.css'
 
@@ -69,6 +70,7 @@ function Index() {
           </div>
         </aside>
       </section>
+      <Admission />
       <section className="panel dc-list">
         <header className="panel-head wrap">
           <h2>

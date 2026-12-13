@@ -250,6 +250,13 @@ def arguments() -> argparse.ArgumentParser:
         help="Allow sending the reviewed contexts to both configured models",
     )
     queue.add_argument("--wait", action="store_true")
+    commands.add_parser("runtime-releases", help="Check deployed remote tool selection scopes")
+    release = commands.add_parser(
+        "benchmark-release-pin", help="Propose a reviewed tool selection deployment pin"
+    )
+    release.add_argument("id")
+    release.add_argument("--max-age-seconds", type=int, default=604800)
+    release.add_argument("--min-cases", type=int, default=1)
     status = commands.add_parser("benchmark", help="Read a decision comparison and its gate")
     status.add_argument("id")
     status.add_argument("--wait", action="store_true")
@@ -464,6 +471,12 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.benchmarks(limit=args.limit, offset=args.offset)
     if verb == "benchmark":
         return client.wait_benchmark(args.id) if args.wait else client.benchmark(args.id)
+    if verb == "runtime-releases":
+        return client.runtime_releases()
+    if verb == "benchmark-release-pin":
+        return client.benchmark_release_pin(
+            args.id, max_age_seconds=args.max_age_seconds, min_cases=args.min_cases
+        )
     if verb == "benchmark-cancel":
         return client.cancel_benchmark(args.id)
     if verb == "experiment-start":
@@ -779,6 +792,11 @@ def main() -> int:
             or (
                 args.action in {"experiment", "experiment-start", "benchmark", "benchmark-start"}
                 and (result.get("gate") or {}).get("passed") is False
+            )
+            or (
+                args.action == "runtime-releases"
+                and result.get("required")
+                and result.get("state") != "approved"
             )
             or result.get("valid") is False
             or result.get("passed") is False

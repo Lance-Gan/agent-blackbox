@@ -4,6 +4,8 @@ import json
 import os
 import secrets
 import socket
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -176,13 +178,42 @@ def exercise():
             "BB_RUNTIME_MCP_KEY": keys["/mcp"],
             "BB_MODEL_KEY": keys["/responses"],
         }
-        # Standalone SQLite requires the fields to be present. Give the API no usable keys.
-        stack.enter_context(
-            process(folder, {**env, **dict.fromkeys(auth, "disabled")}, "api", "--port", str(port))
-        )
-        with httpx.Client(base_url=address, trust_env=False) as client:
-            wait_for(client, "/readyz", "status", "ready", timeout=15)
-        stack.enter_context(process(folder, {**env, **auth}, "worker"))
+
+        def restart(config):
+            processes = stack.enter_context(ExitStack())
+            # SQLite requires the fields to be present. Give the API no usable keys.
+            processes.enter_context(
+                process(
+                    folder,
+                    {**config, **dict.fromkeys(auth, "disabled")},
+                    "api",
+                    "--port",
+                    str(port),
+                )
+            )
+            with httpx.Client(base_url=address, trust_env=False) as client:
+                wait_for(client, "/readyz", "status", "ready", timeout=15)
+            processes.enter_context(process(folder, {**config, **auth}, "worker"))
+            return processes
+
+        def cli(*args, expected=0):
+            result = subprocess.run(
+                [sys.executable, "-m", "blackbox_sdk", *args],
+                env={
+                    **env,
+                    "PYTHONPATH": str(ROOT / "sdk/python/src"),
+                    "BB_TOKEN": token,
+                    "BB_URL": address,
+                },
+                cwd=folder,
+                text=True,
+                capture_output=True,
+                timeout=15,
+            )
+            assert result.returncode == expected, (result.returncode, result.stderr)
+            return json.loads(result.stdout)
+
+        evaluation = restart(env)
         admin = Blackbox(address, token=token)
         grant = json.loads((examples / "agent-grant.json").read_text())
         profile = admin.set_runtime_grant("crm-agent", {**grant, "allow_remote": True}, revision=0)
@@ -269,12 +300,57 @@ def exercise():
         assert calls - before == Counter(http=4, responses=4) and admin.verify_audit()["valid"]
         assert all(secret not in json.dumps(comparison) for secret in (*keys.values(), endpoint))
         assert admin.get_session(job["id"]) == result
+        # Explicit redeployments use the same ledger. A new name without its release pin
+        # cannot start live planning, including when the refund model is also locked down.
+        pin = admin.benchmark_release_pin(submitted["id"], min_cases=2)
+        assert cli("benchmark-release-pin", submitted["id"], "--min-cases", "2") == pin
+        assert admin.runtime_releases()["state"] == "open"
+        before_switch = calls.copy()
+        evaluation.close()
+        active = {
+            **env,
+            "BB_RUNTIME_REMOTE_BENCHMARKS": "false",
+            "BB_CANDIDATE_MODEL": "",
+            "BB_MODEL_NAME": "fixture-candidate",
+            "BB_MODEL_RELEASE_REQUIRED": "true",
+            "BB_RUNTIME_RELEASE_REQUIRED": "true",
+            "BB_INPUT_PRICE_PER_MILLION": "2",
+            "BB_OUTPUT_PRICE_PER_MILLION": "3",
+        }
+        live = {**json.loads((examples / "discount.json").read_text()), "model": "remote"}
+        with restart(active):
+            assert cli("runtime-releases", expected=3)["state"] == "pending"
+            with httpx.Client(base_url=address, trust_env=False) as client:
+                rejected = client.post(
+                    "/v1/runtime/sessions",
+                    headers={"Authorization": "Bearer " + token, "Idempotency-Key": "no-approval"},
+                    json=live,
+                )
+                assert (
+                    rejected.status_code == 403
+                    and rejected.json()["code"] == "runtime.release_missing"
+                )
+            assert calls == before_switch
+        restart({**active, "BB_RUNTIME_RELEASES": json.dumps([pin])})
+        admitted = admin.runtime_releases()
+        assert admitted == cli("runtime-releases") and admitted["state"] == "approved"
+        assert not admin.model_release()["allowed"]
+        assert admin.preview_session(live)["remote_model"] == "fixture-candidate"
+        assert calls == before_switch
+        after = admin.start_session(live, key="reviewed-upgrade")
+        promoted = admin.wait_session(after["id"], interval=0.05, timeout=20)
+        assert promoted["result"] == result["result"] and promoted["spent"] == 4
+        assert [item["usage"]["model"] for item in promoted["history"]] == ["fixture-candidate"] * 2
+        assert calls - before_switch == before and admin.verify_audit()["valid"]
         print(
             json.dumps(
                 {
                     "result": "PASS",
                     "mcp_sdk": version("mcp"),
                     "calls": dict(calls),
+                    "release_missing_requests": 0,
+                    "promoted_calls": dict(calls - before_switch),
+                    "promoted_model": admitted["model"],
                     "output": result["result"],
                     "units": result["spent"],
                     "paired_branches": report["completed"],

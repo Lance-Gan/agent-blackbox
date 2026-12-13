@@ -13,7 +13,7 @@ from ..identity import human
 from ..operations import Window
 from ..routes import Key, PageSize, Principal, config_for, db_for, router
 from ..schema import AgentSession, Event, Inventory, ToolBenchmark
-from . import benchmarks, decisions, experiments
+from . import benchmarks, decisions, experiments, promotion
 from .catalog import catalog, update_profile
 from .commands import Runtime, present, session_for, visible
 from .contracts import (
@@ -22,6 +22,8 @@ from .contracts import (
     GrantChange,
     Profile,
     Proposal,
+    RuntimeReleasePin,
+    RuntimeReleasePolicy,
     SessionPreview,
     SessionRequest,
     SessionStatus,
@@ -302,6 +304,22 @@ def session_decisions(
 ) -> decisions.DecisionSource:
     with db_for(request).transaction(tenant=actor.tenant) as session:
         return decisions.decisions(session, config_for(request), actor, session_id)
+
+
+@runtime_router.get("/releases")
+def runtime_releases(request: Request, actor: Principal) -> promotion.Releases:
+    """Read the deployment's tool-selection evidence. Does not contact external models."""
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return promotion.inspect(session, config_for(request), actor)
+
+
+@runtime_router.post("/benchmarks/{job_id}/release-pin")
+def runtime_pin(
+    request: Request, actor: Principal, job_id: Slug, policy: RuntimeReleasePolicy
+) -> RuntimeReleasePin:
+    """Prepare release evidence. Activation is an independent deployment operation."""
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return promotion.create_pin(session, config_for(request), actor, job_id, policy)
 
 
 @runtime_router.post("/benchmarks/preview")

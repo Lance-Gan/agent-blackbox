@@ -96,6 +96,8 @@ blackbox --demo evaluate --key build-42 --cases cases.json --gate \
 
 ## 让评估结果约束远程模型
 
+本节适用于订单规划器。通用工具选择器有[独立的发布设置](runtime-release.md)。
+
 自托管部署可启用 `BB_MODEL_RELEASE_REQUIRED=true`。默认关闭以兼容已有环境。启用后，API 和每个 worker 都要配置相同的开关和模型路由。只设置开关、留空 `BB_MODEL_RELEASE` 时，在线 `model=remote` 请求会留下拦截记录，管理员仍可评估测试集。该设置管控远程规划器，使用本地规划器的业务请求继续受原有网关策略约束。
 
 ### 先在本机复验

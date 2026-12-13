@@ -2,6 +2,7 @@ import { QueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { AuditEvent, Overview, Run, RunResults, RunCursor } from './types'
 import { tools } from './format'
+import { releaseReasons } from './runtime/releaseReasons'
 
 export class ApiError extends Error {
   constructor(
@@ -13,6 +14,7 @@ export class ApiError extends Error {
   }
 }
 const errors: Record<string, string> = {
+  ...releaseReasons,
   'audit.event_mismatch': '本次校验中没有找到与链接一致的事件，请与独立保管的归档核对。',
   'benchmark.stale': '模型、价格、输入或授权已变化。请返回编辑并重新预览。',
   'benchmark.invalid_point': '无法核对所选工具提议。请回到原始会话确认事件。',

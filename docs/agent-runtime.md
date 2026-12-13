@@ -93,6 +93,8 @@ SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候�
 
 | 请求 | 授权与语义 |
 | --- | --- |
+| `GET /releases` | 人员查看当前远程模型、审核范围、阻断原因和有效期 |
+| `POST /benchmarks/{id}/release-pin` | 管理员从达标远程报告生成[部署提案](runtime-release.md)，不会切换配置 |
 | `GET /catalog` | 列出工具、输入输出 JSON Schema、指纹及授权。绑定 Agent 的令牌仅见自己的范围 |
 | `PUT /agents/{agent}` | 管理员提交 `revision` 与完整 `grant`。新授权从 0 开始，旧版本不能覆盖并发修改 |
 | `GET /inventory` | 人员查看本地示例库存。默认最多 100 条 |
@@ -141,7 +143,7 @@ SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候�
 
 ## 远程选择器
 
-设置 `BB_MODEL_URL`、`BB_MODEL_NAME`、仅执行器可见的 `BB_MODEL_KEY`、`BB_INTEGRATION_TENANT` 和 `BB_RUNTIME_MODEL_ENABLED=true`，再为特定 Agent 启用 `allow_remote`。会话必须显式选择 `remote`。此通道不会继承专用于退款的模型发布凭证。启用 `BB_MODEL_RELEASE_REQUIRED` 时通用远程通道保持关闭。不要为了试用它关闭现有生产发布门禁。
+设置 `BB_MODEL_URL`、`BB_MODEL_NAME`、仅执行器可见的 `BB_MODEL_KEY`、`BB_INTEGRATION_TENANT` 和 `BB_RUNTIME_MODEL_ENABLED=true`，再为特定 Agent 启用 `allow_remote`。会话必须显式选择 `remote`。此通道不会继承专用于退款的模型发布凭证。启用 `BB_MODEL_RELEASE_REQUIRED` 时，通用远程规划需要独立启用 `BB_RUNTIME_RELEASE_REQUIRED` 并部署通过审核的凭据。不要关闭已有发布检查。参见[按 Agent 和工具图约束远程规划](runtime-release.md)。
 
 选择器调用 [Responses 函数工具](https://developers.openai.com/api/docs/guides/function-calling/)，使用严格结构、单个 `select_tool` 提议和 `store: false`。输入包含任务目标、本轮候选参数与已经完成的工具输出，最多 16 KiB。任何对外传送前都需确认该工作区的数据处理安排。平台仅做有限的常见敏感文本过滤。
 

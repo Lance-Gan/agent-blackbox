@@ -10,6 +10,8 @@
 
 用 `await bb.verifyAudit({sequence, hash})` [核对事件和完整工作区链](../../docs/audit.md#从一个时间点核对原始记录)。检查 `valid`，并保留 `matched_event` 与链头。旧服务若未确认此事件，SDK 会报 `audit.event_unverified`。
 
+[通用模型发布检查](../../docs/runtime-release.md)使用 `await bb.runtimeReleases()`。管理员可用 `await bb.benchmarkReleasePin(id, { minCases: 4, maxAgeSeconds: 86400 })` 生成待审核的发布配置。导出配置不会修改部署。
+
 [固定输入模型对照](../../docs/model-benchmarks.md)支持 `sessionDecisions` 和 `previewBenchmark`。核对输入后使用 `await bb.startBenchmark(spec, {key: 'compare-1', previewHash: plan.preview_hash})`，再用 `waitBenchmark` 等待结果。远程预测还要求管理员明确设置 `allowRemote: true`。
 
 [会话回归评估](../../docs/session-experiments.md)使用 `startExperiment` 成对提交并通过 `waitExperiment` 获取最终判分。`RuntimeExperimentSpec` 和 `RuntimeExperimentReport` 包含场景、门槛和证据引用的完整类型。

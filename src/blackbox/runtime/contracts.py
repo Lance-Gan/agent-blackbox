@@ -233,6 +233,34 @@ def clean_message(value: str, limit: int) -> str:
     return safe
 
 
+class RuntimeReleasePolicy(Contract):
+    """Deployment constraints on an independently reviewed candidate report."""
+
+    max_age_seconds: int = Field(default=604800, ge=60, le=7776000, strict=True)
+    min_cases: int = Field(default=1, ge=1, le=8, strict=True)
+
+
+class RuntimeReleasePin(RuntimeReleasePolicy):
+    """One agent, one target and one ordered set of extra observations."""
+
+    benchmark_id: Slug
+    agent: Slug
+    target: ToolName
+    observations: list[ToolName] = Field(max_length=8)
+    event_hash: Hash
+    dataset_hash: Hash
+    report_hash: Hash
+    scope_hash: Hash
+
+    @model_validator(mode="after")
+    def distinct(self) -> Self:
+        if self.target in self.observations or len(set(self.observations)) != len(
+            self.observations
+        ):
+            raise ValueError("Repeated tool in promotion scope")
+        return self
+
+
 class SessionRequest(Contract):
     agent: Slug
     objective: str = Field(min_length=1, max_length=500)

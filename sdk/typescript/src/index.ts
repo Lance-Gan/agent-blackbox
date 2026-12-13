@@ -6,7 +6,7 @@ import type { OrderScenario, SessionScenario, OrderPreview, Branch, BranchDetail
 export type * from './simulation.js'
 import type { RuntimeExperimentSpec, RuntimeExperimentSummary, RuntimeExperimentReport } from './experiments.js'
 export type * from './experiments.js'
-import type { BenchmarkSpec, BenchmarkPreview, BenchmarkSummary, BenchmarkReport, DecisionSource } from './benchmarks.js'
+import type { BenchmarkSpec, BenchmarkPreview, BenchmarkSummary, BenchmarkReport, DecisionSource, RuntimeReleasePin, RuntimeReleases } from './benchmarks.js'
 export type * from './benchmarks.js'
 
 export { verifyWebhook, WebhookError, type VerifiedWebhook, type WebhookOptions } from './webhook.js'
@@ -703,6 +703,19 @@ export class Blackbox {
   }
   benchmark(id: string, signal?: AbortSignal) {
     return this.#request<BenchmarkReport>('/runtime/benchmarks/' + resource(id), 'GET', undefined, undefined, signal)
+  }
+  runtimeReleases() {
+    return this.#request<RuntimeReleases>('/runtime/releases')
+  }
+  benchmarkReleasePin(id: string, {maxAgeSeconds = 604800, minCases = 1}: {
+    maxAgeSeconds?: number; minCases?: number
+  } = {}) {
+    if (!Number.isInteger(maxAgeSeconds) || maxAgeSeconds < 60 || maxAgeSeconds > 7776000 ||
+        !Number.isInteger(minCases) || minCases < 1 || minCases > 8)
+      throw new TypeError('Invalid release age or decision count')
+    return this.#request<RuntimeReleasePin>('/runtime/benchmarks/' + resource(id) + '/release-pin', 'POST', {
+      max_age_seconds: maxAgeSeconds, min_cases: minCases,
+    })
   }
   cancelBenchmark(id: string) {
     return this.#request<BenchmarkReport>('/runtime/benchmarks/' + resource(id) + '/cancel', 'POST')

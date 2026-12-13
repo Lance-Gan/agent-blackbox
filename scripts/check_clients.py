@@ -234,6 +234,16 @@ def check(directory: Path, python: Path, node: Path) -> None:
         print(
             "PASS · tool sessions, approval, receipt, event history and cohort filters across SDKs and CLI"
         )
+        selectors = cli("runtime-releases")
+        assert selectors == {
+            "state": "unconfigured",
+            "required": False,
+            "model": None,
+            "entries": [],
+        }
+        assert js("console.log(JSON.stringify(await bb.runtimeReleases()))") == selectors
+        assert py("print(json.dumps(bb.runtime_releases()))") == selectors
+        print("PASS · online tool selection release status across both SDKs and CLI")
         admission = cli("model-release")
         assert admission["state"] == "unconfigured" and not admission["allowed"]
         assert js("console.log(JSON.stringify(await bb.modelRelease()))") == admission

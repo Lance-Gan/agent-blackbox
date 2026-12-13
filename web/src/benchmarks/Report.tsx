@@ -21,6 +21,7 @@ import type { BenchmarkReport, DecisionPerformance, Prediction } from '../../../
 import { refresh, request } from '../api'
 import { canSubmit, clock, shortId } from '../format'
 import { auditUrl } from '../eventPin'
+import { Release } from './Release'
 import { Verification } from '../experiments/Verification'
 import { atUrl } from '../time/model'
 import {
@@ -354,6 +355,7 @@ export function Report({ row }: { row: BenchmarkReport }) {
           <Download size={14} />
           导出报告
         </button>
+        <Release row={row} />
         {active && canCancel && (
           <button className="btn compact" onClick={() => prompt(true)}>
             <Square size={13} />

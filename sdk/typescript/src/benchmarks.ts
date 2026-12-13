@@ -111,3 +111,28 @@ export type BenchmarkReport = BenchmarkSummary & {
   event: Point;
   report_hash: string | null;
 };
+
+type ReleaseScope = {
+  benchmark_id: string;
+  agent: string;
+  target: string;
+  observations: string[];
+};
+export type RuntimeReleasePin = ReleaseScope & {
+  event_hash: string;
+  dataset_hash: string;
+  report_hash: string;
+  scope_hash: string;
+  max_age_seconds: number;
+  min_cases: number;
+};
+export type RuntimeReleases = {
+  state: "unconfigured" | "open" | "pending" | "approved" | "partial" | "blocked";
+  model: string | null;
+  required: boolean;
+  entries: (ReleaseScope & {
+    expires_at: number | null;
+    allowed: boolean;
+    reason: string | null;
+  })[];
+};

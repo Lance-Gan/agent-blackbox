@@ -232,6 +232,7 @@ def serve(folder: Path) -> None:
             model_release_required=not DECISIONS,
             runtime_model_enabled=DECISIONS,
             runtime_remote_benchmarks=DECISIONS,
+            runtime_release_required=DECISIONS,
             input_price_per_million=1 if DECISIONS else 0,
             output_price_per_million=2 if DECISIONS else 0,
             candidate_input_price_per_million=2 if DECISIONS else 0,

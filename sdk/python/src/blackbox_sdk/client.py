@@ -589,6 +589,30 @@ class Blackbox:
     def benchmark(self, job: str) -> Data:
         return cast(Data, self._request("/runtime/benchmarks/" + _id(job)))
 
+    def runtime_releases(self) -> Data:
+        """Inspect evidence for deployed remote tool selectors without calling them."""
+        return cast(Data, self._request("/runtime/releases"))
+
+    def benchmark_release_pin(
+        self, job: str, *, max_age_seconds: int = 604800, min_cases: int = 1
+    ) -> Data:
+        """Propose a deployment pin. No live configuration is changed."""
+        if (
+            type(max_age_seconds) is not int
+            or not 60 <= max_age_seconds <= 7776000
+            or type(min_cases) is not int
+            or not 1 <= min_cases <= 8
+        ):
+            raise ValueError("Invalid release age or decision count")
+        return cast(
+            Data,
+            self._request(
+                "/runtime/benchmarks/" + _id(job) + "/release-pin",
+                "POST",
+                {"max_age_seconds": max_age_seconds, "min_cases": min_cases},
+            ),
+        )
+
     def cancel_benchmark(self, job: str) -> Data:
         return cast(Data, self._request("/runtime/benchmarks/" + _id(job) + "/cancel", "POST"))
 

@@ -10,7 +10,7 @@ from ..domain import Data, Problem, Role, digest, now_ms
 from ..identity import active_role
 from ..schema import AgentSession, Event, Tenant
 from . import sandbox
-from .catalog import bind, candidates, profiles, same_object
+from .catalog import candidates, live_binding, profiles, same_object
 from .contracts import (
     Binding,
     Candidate,
@@ -269,7 +269,7 @@ class State:
         current = profiles(session, settings, row.tenant).get(row.agent)
         if not current or current != self.binding.profile or not current.grant.enabled:
             raise Problem("runtime.grant_changed", "The agent grant changed")
-        envelope = bind(settings, row.tenant, current, self.request)
+        envelope = live_binding(session, settings, row.tenant, current, self.request)
         if not same_object(envelope.model_dump(), row.binding) or row.fingerprint != digest(
             [row.request, row.binding]
         ):
