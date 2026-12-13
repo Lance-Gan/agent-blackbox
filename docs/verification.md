@@ -1,6 +1,26 @@
 # 可复核的验收记录
 
-本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。下列链接指向私有项目，查看日志与下载产物需要仓库权限。
+本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。历史结果对应表内注明的提交。下载构建产物时请检查其保留期限。
+
+## 2026-12-14 · 英文入口、区间复核与双语实录
+
+[工作台语言](https://github.com/Lance-Gan/agent-blackbox/commit/e144fc9ac9dae07e3f5c4987f2123afe4d91d515) · [时间机与离线核验](https://github.com/Lance-Gan/agent-blackbox/commit/edf3c8aac8310967efc43415db56bf5d9ca489e0) · [样例与客户端复现](https://github.com/Lance-Gan/agent-blackbox/commit/44c79d2e9feec017aa9a93df406d1e45d769ee5f) · [英文操作手册](replay-verification.md) · [重跑步骤](../CONTRIBUTING.md)
+
+以下记录来自本机临时环境。对应服务、客户端及前端代码止于 `44c79d2`。工作流结果需按各自提交查看。
+
+| 核对分项 | 结果 |
+| --- | --- |
+| 运行时与数据库 | SQLite 通过 650 项，跳过 1 项 PostgreSQL 专用的租户锁用例。PostgreSQL 18.7 使用临时目录和私有 Unix 套接字，迁移后无待生成的新操作，651 项全部通过。TypeScript 客户端 18 项通过 |
+| [浏览器流程](../web/e2e/english.spec.ts) | Chrome 全套 77 项通过。WebKit 与 Firefox 分别通过 8 项英文及区间专项。新用户即使浏览器偏好中文也先显示英文。双标签页切换语言保留待批申请、审核备注与摘要。两种语言创建的恢复演练保持原有数据集与任务标识。关停存储时仍可手动操作 |
+| [多尺寸扫描](../web/e2e/surfaces.matrix.ts) | 两种语言 × 两套外观 × 3 种宽度 × 28 个状态，每个浏览器 336 次 axe 规则及页面宽度检查。Chrome、WebKit、Firefox 首轮共 1,008 次通过。扫描不等同于完整读屏或人工可用性验收 |
+| [时间机](../web/e2e/replay-range.spec.ts) | 从页面分别导出退款与会话区间，调用 CLI 核对归档。覆盖失效链接、错配来源、顺序错误、非法端点和倒退时间。Python 测试另覆盖截断、遗漏、替换索引和独立签名 |
+| [实录复核](../scripts/check_clients.py) | 独立安装的 CLI 复算两份录制样例。失联到接管为 857 毫秒。退款审批等待 10,711 毫秒，区间总时长 10,793 毫秒。这些观测只适用于这两份样本 |
+| 离线页与取图 | Chrome、WebKit、Firefox 分别通过 2 项离线检查，含篡改拒绝。`make review` 生成一个 6,134,926 字节文件，SHA-256 为 `2079f6d372319479bf2cd2a601dc7b39f591ab3d22139a96d711e437027f370c`。原视频、归档与清单未重写。独立取图流程生成 11 张[英文产品画面](images/en/) |
+| 工程检查 | Ruff、mypy、Prettier、TypeScript、2,664 条双语消息检查及 Vite 构建通过。HTTP、SSE、连接器、派发崩溃、模型准入、离线样例和客户端安装检查通过。生成的 OpenAPI 含 69 条路径与 140 份结构定义 |
+
+[自托管英文配置](self-hosting.md)使用 Compose 的配置解析结果检查独立项目名、API 和 worker 模式、账本、数据库端口与应用回环地址。本机新建的测试容器停在创建阶段，已清理。上表的 PostgreSQL 结果来自另外编译并运行的 18.7 实例。容器部署和集群测试另看对应提交的 CI。
+
+演练涉及的支付、模型与业务接口均为本机服务或测试环境。此批没有把业务请求发送到真实商户，也未验证外部模型提供商的线上可用性。
 
 ## 2026-12-14 · 企业控制台预览
 

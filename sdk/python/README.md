@@ -1,5 +1,21 @@
 # Agent Blackbox Python SDK & CLI
 
+[Quick start](../../README.md) · [Python controller](../../examples/runtime/controller.py) · [Offline verification](../../docs/replay-verification.md)
+
+Install from the repository root with `python -m pip install ./sdk/python` using Python 3.10 or later. Use `blackbox --help` for commands. In demo mode you can follow the refund and approval example in the quick start. For self-hosting, supply `BB_URL` and a scoped `BB_TOKEN` through your trusted environment.
+
+Preview a tool session with `plan = client.preview_session(spec)`. After reviewing the graph and budget, use `client.start_session(spec, key="task-1", preview_hash=plan["fingerprint"])`. A retry must use the same principal, body and key.
+
+```sh
+blackbox replay-check examples/replay/lease.json docs/demo/runtime/history.ndjson --checkpoint docs/demo/runtime/head.json
+```
+
+The command checks an exported event index against an exact archive head. The sample reports 168 events checked, 2 in the selected interval and 1 recovery. Use `verify_replay` or `verify_signed_replay` for Python integration. For independent verification, supply a trusted external checkpoint or signer policy, plus the intended endpoint hashes.
+
+## 中文使用说明
+
+可用 `blackbox replay-check` 或 `blackbox replay-check-signed` 核验[时间机导出的区间索引](../../docs/audit.md#核验回放区间)。配合 `--id`、`--start-hash` 和 `--end-hash`，按事先确认的任务和端点核对。
+
 [通用 Agent 会话](../../docs/agent-runtime.md)支持 `runtime_catalog`、`start_session`、`wait_session`、`propose` 和 `review_session`。参见[逐轮控制示例](../../examples/runtime/controller.py)。
 
 用 `plan = bb.preview_session(spec)` [预检](../../docs/agent-runtime.md#启动前预检)，确认工具、预算与数据外发范围后使用 `bb.start_session(spec, key="task-1", preview_hash=plan["fingerprint"])` 锁定执行计划。CLI 对应 `session-preview spec.json` 和 `session-start spec.json --key task-1 --preview-hash "$PLAN_HASH"`。

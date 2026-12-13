@@ -1,4 +1,23 @@
-# 参与开发
+# Contributing · 参与开发
+
+[中文开发步骤](#准备环境) · [Console checks](#工作台专项检查) · [CI](.github/workflows/verify.yml)
+
+Use Python 3.12+, uv, Node.js 22.12+, npm and OpenSSH with `ssh-keygen -Y` support. CI uses Python 3.13 and Node.js 24, and also verifies the offline viewer with Python 3.10. Use the checked-in lockfiles. Run these commands from a clean checkout.
+
+```sh
+make setup build
+make check test smoke connectors model-release dispatch sample clients
+cd web
+npx playwright install chromium
+npm test
+npm run test:surfaces
+```
+
+Browser tests mutate disposable demo data. Keep `BB_E2E_URL` unset. Run the suites and screenshot commands sequentially, as they share ports. Use a dedicated PostgreSQL test instance to verify database changes with `alembic upgrade head`, `alembic check` and `pytest`. Never point the suite at a working tenant.
+
+The UI defaults to English. Use the [typed catalogue](web/src/i18n/zh.ts) for Simplified Chinese. Keep submitted text, IDs, tool responses, hash inputs and exported evidence intact. `npm run check:i18n` checks message usage and placeholders. [Fresh profile tests](web/e2e/english.spec.ts) cover language switching and review continuity. The original acceptance paths explicitly select Chinese. [Replay tests](web/e2e/replay-range.spec.ts) cross-check browser downloads with the Python CLI.
+
+To update the English guide, run `npm run screenshots:english` in `web` after building. The separate capture uses a fresh workspace. Only commit reviewed sample images. Never include credentials, personal data or private archives.
 
 ## 准备环境
 
@@ -75,7 +94,7 @@ npm run build --prefix web
 BB_BROWSER=chrome npm run test:surfaces --prefix web
 ```
 
-每种外观使用同一组任务和执行证据，依次在 1440、360、320 像素宽度检查 25 个工作台状态和自托管登录页。检查会等到指定状态可见，使用 axe-core 扫描并断言整页没有横向溢出。可滚动的宽表格保留自身滚动区。自动扫描不能代替键盘、读屏和视觉复核。
+在英文和简体中文下分别检查明暗外观。每种组合使用同一组任务和执行证据，依次在 1440、360、320 像素宽度检查 27 个工作台状态和自托管登录页。包含断线接管和展开离线核验说明的区间形态，每个浏览器共 336 次扫描。检查会等到指定状态可见，使用 axe-core 扫描并断言整页没有横向溢出。可滚动的宽表格保留自身滚动区。自动扫描不能代替键盘、读屏和视觉复核。
 
 在已安装 Playwright 配套浏览器的环境下，可分别运行 WebKit 和 Firefox。使用 `--browser` 时清除本地环境里的 `BB_BROWSER`，避免应用 Chrome 通道配置。
 
@@ -98,9 +117,10 @@ npm test -- --browser=firefox e2e/workbench.spec.ts e2e/readiness.spec.ts e2e/to
 npm run build --prefix web
 cd web
 npm run screenshots
+npm run screenshots:english
 ```
 
-截图使用 Playwright 驱动临时演示服务，会重写 [docs/images](docs/images) 中的控制台 PNG 截图。支持 `BB_BROWSER=chrome npm run screenshots`。主机需具备简体中文字体。脚本等待真实网络响应、事件数与目标状态，订单号、时间和延迟会随每次运行变化。
+截图使用 Playwright 驱动临时演示服务。第一条取图命令更新 [中文截图](docs/images)，第二条在新的临时工作区更新 [英文截图](docs/images/en)。支持 `BB_BROWSER=chrome npm run screenshots`。主机需具备简体中文字体。脚本等待真实网络响应、事件数与目标状态，订单号、时间和延迟会随每次运行变化。
 
 ## 交付物
 
@@ -110,4 +130,4 @@ uv build sdk/python --out-dir dist
 npm pack ./sdk/typescript --pack-destination dist
 ```
 
-GitHub Actions 依据 [verify.yml](.github/workflows/verify.yml) 自动构建 SDK、生成机器可读契约并附上 SHA-256 清单。构建产物仅在本项目 Actions 中供有权限的成员下载。没有自动推送到 npm、PyPI 或外部镜像仓库的步骤。
+GitHub Actions 依据 [verify.yml](.github/workflows/verify.yml) 自动构建 SDK、生成机器可读契约并附上 SHA-256 清单。在本项目 Actions 的保留期内可下载对应提交的构建产物。没有自动推送到 npm、PyPI 或外部镜像仓库的步骤。

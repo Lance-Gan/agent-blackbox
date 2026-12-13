@@ -1,4 +1,18 @@
-# 安全边界与部署检查
+# Security · 安全边界与部署检查
+
+## Report a concern privately
+
+Use an established private channel with the repository owner. Include the revision, deployment mode, expected behavior and a reproduction with synthetic data. Do not put secrets, tokens, unredacted logs or customer records in a public issue. A maintainer will never need an original private key or a copy of a business database to receive a report.
+
+## Before connecting a business system
+
+- Keep the unauthenticated demo on loopback. Use a separate self-hosted deployment with TLS, scoped credentials or OIDC and independent submitter and reviewer identities.
+- Restrict business access and network egress to registered destinations. Make the gateway the sole path for writes. Validate provider-side version checks, stable operation IDs, deduplication and independent receipt lookup. Reconcile uncertain outcomes before any further write.
+- Treat workers, database administrators and identity providers as trusted infrastructure. Protect backups and audit exports as sensitive data. Retain audit checkpoints and signing trust policies independently of the deployment.
+- Sandbox branches run over captured observations. They do not provide isolation for arbitrary untrusted programs. Remote model evaluations require explicit configuration and may transmit data and incur costs.
+- Verify role separation, revocation, tenant boundaries, logging, restore and network controls in your own environment. The included fixtures and failure tests cover only the documented scenarios.
+
+## 部署适用范围
 
 Agent Blackbox 适用于受控环境的功能与可靠性验收。部署前需要结合企业实际身份、网络、数据与支付流程完成独立评审。本文说明仓库代码能够验证的范围。
 

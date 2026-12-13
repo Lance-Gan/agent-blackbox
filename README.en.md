@@ -1,14 +1,14 @@
-# Agent Blackbox
+# Agent Blackbox · Operator guide
 
-[中文文档](README.md) · [API guide](docs/api.md) · [Deployment](docs/deployment.md) · [Verification](docs/verification.md)
+[Quick start](README.md) · [简体中文](README.zh-CN.md) · [Replay verification](docs/replay-verification.md) · [API guide](docs/api.md) · [Deployment](docs/self-hosting.md) · [Verification](docs/verification.md)
 
 A self-hosted control plane and durable runtime for business operations proposed by AI agents. The platform supports typed multi-step agent sessions as well as order lookup and CNY refunds. Inspect a plan and pin its fingerprint before launch. Select a local strategy, bring a controller through an SDK, or enable a configured Responses-compatible model. Worker-side HTTPS and MCP integrations support explicitly registered read-only tools. A [separate, opt-in HTTPS adapter](docs/record-changes.md) supports independently approved, version-checked updates to nonfinancial records and a separate receipt lookup. Each proposed operation passes through authorization, simulation, optional independent review, conditional execution and receipt verification.
 
-![An inventory reservation awaiting independent review and the tools behind it](docs/images/overview-sessions.png)
+![An inventory reservation awaiting independent review and the tools behind it](docs/images/en/session.png)
 
 [Watch the 54-second recovery drill](docs/demo/runtime/blackbox-runtime.mp4) · [Recompute its three reports from 168 events](docs/demo/runtime/README.md) · [Watch the 47-second refund flow](docs/demo/blackbox.mp4) · [Check its 43 events against the demo ledger](docs/demo/README.md)
 
-**Inspect both recordings without a running service.** Use Python 3.10+ to run `python3 -I scripts/build_review.py` at the project root. Open `dist/review.html` in a local browser. This Chinese-language viewer includes 20 navigable chapters, two separate event chains, a budget comparison and the refund receipt with its ledger. All assets stay in one file. The viewer is read-only. It checks consistency against the bundled digests, which are not independent proof of origin. Use `--output` with a new path to rebuild.
+**Inspect both recordings without a running service.** Use Python 3.10+ to run `python3 -I scripts/build_review.py` at the project root. Open `dist/review.html` in a local browser. The viewer opens in English and includes English and Chinese captions, 20 navigable chapters, two separate event chains, a budget comparison and the refund receipt with its ledger. All assets stay in one file. The viewer is read-only. It checks consistency against the bundled digests, which are not independent proof of origin. Use `--output` with a new path to rebuild.
 
 Run `python3 -I scripts/runtime_sample.py` at the project root with Python 3.10+ to check the recorded inventory sample offline. The verifier uses the bundled Python SDK. It checks both a passing run and its negative budget control, plus eight predictions on fixed historical inputs. The archive and its checkpoint ship together, so independent trust requires a separate anchor. See the [capability matrix](docs/acceptance.md) and [release notes](CHANGELOG.md) in Chinese.
 
@@ -20,25 +20,27 @@ With Docker and Compose v2.24+ installed, run the following command from the rep
 docker compose up -d --build --wait
 ```
 
-Open the [recovery drill](http://127.0.0.1:8787/#simulation/drill) to collect three real reads. A step budget prevents the live inventory write. Compare two local planning strategies across normal, out-of-stock, and worker lease-loss scenarios in six isolated branches. Inspect the [measured results](docs/images/drill.png), open the exact recovery event in Time Machine, or lower the candidate budget from 23 to 22 to see the gate reject the same dataset. [Runtime API and SDK examples](docs/agent-runtime.md) · [Simulation Lab](docs/simulation-lab.md) · [Paired regression suites](docs/session-experiments.md)
+Open the [recovery drill](http://127.0.0.1:8787/#simulation/drill) and choose [Start capture](docs/images/en/drill-start.png) to collect three local tool observations. A step budget prevents the live inventory write. Compare two local planning strategies across normal, out-of-stock, and worker lease-loss scenarios in six isolated branches. Inspect the [measured results](docs/images/en/drill.png), open the [recovery interval](docs/images/en/recovery.png) in Time Machine, or lower the candidate budget from 23 to 22 to see the gate reject the same dataset. [Runtime API and SDK examples](docs/agent-runtime.md) · [Simulation Lab](docs/simulation-lab.md) · [Paired regression suites](docs/session-experiments.md)
 
 Open [the console](http://127.0.0.1:8787). On the first overview visit, the browser submits a fresh ¥5,000 demo refund if it can save the demo key. With storage blocked, start a task manually. Open a graph node to inspect its evidence. The refund exceeds the default ¥1,000 cumulative automatic limit. The reviewer can inspect the projected balance, approve or reject. Approval resumes a persisted workflow that rechecks authority and the order version before writing to the local demo ledger.
 
-Check the [approval evidence](docs/images/approval-queue.png) for the cumulative threshold and projected balance recorded when a refund was submitted. If an order is reviewed twice, the event list ends at the selected request. To trace a decision back to its source, focus the [audit index](docs/images/audit-browser.png) and use the arrow keys and Enter. Each tick represents one visible result, regardless of elapsed time.
+Check the [approval evidence](docs/images/en/review.png) for the cumulative threshold and projected balance recorded when a refund was submitted. If an order is reviewed twice, the event list ends at the selected request. To trace a decision back to its source, focus the [audit index](docs/images/audit-browser.png) and use the arrow keys and Enter. Each tick represents one visible result, regardless of elapsed time.
 
-Use Ctrl + K or ⌘ + K for runs and page navigation. Open [node evidence](docs/images/node-evidence.png) to jump to the exact event, then [search the timeline](docs/images/time-find.png) by label, type, or event number. The workspace panel offers light, [dark](docs/images/overview-dark.png), and system appearance.
+Use Ctrl + K or ⌘ + K for runs and page navigation. Open [node evidence](docs/images/node-evidence.png) to jump to the exact event, then [search the timeline](docs/images/time-find.png) by label, type, or event number. The workspace panel offers light, [dark](docs/images/en/session-dark.png), and system appearance.
 
-The demo is unauthenticated, binds the host loopback interface and needs no external services or model keys. Keep it private. For team use, deploy a separate Compose project with `BB_MODE=self-hosted`, provision a tenant, and use scoped bearer credentials or OIDC. The console is in Chinese. The REST contract is available from [OpenAPI](http://127.0.0.1:8787/openapi.json).
+The demo is unauthenticated, binds the host loopback interface and needs no external services or model keys. Keep it private. For team use, deploy a separate Compose project with `BB_MODE=self-hosted`, provision a tenant, and use scoped bearer credentials or OIDC. The console and login page default to English. Choose **中文** to switch languages without discarding form input. Existing audit data, custom tool values, CNY amounts and identifiers are preserved. The REST contract is available from [OpenAPI](http://127.0.0.1:8787/openapi.json).
 
 ## Trace and test an agent
 
 Open [Agent Runtime](http://127.0.0.1:8787/#agents) and run `fulfillment`. The runtime derives a dependency graph from the tool contracts, performs reads and pauses before reserving stock. In [Time Machine](docs/simulation-lab.md), select the last event and create a regression suite. The three suggested cases run on two local planners, with a historical inventory snapshot, a shortage and a lost worker lease. A correct refusal can still fail the test if the agent proposed a forbidden tool or consumed too many units.
 
-[![Paired results including the early stop on insufficient inventory](docs/images/trial.png)](docs/session-experiments.md)
+[![Paired decisions on the same historical tool contexts](docs/images/en/decisions.png)](docs/model-benchmarks.md)
+
+Use **Compare events** to pin two points on one trace and inspect the [state and timing changes](docs/images/en/comparison.png). A shared link resolves only when the task and both event hashes match. The [offline verifier](docs/replay-verification.md) checks the interval against the full workspace audit export. The [compact view](docs/images/en/drill-mobile.png) exposes the same recovery evidence on a phone.
 
 The [runtime guide](docs/agent-runtime.md) covers manifests, grants, remote planning and SDK-driven proposals. The [simulation lab](docs/simulation-lab.md) uses isolated historical observations. The [paired report](docs/session-experiments.md) links each finding to a sandbox session and its audit event. This comparison measures two local strategies. It does not change the live model or authorize any real write.
 
-To isolate one decision, open a `runtime.proposed` event in Time Machine and launch a [next-tool comparison](docs/model-benchmarks.md). Check the expected and forbidden choices, inspect the exact context available before the proposal, then compare both versions. [Review disagreements](docs/images/decisions-diff.png), token usage and estimated cost. The benchmark only asks for predictions. Remote comparisons require an authorized self-hosted workspace and explicit administrator consent. The fee check is applied after prediction.
+To isolate one decision, open a `runtime.proposed` event in Time Machine and launch a [next-tool comparison](docs/model-benchmarks.md). Check the expected and forbidden choices, inspect the exact context available before the proposal, then compare both versions. [Review disagreements](docs/images/en/divergence.png), token usage and estimated cost. The benchmark only asks for predictions. Remote comparisons require an authorized self-hosted workspace and explicit administrator consent. The fee check is applied after prediction.
 
 ## Integrate
 
@@ -79,6 +81,6 @@ For remote tool selection, administrators can [propose a deployment pin](docs/ru
 
 For opt-in refund release enforcement, set `BB_MODEL_RELEASE_REQUIRED=true` with a configured remote planner. The API and worker check the pinned evaluation event, dataset, route, prices, policy and expiration at runtime. Exporting a proposal does not deploy it. See [deployment checks](docs/evaluations.md#让评估结果约束远程模型) and run `uv run --locked python scripts/model_release_drill.py` against the local HTTPS fixture.
 
-Self-host with [Compose](docs/deployment.md), a [single-platform offline kit](docs/deployment.md#离线交付) or the [two-stage Kubernetes manifests](docs/kubernetes.md). Use the [monitoring guide](docs/monitoring.md) to set up Prometheus scraping and alert rules. The Kubernetes test uses an ephemeral cluster and checks a pending approval across a scale change and two rolling restarts.
+Self-host with [Compose](docs/self-hosting.md), a [single-platform offline kit](docs/deployment.md#离线交付) or the [two-stage Kubernetes manifests](docs/kubernetes.md). Use the [monitoring guide](docs/monitoring.md) to set up Prometheus scraping and alert rules. The Kubernetes test uses an ephemeral cluster and checks a pending approval across a scale change and two rolling restarts.
 
-See [security boundaries](SECURITY.md), [engineering notes](CONTRIBUTING.md) and [CI](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml). The repository remains private during acceptance. Publication and licensing are reserved for the owner.
+See [security boundaries](SECURITY.md), [engineering notes](CONTRIBUTING.md) and [CI](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml). No open-source license has been selected.

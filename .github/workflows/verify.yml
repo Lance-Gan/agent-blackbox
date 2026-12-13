@@ -2,7 +2,7 @@ name: Verify Agent Blackbox
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/english-console]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -78,7 +78,7 @@ jobs:
 
   console-and-clients:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -113,6 +113,9 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm test
+      - name: Check English and Chinese workspaces, themes and responsive layouts
+        working-directory: web
+        run: npm run test:surfaces
       - name: Build local distribution packages
         run: |
           uv run --locked python scripts/export_openapi.py

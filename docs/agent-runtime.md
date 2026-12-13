@@ -34,7 +34,7 @@
 
 ## 五分钟验证
 
-先按[启动说明](../README.md#快速启动)运行本地演示，再安装 `python -m pip install ./sdk/python`。在仓库根目录运行以下命令。
+先按[启动说明](../README.zh-CN.md#快速启动)运行本地演示，再安装 `python -m pip install ./sdk/python`。在仓库根目录运行以下命令。
 
 ```sh
 blackbox --demo tools

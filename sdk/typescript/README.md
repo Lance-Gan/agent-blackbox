@@ -1,5 +1,13 @@
 # @agent-blackbox/sdk
 
+[Quick start](../../README.md) · [Node.js controller](../../examples/runtime/controller.mjs) · [API](../../docs/api.md)
+
+Build the local package with `npm ci` and `npm pack` in this directory. Install the resulting tarball in your client project. Use a supported Node.js runtime or a Fetch client with Web Streams and `AbortSignal.timeout`. Pass credentials only from a trusted server.
+
+For a tool session, call `previewSession(spec)`, review its graph and budget, then pass `previewHash: plan.fingerprint` and a stable `key` to `startSession`. Keep the same principal, request and key for a retry. Inspect `waitSession` before deciding whether to review or reconcile. For offline verification of a Time Machine interval use the [Python CLI](../../docs/replay-verification.md).
+
+## 中文使用说明
+
 [通用 Agent 会话](../../docs/agent-runtime.md)支持 `runtimeCatalog`、`startSession`、`waitSession`、`propose` 和 `reviewSession`。参见[逐轮控制示例](../../examples/runtime/controller.mjs)。
 
 用 `const plan = await bb.previewSession(spec)` [预检](../../docs/agent-runtime.md#启动前预检)，确认工具、预算与数据外发范围后使用 `await bb.startSession(spec, { key: 'task-1', previewHash: plan.fingerprint })` 锁定执行计划。
@@ -18,7 +26,7 @@
 
 [会话回归评估](../../docs/session-experiments.md)使用 `startExperiment` 成对提交并通过 `waitExperiment` 获取最终判分。`RuntimeExperimentSpec` 和 `RuntimeExperimentReport` 包含场景、门槛和证据引用的完整类型。
 
-Node.js 22+ 或支持 Fetch、AbortSignal.timeout 和 Web Streams 的浏览器。无运行时依赖。仓库私有期间使用本地 npm 包。
+Node.js 22+ 或支持 Fetch、AbortSignal.timeout 和 Web Streams 的浏览器。无运行时依赖。从当前源码构建本地 npm 包。
 
 ```sh
 cd sdk/typescript

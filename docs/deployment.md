@@ -1,5 +1,7 @@
 # 部署与日常运维
 
+[English self-hosting guide](self-hosting.md)
+
 推荐使用 Docker Compose v2.24+ 与 Linux 容器。默认示例在本机回环地址提供 UI 和 API。数据库不映射宿主端口。工作区数据保存在命名卷中。多副本集群部署请参考 [Kubernetes 自托管](kubernetes.md)。
 
 ## 本机演示
@@ -27,6 +29,8 @@ uv run --locked python scripts/check_offline.py dist/offline/agent-blackbox-*-li
 4. 离线包只交付程序。迁移已有工作区还要进行[备份与恢复](#备份)。若要分发可选的 Python MCP 扩展，另行准备其依赖源。
 
 ### 从私有仓库提取 Linux AMD64 验收包
+
+此选项只适用于组织自行维护的私有副本。公开仓库的工作流不会留存这份离线镜像包。可按上文从可信提交在本机制作。
 
 常规 push 只会运行离线构建与启动测试。需要保留可下载镜像时，在私有仓库的 [Verify Agent Blackbox](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml) 选择 `main` 分支，点击「Run workflow」并选中 `retain_offline_kit`。也可以在仓库内使用已授权的 GitHub CLI。
 

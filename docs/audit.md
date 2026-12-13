@@ -77,6 +77,23 @@ blackbox audit-check-signed history.ndjson \
 
 Python 可直接调用 `blackbox_sdk.verify_signed_export`。参数与 CLI 对应，连字符改为下划线。参见[归档测试](../tests/test_audit_export.py)与[安装后验证](../scripts/check_clients.py)。
 
+## 核验回放区间
+
+在时间机打开一笔订单或工具会话，选择「区间对比」。起点 A 必须早于终点 B。可从「最长间隔」单独查看相邻两条记录，或从恢复演练的「对比断线与接管」直接进入。区间链接包含任务标识及两个事件的序号与完整哈希。接收者仍需工作区读取权限。移动到 A 或更早的事件会退出对比。
+
+选择「导出区间索引」。索引只包含来源类型、任务 ID、时间、事件类型、序号与哈希，不含申请内容、操作人、工具参数或回执。索引同样属于内部数据。完整归档可能含其他任务的业务信息，应单独保管。可用以下两份内置样本复算。
+
+```sh
+blackbox replay-check examples/replay/lease.json docs/demo/runtime/history.ndjson --checkpoint docs/demo/runtime/head.json
+blackbox replay-check examples/replay/review.json docs/demo/events.ndjson --checkpoint docs/demo/head.json
+```
+
+第一份样本在 168 条事件里核对 #46 和 #51，接管耗时 857 毫秒。中间四条记录属于其他任务。第二份在 43 条事件里核对 #32 至 #34，总间隔 10,793 毫秒，其中 10,711 毫秒在等待审批。间隔包含排队与调度，不能据此单独推算工具延迟。发生时钟倒退时以序号为准，受影响的时长返回 `null`。样本摘要和原文一起存放，只能说明两者匹配。
+
+核对自己的材料时，先执行第 2 节的完整归档，再用独立保存的**相同链头**，或按第 4 节签名并使用 `replay-check-signed`。在「如何离线核验区间」复制命令。如果交付方有权改选区间，请通过另一条可信渠道取得任务 ID 和两个端点摘要，使用 `--id`、`--start-hash` 和 `--end-hash` 一起核对。只检查归档无法证明选取区间符合委托人的原意。
+
+程序会验证整条链和区间内属于同一任务的全部事件。时间、来源、哈希或事件完整性不符时返回退出码 3。验证通过仍需查看业务终态和回执。[英文操作手册与 Python 示例](replay-verification.md)说明签名、数据范围和错误处理。
+
 ## 用归档核验会话评估
 
 选择一份已经完成的[会话实验报告](session-experiments.md#离线核验)。使用 `experiment-check` 或 `experiment-check-signed` 结合精确链头，可在没有运行服务和令牌时重算报告。只持有单条会话的导出或审计日志某一页时无法完成此项核验。
