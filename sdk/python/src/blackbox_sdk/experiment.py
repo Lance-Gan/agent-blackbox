@@ -6,13 +6,13 @@ The report identifies evidence to look for, never the scores or decisions to tru
 
 from __future__ import annotations
 
-import hashlib
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ._proof import _digest, _equal, _point, _require
 from .attestation import verify_signed_export
 from .audit import MAX_RECORD, AuditIntegrityError, _canonical, _parse, verify_export
 from .client import Data
@@ -26,24 +26,6 @@ _BLOCKS = {
     "simulation.unobserved",
 }
 _TERMINAL = {"succeeded", "failed", "expired", "blocked", "cancelled", "rejected"}
-
-
-def _digest(value: object) -> str:
-    return hashlib.sha256(_canonical(value)).hexdigest()
-
-
-def _point(event: Data) -> Data:
-    return {"sequence": event["sequence"], "hash": event["hash"]}
-
-
-def _require(condition: object, code: str, event: Data | None = None) -> None:
-    if not condition:
-        raise AuditIntegrityError(code, event["sequence"] if event else None)
-
-
-def _equal(left: object, right: object, code: str, event: Data | None = None) -> None:
-    # Python considers 0 == False, which would weaken typed output assertions.
-    _require(_canonical(left) == _canonical(right), code, event)
 
 
 def _session(key: object) -> str:

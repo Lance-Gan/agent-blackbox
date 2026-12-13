@@ -13,6 +13,7 @@ from typing import Any
 from . import __version__
 from .attestation import verify_signed_export
 from .audit import AuditIntegrityError, export_audit, verify_export
+from .benchmark import verify_benchmark, verify_signed_benchmark
 from .client import Blackbox, BlackboxError
 from .experiment import verify_experiment, verify_signed_experiment
 
@@ -164,13 +165,18 @@ def arguments() -> argparse.ArgumentParser:
     )
     signed.add_argument("file", type=Path)
     add_signature(signed)
-    for name in ("experiment-check", "experiment-check-signed"):
+    for name in (
+        "experiment-check",
+        "experiment-check-signed",
+        "benchmark-check",
+        "benchmark-check-signed",
+    ):
         check = commands.add_parser(
-            name, help="Recompute a final experiment against a trusted offline audit archive"
+            name, help="Recompute the final report against a trusted offline audit archive"
         )
         check.add_argument("report", type=Path)
         check.add_argument("file", type=Path)
-        check.add_argument("--id", help="Require an independently known experiment ID")
+        check.add_argument("--id", help="Require an independently known report ID")
         check.add_argument("--dataset-hash", help="Require this test set digest")
         if name.endswith("-signed"):
             add_signature(check)
@@ -699,7 +705,28 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
 def main() -> int:
     args = arguments().parse_args()
     try:
-        if args.action == "experiment-check":
+        if args.action == "benchmark-check":
+            result = verify_benchmark(
+                args.report,
+                args.file,
+                checkpoint=args.checkpoint,
+                benchmark_id=args.id,
+                dataset_hash=args.dataset_hash,
+            )
+        elif args.action == "benchmark-check-signed":
+            result = verify_signed_benchmark(
+                args.report,
+                args.file,
+                tenant=args.tenant,
+                signer=args.signer,
+                allowed_signers=args.allowed_signers,
+                signature=args.signature,
+                min_sequence=args.min_sequence,
+                revocations=args.revocations,
+                benchmark_id=args.id,
+                dataset_hash=args.dataset_hash,
+            )
+        elif args.action == "experiment-check":
             result = verify_experiment(
                 args.report,
                 args.file,
@@ -765,7 +792,17 @@ def main() -> int:
         return 0
     except AuditIntegrityError as exc:
         print(json.dumps({"valid": False, "code": exc.code, "first_invalid": exc.sequence}))
-        return 2 if args.action in {"experiment-check", "experiment-check-signed"} else 3
+        return (
+            2
+            if args.action
+            in {
+                "experiment-check",
+                "experiment-check-signed",
+                "benchmark-check",
+                "benchmark-check-signed",
+            }
+            else 3
+        )
     except KeyboardInterrupt:
         return 130
     except BlackboxError as exc:

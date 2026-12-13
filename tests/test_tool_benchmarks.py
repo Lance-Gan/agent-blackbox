@@ -7,6 +7,8 @@ from threading import Barrier
 
 import httpx
 import pytest
+from blackbox_sdk import verify_benchmark
+from experiment_evidence import archive_for
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from test_agent_runtime import Harness, principal
@@ -261,7 +263,9 @@ def test_forged_event_labels_and_fictitious_decisions_are_rejected(env):
     assert not h.sent
 
 
-def test_parallel_submissions_and_worker_recovery_do_not_duplicate_predictions(env, monkeypatch):
+def test_parallel_submissions_and_worker_recovery_do_not_duplicate_predictions(
+    env, monkeypatch, tmp_path
+):
     h = env
     data = payload(h)
     barrier = Barrier(3)
@@ -288,6 +292,8 @@ def test_parallel_submissions_and_worker_recovery_do_not_duplicate_predictions(e
     drain(h)
     report = get(h, first.id)
     assert report["recoveries"] == 1 and report["completed"] == 8 and report["gate"]["passed"]
+    source, archive, head = archive_for(h, report, tmp_path)
+    assert verify_benchmark(source, archive, checkpoint=head)["gate"] == report["gate"]
 
 
 @pytest.mark.parametrize("env", ["remote"], indirect=True)
@@ -367,7 +373,7 @@ def test_worker_rechecks_environment_and_checkpoint_before_sending(env, change):
     "variant",
     ["invalid", "unknown", "timeout", "missing_usage", "cost", "forbidden", "stop", "latency"],
 )
-def test_gate_fails_closed_and_reports_comparable_usage(env, variant, monkeypatch):
+def test_gate_fails_closed_and_reports_comparable_usage(env, variant, monkeypatch, tmp_path):
     h = env
     h.spec["cases"] = h.spec["cases"][1:2]
     h.spec.update({"min_pass_bps": 1, "max_cost_microusd": 319, "max_tokens": 139})
@@ -409,6 +415,8 @@ def test_gate_fails_closed_and_reports_comparable_usage(env, variant, monkeypatc
     final = get(h, trial["id"])
     assert len(h.sent) == 2 and final["completed"] == 2
     gate = final["gate"]
+    source, archive, head = archive_for(h, final, tmp_path)
+    assert verify_benchmark(source, archive, checkpoint=head)["gate"] == gate
     assert gate["passed"] is (variant == "stop")
     if variant in ("invalid", "unknown", "timeout"):
         assert gate["candidate"]["errors"] == 1

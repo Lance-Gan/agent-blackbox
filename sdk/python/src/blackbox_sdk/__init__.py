@@ -2,6 +2,7 @@
 
 from .attestation import verify_signed_export
 from .audit import AuditIntegrityError, export_audit, verify_export
+from .benchmark import verify_benchmark, verify_signed_benchmark
 from .client import Blackbox, BlackboxError, DeliveryState, Fault, Tool
 from .experiment import verify_experiment, verify_signed_experiment
 from .webhook import VerifiedWebhook, WebhookError, verify_webhook
@@ -19,8 +20,10 @@ __all__ = [
     "WebhookError",
     "__version__",
     "export_audit",
+    "verify_benchmark",
     "verify_experiment",
     "verify_export",
+    "verify_signed_benchmark",
     "verify_signed_experiment",
     "verify_signed_export",
     "verify_webhook",

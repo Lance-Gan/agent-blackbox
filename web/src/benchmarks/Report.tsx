@@ -20,6 +20,7 @@ import {
 import type { BenchmarkReport, DecisionPerformance, Prediction } from '../../../sdk/typescript/src/benchmarks'
 import { refresh, request } from '../api'
 import { canSubmit, clock, shortId } from '../format'
+import { Verification } from '../experiments/Verification'
 import { atUrl } from '../time/model'
 import {
   Callout,
@@ -378,6 +379,7 @@ export function Report({ row }: { row: BenchmarkReport }) {
             <FileClock size={15} />
             审计事件 #{row.event.sequence}
           </a>
+          <Verification row={row} />
         </header>
         <div className="dc-proof-body">
           <p>
@@ -388,6 +390,7 @@ export function Report({ row }: { row: BenchmarkReport }) {
             ['预览指纹', row.preview.preview_hash],
             ['模型路由', row.preview.route.fingerprint],
             ['审计摘要', row.event.hash],
+            ...(row.report_hash ? [['报告摘要', row.report_hash]] : []),
           ].map(([key, value]) => (
             <div className="dc-hash" key={key}>
               {key}

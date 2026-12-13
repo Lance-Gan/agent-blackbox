@@ -89,6 +89,26 @@ test('compare every menu, inspect a difference and relabel one turn to prove reg
   })
   await scan(page, 'model-report')
   await fit(page)
+  expect(first.report_hash).toMatch(/^[a-f0-9]{64}$/)
+  await expect(page.locator('.dc-proof')).toContainText(first.report_hash)
+  await btn(page, '离线核验').click()
+  const proof = page.getByRole('dialog', { name: '离线核验模型对照' })
+  const command = proof.locator('.ev-command code').last()
+  await expect(command).toContainText(
+    'blackbox benchmark-check ' +
+      first.id +
+      '-report.json history.ndjson --checkpoint head.json --id ' +
+      first.id +
+      ' --dataset-hash ' +
+      first.preview.dataset_hash,
+  )
+  await btn(page, '独立签名').click()
+  await expect(command).toContainText('benchmark-check-signed')
+  await expect(command).toContainText('--min-sequence ' + first.event.sequence)
+  await expect(command).not.toContainText(first.name)
+  await scan(page, 'decision-proof')
+  await fit(page)
+  await page.keyboard.press('Escape')
   await btn(page, '选择不同').click()
   await expect(page.locator('.dc-sample')).toHaveCount(1)
   await page.locator('.dc-sample').click()

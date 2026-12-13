@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..audit import event_body, record
 from ..db import check_capacity, tenant_for
-from ..domain import Actor, Contract, Problem, Role, Slug, SnapshotEvent, digest, now_ms, uid
+from ..domain import Actor, Contract, Hash, Problem, Role, Slug, SnapshotEvent, digest, now_ms, uid
 from ..identity import human
 from ..schema import Event, ToolBenchmark
 from .commands import Runtime, current
@@ -45,6 +45,7 @@ class BenchmarkReport(BenchmarkSummary):
     gate: Comparison | None
     recoveries: int
     event: SnapshotEvent
+    report_hash: Hash | None
 
 
 def checkpoint(row: ToolBenchmark) -> str:
@@ -75,6 +76,8 @@ def checkpoint(row: ToolBenchmark) -> str:
 def emit(
     session: Session, row: ToolBenchmark, kind: str, actor: str = "runtime", **fields: object
 ) -> Event:
+    if kind == "completed":
+        fields["report_hash"] = report_hash(row)
     event = record(
         session,
         row.tenant,
@@ -129,14 +132,35 @@ def summary(row: ToolBenchmark) -> BenchmarkSummary:
     )
 
 
+def report_hash(row: ToolBenchmark) -> str:
+    # Bind the whole public result to the final event, without disclosing the
+    # credential, idempotency key, worker lease or any other private DB fields.
+    return digest(
+        [
+            "tool-report-v1",
+            row.tenant,
+            {
+                **summary(row).model_dump(),
+                "preview": row.manifest,
+                **row.results,
+                "recoveries": row.recoveries,
+            },
+        ]
+    )
+
+
 def report(session: Session, row: ToolBenchmark) -> BenchmarkReport:
     event = verify(session, row)
+    stamp = event.data.get("report_hash")
+    if stamp is not None and (row.status != "completed" or stamp != report_hash(row)):
+        raise Problem("benchmark.integrity", "The public report differs from its final commitment")
     return BenchmarkReport(
         **summary(row).model_dump(),
         preview=BenchmarkPreview.model_validate(row.manifest),
         **BenchmarkResults.model_validate(row.results).model_dump(),
         recoveries=row.recoveries,
         event=SnapshotEvent(sequence=event.sequence, hash=event.hash),
+        report_hash=stamp,
     )
 
 

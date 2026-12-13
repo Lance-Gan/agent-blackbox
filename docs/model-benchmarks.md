@@ -65,6 +65,40 @@ blackbox --demo benchmark "$JOB" --wait
 
 [![全部答对但费用门槛未通过](images/decisions-prices.png)](images/decisions-prices.png)
 
+## 离线核验
+
+在已完成报告的「对照依据」中点击「离线核验」。控制台只提供当前报告和核验命令，不会自动下载整个工作区。报告中的 `report_hash` 同时写在最终审计事件中。未完成、取消、失败及早期没有此字段的记录仍可调查，不能用于离线放行。
+
+[![在受控机器上归档后，离线核对报告](images/decisions-proof.png)](images/decisions-proof.png)
+
+在受控目录保存报告和[租户审计归档](audit.md)。以下示例使用演示部署。自托管团队省略 `--demo`，使用具有审计导出权限的人员身份。归档包含全工作区明文事件，访问范围应比普通报告更严格。`JOB` 使用创建时记录的任务 ID，`DATASET_HASH` 使用独立保管的预览数据集摘要。未达标的报告照常输出，查询命令会返回 3。
+
+```sh
+blackbox --demo benchmark "$JOB" > "$JOB-report.json"
+blackbox --demo audit-export history.ndjson --checkpoint head.json
+```
+
+从独立渠道核对 `head.json`，再进入无网络、无 API 凭证的环境。归档必须完整覆盖最终事件且与可信链头精确匹配。若归档和链头均可由同一人改写，仅凭这两个文件无法证明来源。
+
+```sh
+blackbox benchmark-check "$JOB-report.json" history.ndjson \
+  --checkpoint head.json --id "$JOB" --dataset-hash "$DATASET_HASH"
+```
+
+如有独立审核人，[按约定签署链头](audit.md#4-独立签名与完整归档验签)，改用签名命令。签名方、允许的公钥、工作区、最小序号与可选的 `--revocations` 撤销清单由核验方掌握。
+
+```sh
+blackbox benchmark-check-signed "$JOB-report.json" history.ndjson \
+  --signature head.json.sig --allowed-signers allowed_signers \
+  --signer "$BB_AUDITOR" --tenant "$BB_EXPECTED_TENANT" --min-sequence "$MIN_SEQUENCE" \
+  --id "$JOB" --dataset-hash "$DATASET_HASH"
+```
+
+- 退出码 0 表示证据有效且达到门槛，3 表示证据有效但未达标，2 表示核验失败。用于流水线时只接受 0。
+- Python 可调用 `verify_benchmark(report, history, checkpoint=head, benchmark_id=job, dataset_hash=dataset)` 或 `verify_signed_benchmark`。检查返回结果的 `valid` 和 `passed`。未指定 ID 和数据集时，相同工作区内另一份有效报告也可能被接受。
+- [核验器](../sdk/python/src/blackbox_sdk/benchmark.py)按事件顺序还原提议时已知的上下文，核对当时菜单、原提议、同意范围、每次领取或重新接管、发送记录和预测结果。按存档费率重算费用、延迟分位数、退步、违规和验收门槛，最后检查完整报告与终态事件的一致性。报告和每条归档记录上限为 1 MiB，每个来源前缀最多 4,096 条事件。
+- [验收测试](../tests/test_benchmark_proof.py)包括重新计算摘要的篡改、过早的链头、签名撤销、浏览器数字格式兼容和后续业务事件。核验不会再次询问模型，也不能独立证明供应商实际运行的权重、Token 数或最终账单。
+
 ## 接口
 
 | 操作 | REST | Python | TypeScript |

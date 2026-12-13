@@ -31,7 +31,7 @@ docker compose up -d --build --wait
 5. **对比工具选择**。从「Agent 运行时」启动 `fulfillment`，进入库存预留审批后点击「时间回放」。拖到末尾，创建模拟分支并选择「模拟缺货」。[对比同一输入下的执行路径与消耗](docs/simulation-lab.md#两个可以复验的实验)。
 6. **保留回归用例**。在任务详情或时间回放中选择「制作用例」，重写测试说明、标注预期结果，核对生成的快照后保存到[版本库](docs/evaluations.md#从历史任务建立回归集)。可以合并新样本并按指定旧版本重跑。
 7. **检验多步会话**。从库存预留的时间回放创建[会话评估集](docs/session-experiments.md)，成对复测正常、缺货、失联接管三种情形，检查[提议顺序与预算是否达标](docs/images/trial.png)。下载最终报告后可[离线重算判分和验收门槛](docs/session-experiments.md#离线核验)。
-8. **定位模型分歧**。在 Time Machine 选中一条工具提议，点击「对比这次选择」。[核对标签与共同输入](docs/model-benchmarks.md)，从[逐题报告](docs/images/decisions-report.png)定位版本分歧或退步。只比较下一步选择，不会触发业务调用。
+8. **定位模型分歧**。在 Time Machine 选中一条工具提议，点击「对比这次选择」。[核对标签与共同输入](docs/model-benchmarks.md)，从[逐题报告](docs/images/decisions-report.png)定位版本分歧或退步。只比较下一步选择，不会触发业务调用。用[离线核验](docs/model-benchmarks.md#离线核验)复查当时可见的输入、判分和用量。
 
 默认部署只绑定 `127.0.0.1`，自动使用演示身份，业务写入只影响本地示例账本。请勿将演示模式暴露给其他用户。停止服务使用 `docker compose down`，保留数据与密钥卷。团队使用请按[自托管指南](docs/deployment.md)创建独立环境并启用认证。
 

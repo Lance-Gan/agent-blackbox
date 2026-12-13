@@ -182,6 +182,8 @@ def check(directory: Path, python: Path, node: Path) -> None:
             == py("print(json.dumps(bb.benchmarks()))")
         )
         assert cli("benchmark", submitted["id"], "--wait") == comparison
+        decision_pass = comparison
+        (directory / "decisions-pass.json").write_text(json.dumps(decision_pass))
         spec["cases"][1]["expected"] = "delivery.quote"
         (directory / "bench-fail.json").write_text(json.dumps(spec))
         changed = cli("benchmark-preview", "bench-fail.json")
@@ -199,6 +201,7 @@ def check(directory: Path, python: Path, node: Path) -> None:
         assert (
             "regression" in declined["gate"]["reasons"] and cli("inventory")[0]["available"] == 117
         )
+        (directory / "decisions-declined.json").write_text(json.dumps(declined))
         print(
             "PASS · fixed decision inputs, pins, model comparisons and negative control across installed SDKs"
         )
@@ -655,6 +658,23 @@ def check(directory: Path, python: Path, node: Path) -> None:
     assert checked["valid"] and checked["independently_pinned_through"] == exported["checked"]
     print("PASS · independent offline CLI verification after server shutdown")
     base = ["history.ndjson", "--checkpoint", "anchor.json"]
+    decision = cli(
+        "benchmark-check",
+        "decisions-pass.json",
+        *base,
+        "--id",
+        decision_pass["id"],
+        "--dataset-hash",
+        decision_pass["preview"]["dataset_hash"],
+    )
+    assert decision["valid"] and decision["passed"] and decision["gate"] == decision_pass["gate"]
+    negative_comparison = cli("benchmark-check", "decisions-declined.json", *base, expected=3)
+    assert negative_comparison["valid"] and not negative_comparison["passed"]
+    changed = {**decision_pass, "gate": {**decision_pass["gate"], "passed": False}}
+    (directory / "decisions-changed.json").write_text(json.dumps(changed))
+    invalid = cli("benchmark-check", "decisions-changed.json", *base, expected=2)
+    assert not invalid["valid"] and invalid["code"] == "benchmark_gate_mismatch"
+    print("PASS · offline decision comparison distinguishes passed, unmet and altered reports")
     passed = run(
         str(python / "bin/blackbox"),
         "experiment-check",
@@ -718,6 +738,13 @@ def check(directory: Path, python: Path, node: Path) -> None:
         "anchor.json.sig",
     ]
     verified = run(*options)
+    signed_decisions = run(
+        options[0], "benchmark-check-signed", "decisions-pass.json", *options[2:]
+    )
+    assert (
+        signed_decisions["archive"]["signature_verified"]
+        and signed_decisions["gate"] == decision["gate"]
+    )
     signed_report = run(options[0], "experiment-check-signed", "passed.json", *options[2:])
     assert (
         signed_report["archive"]["signature_verified"] and signed_report["gate"] == finished["gate"]

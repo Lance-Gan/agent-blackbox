@@ -109,4 +109,5 @@ export type BenchmarkReport = BenchmarkSummary & {
   gate: BenchmarkGate | null;
   recoveries: number;
   event: Point;
+  report_hash: string | null;
 };
