@@ -48,6 +48,11 @@ function History() {
                 新建会话评估
               </a>
             )}
+            {create && me.mode === 'demo' && (
+              <a className="btn" href="#simulation/drill">
+                <FlaskConical size={15} /> 恢复演练
+              </a>
+            )}
             <a className="btn" href="#time?kind=session">
               <FileClock size={15} />
               查看会话历史

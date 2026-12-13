@@ -2,7 +2,7 @@
 
 [中文文档](README.md) · [API guide](docs/api.md) · [Deployment](docs/deployment.md) · [Verification](docs/verification.md)
 
-A self-hosted control plane and durable runtime for business operations proposed by AI agents. The reference workflow covers order lookup and CNY refunds. Each proposed operation passes through authorization, simulation, optional independent review, conditional execution and receipt verification.
+A self-hosted control plane and durable runtime for business operations proposed by AI agents. The platform supports typed multi-step agent sessions as well as order lookup and CNY refunds. Inspect a plan and pin its fingerprint before launch. Select a local strategy, bring a controller through an SDK, or enable a configured Responses-compatible model. Worker-side HTTPS and MCP integrations support explicitly registered read-only tools. Each proposed operation passes through authorization, simulation, optional independent review, conditional execution and receipt verification.
 
 ![A refund awaiting independent review in the Chinese-language console](docs/images/overview.png)
 
@@ -15,6 +15,8 @@ With Docker and Compose v2.24+ installed, run the following command from the rep
 ```sh
 docker compose up -d --build --wait
 ```
+
+Open the [recovery drill](http://127.0.0.1:8787/#simulation/drill) to collect three real reads. A step budget prevents the live inventory write. Compare two local planning strategies across normal, out-of-stock, and worker lease-loss scenarios in six isolated branches. Inspect the [measured results](docs/images/drill.png), open the exact recovery event in Time Machine, or lower the candidate budget from 23 to 22 to see the gate reject the same dataset. [Runtime API and SDK examples](docs/agent-runtime.md) · [Simulation Lab](docs/simulation-lab.md) · [Paired regression suites](docs/session-experiments.md)
 
 Open [the console](http://127.0.0.1:8787). On first use the browser submits a fresh ¥5,000 demo refund. Open a graph node to inspect its evidence. The refund exceeds the default ¥1,000 cumulative automatic limit. The reviewer can inspect the projected balance, approve or reject. Approval resumes a persisted workflow that rechecks authority and the order version before writing to the local demo ledger.
 

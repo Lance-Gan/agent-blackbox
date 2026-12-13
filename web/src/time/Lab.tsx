@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,6 +16,7 @@ import {
   Play,
   Plus,
   ShieldCheck,
+  Radio,
   SquareArrowOutUpRight,
 } from 'lucide-react'
 import { useApi } from '../api'
@@ -39,6 +40,8 @@ import { atUrl, branchUrl, compareUrl, forkUrl, labError, simulations, sourceUrl
 import Builder from './Builder'
 import type { Branch, BranchDetail, BranchKind } from '../../../sdk/typescript/src/simulation'
 import type { Tool } from '../types'
+
+const Drill = lazy(() => import('./Drill'))
 
 function BranchBadge({ row }: { row: Branch }) {
   return row.status === 'awaiting_input' ? (
@@ -234,6 +237,12 @@ function LabHome() {
               <FileClock size={15} />
               选择时间点
             </a>
+            {me.mode === 'demo' && canSubmit(me.role) && (
+              <a className="btn" href="#simulation/drill">
+                <Radio size={15} />
+                恢复演练
+              </a>
+            )}
           </div>
         </div>
         <div className="panel tm-paths">
@@ -636,6 +645,15 @@ export default function Lab() {
   const [, view, ...ids] = location.hash.split('?')[0].split('/')
   const { me } = useWorkspace()
   if (!view) return <LabHome />
+  if (
+    view === 'drill' &&
+    me.mode === 'demo' &&
+    canSubmit(me.role) &&
+    ids.length <= 2 &&
+    (!ids.length || /^ses_[a-f0-9]{32}$/.test(ids[0])) &&
+    (ids.length < 2 || /^trial_[a-f0-9]{32}$/.test(ids[1]))
+  )
+    return <Drill ids={ids} />
   if (view === 'new')
     return (
       <>

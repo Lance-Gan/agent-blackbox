@@ -11,6 +11,7 @@ import './workbench.css'
 import './runtime/runtime.css'
 import './runtime/plan.css'
 import './time/time.css'
+import './time/drill.css'
 import './experiments/experiments.css'
 
 createRoot(document.getElementById('root')!).render(

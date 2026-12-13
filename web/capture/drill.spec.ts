@@ -1,0 +1,20 @@
+import { expect, test } from '@playwright/test'
+import { capture } from './shoot'
+test('from captured facts to version and recovery evidence', async ({ page }) => {
+  await page.goto('/#simulation')
+  await page.getByRole('link', { name: '恢复演练' }).click()
+  await expect(page.getByLabel('采集商品')).toHaveValue('SKU-1001')
+  await capture(page, 'drill-start')
+  await page.getByRole('button', { name: '开始采集' }).click()
+  await expect(page.locator('.drill-point')).toContainText('第 4 步已拦截')
+  await capture(page, 'drill-ready')
+  await page.getByRole('button', { name: '运行 3 组对照' }).click()
+  await expect(page.locator('.drill-verdict.pass')).toBeVisible({ timeout: 35000 })
+  await expect(page.locator('.drill-stamp')).toHaveCount(3)
+  await capture(page, 'drill', 1440, 1160)
+  await capture(page, 'drill-mobile', 393, 852)
+  await page.setViewportSize({ width: 1440, height: 950 })
+  await page.locator('.drill-stamp.recovered').click()
+  await expect(page.locator('.tm-detail h3')).toHaveText('恢复 Agent 会话')
+  await capture(page, 'drill-recovery', 1440, 1190)
+})

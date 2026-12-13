@@ -292,6 +292,11 @@ function Overview() {
         <h2>运行入口</h2>
         <span className="badge gray">近 24 小时 · {board.session_count} 次会话</span>
         <span className="spacer" />
+        {me.mode === 'demo' && canSubmit(me.role) && (
+          <a href="#simulation/drill" className="btn compact">
+            <Orbit size={15} /> 恢复演练
+          </a>
+        )}
         <a href="#operations/sessions" className="btn compact">
           <ChartNoAxesCombined size={15} />
           会话洞察

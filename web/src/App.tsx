@@ -674,6 +674,11 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                   </p>
                 </span>
               </div>
+              {me.mode === 'demo' && canSubmit(me.role) && (
+                <a className="btn primary" onClick={close} href="#simulation/drill">
+                  <Radio size={16} /> 体验拦截与失联恢复
+                </a>
+              )}
               <a className="btn" onClick={close} href="#settings">
                 <SquareTerminal size={16} />
                 查看 API 与 SDK 接入方式
