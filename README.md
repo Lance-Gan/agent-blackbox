@@ -27,7 +27,7 @@ docker compose up -d --build --wait
 
 第一次试用可以直接进入[故障恢复演练](http://127.0.0.1:8787/#simulation/drill)。选择有库存的商品，点击「开始采集」和「运行 3 组对照」。系统会从真实读取和预算拦截事件生成六条沙箱分支，点击恢复事件可回看执行器失联与接管的全过程。参见[演练步骤和预期结果](docs/simulation-lab.md#从空工作区开始演练)。
 
-打开 [本地控制台](http://127.0.0.1:8787)。首次进入会创建一笔独立的示例订单，任务经由 API、PostgreSQL 队列与 worker 逐步执行。已有的示例任务和对照报告也由同一套运行时代码生成。
+打开 [本地控制台](http://127.0.0.1:8787)。浏览器允许保存演示标识时，首次进入总览会创建一笔独立的示例订单。任务经由 API、PostgreSQL 队列与 worker 逐步执行。已有的示例任务和对照报告也由同一套运行时代码生成。
 
 1. **观察拦截**。客服 Agent 为已付 ¥8,500 的订单申请退款 ¥5,000。点击「支付记录」查看输入与快照。默认自动额度为每笔订单累计 ¥1,000。
 2. **检查证据**。打开「审核操作」，确认模拟后的可退余额为 ¥3,500。此时账本没有写入。批准后网关再次核对权限、策略与订单版本，直到「执行已核验」。
@@ -41,6 +41,12 @@ docker compose up -d --build --wait
 默认部署只绑定 `127.0.0.1`，自动使用演示身份，业务写入只影响本地示例账本。请勿将演示模式暴露给其他用户。停止服务使用 `docker compose down`，保留数据与密钥卷。团队使用请按[自托管指南](docs/deployment.md)创建独立环境并启用认证。
 
 ## 控制台
+
+在[订单审批队列](docs/images/approval-queue.png)选中申请，核对当时生效的累计额度、预计余额和截至该次送审的事件。进入[审计日志](docs/images/audit-browser.png)后，选中刻度，用方向键定位、回车查看完整记录。
+
+[工作台使用与设计](docs/console-design.md) · [深色总览](docs/images/overview-dark.png) · [查找页面](docs/images/navigation.png) · [审批队列](docs/images/approval-queue.png) · [事件定位](docs/images/time-find.png) · [移动端洞察](docs/images/operations-phone.png)
+
+按 Ctrl + K 或 ⌘ + K 查找运行、会话与页面。打开执行节点的[证据侧栏](docs/images/node-evidence.png)，选择「回到此刻」，再用事件名称、类型或全局序号定位相邻记录。工作区面板可选择浅色、深色或跟随系统。
 
 [![同一批历史读取的三组对照、验收结果与恢复证据](docs/images/drill.png)](docs/simulation-lab.md#从空工作区开始演练)
 

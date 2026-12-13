@@ -62,9 +62,35 @@ npm test
 
 运行 `npm test --prefix web -- accessibility.spec.ts` 单独检查控制台。使用浏览器内的 axe-core 检查适用的 WCAG 2.x A 与 AA 规则。测试会等待短动画与字体加载结束，覆盖运行总览、快速搜索、审批弹窗、回放、新建任务、各个工作区页面以及手机窄屏和菜单。键盘断言另外检查焦点归还、跳到主内容、快捷键、嵌套弹窗与窗口宽度变化。自动检查通过仍需按真实读屏器和输入设备做人工验收。
 
-- 首次按 Tab 可跳至主要内容。用 Ctrl-K 或 ⌘-K 查找运行，按 Esc 关闭最上层弹窗。
+- 首次按 Tab 可跳至主要内容。用 Ctrl-K 或 ⌘-K 查找运行或切换到页面导航，按 Esc 关闭最上层弹窗。
 - 任务图谱中的节点是按钮。按回车查看记录。事件回放的滑块可以通过方向键切换，Home 与 End 跳到首尾。
 - 退款审批与状态判定需要保留可见文本。调整按钮或选项时，请保留动作和当前值，并同步检查窄屏与折叠导航状态。
+
+## 工作台专项检查
+
+`npm run test:surfaces --prefix web` 会在已构建的控制台上执行[多尺寸检查](web/e2e/surfaces.matrix.ts)。开发时可在项目根目录运行以下命令。
+
+```sh
+npm run build --prefix web
+BB_BROWSER=chrome npm run test:surfaces --prefix web
+```
+
+每种外观使用同一组任务和执行证据，依次在 1440、360、320 像素宽度检查 25 个工作台状态和自托管登录页。检查会等到指定状态可见，使用 axe-core 扫描并断言整页没有横向溢出。可滚动的宽表格保留自身滚动区。自动扫描不能代替键盘、读屏和视觉复核。
+
+在已安装 Playwright 配套浏览器的环境下，可分别运行 WebKit 和 Firefox。使用 `--browser` 时清除本地环境里的 `BB_BROWSER`，避免应用 Chrome 通道配置。
+
+```sh
+cd web
+unset BB_BROWSER BB_E2E_URL
+npm run test:surfaces -- --browser=webkit
+npm run test:surfaces -- --browser=firefox
+npm test -- --browser=webkit e2e/workbench.spec.ts e2e/readiness.spec.ts e2e/tool-names.spec.ts e2e/inbox.spec.ts
+npm test -- --browser=firefox e2e/workbench.spec.ts e2e/readiness.spec.ts e2e/tool-names.spec.ts e2e/inbox.spec.ts
+```
+
+[长名称回归](web/e2e/tool-names.spec.ts)只替换测试浏览器看到的目录响应，将工具名和字段名扩展到契约上限。它同时检查完整复制、剪贴板不可用和从下游返回上游。剪贴板接口使用替身，测试不修改系统剪贴板。[混合审批队列](web/e2e/inbox.spec.ts)在浏览器中给概览和会话列表提供不同的数量，确保不会把本页记录数当成全部待审数量。
+
+这些命令与 `npm test`、截图命令使用相同的临时端口，需依次运行。脚本拒绝 `BB_E2E_URL`，只在临时库中创建演示订单、受限读取和沙箱分支。
 
 ## 生成界面截图
 

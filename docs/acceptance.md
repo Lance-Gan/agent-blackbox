@@ -2,7 +2,7 @@
 
 适合在私有网络中评估的自托管版本。团队可以把一个受限业务目标交给 Agent，逐轮检查工具选择，在写入前拦截或请求审批，事后用回执核验结果。平台也可以从同一条历史记录创建隔离实验，定位版本分歧，并要求远程规划器通过审核条件才能使用。
 
-[离线交互验收](demo/runtime/README.md#离线验收页) · [54 秒库存演练](demo/runtime/blackbox-runtime.mp4) · [47 秒退款流程](demo/blackbox.mp4) · [复核报告和事件](demo/runtime/README.md) · [自动化验收记录](verification.md) · [变更与升级](../CHANGELOG.md)
+[企业控制台使用与设计](console-design.md) · [离线交互验收](demo/runtime/README.md#离线验收页) · [54 秒库存演练](demo/runtime/blackbox-runtime.mp4) · [47 秒退款流程](demo/blackbox.mp4) · [复核报告和事件](demo/runtime/README.md) · [自动化验收记录](verification.md) · [变更与升级](../CHANGELOG.md)
 
 ## 先验证最重要的三件事
 
@@ -16,15 +16,17 @@
 
 ## 1. 企业工作台
 
+[核对事件间隔、累计额度和模拟状态](console-design.md#读图时的几个边界) · [订单审批队列](images/approval-queue.png) · [主题、导航与定位回归](../web/e2e/workbench.spec.ts)
+
 [![会话总览显示授权范围、工具依赖、执行预算、人工审批和队列](images/overview-sessions.png)](images/overview-sessions.png)
 
 | 工作入口 | 已能完成的工作 | 验收依据 |
 | --- | --- | --- |
 | [运行总览](http://127.0.0.1:8787/#overview) | 在订单和会话间切换，跟随实际事件，点图上节点核对输入来源、输出、等待与拦截原因。选择记录后，新任务不会改掉当前检查对象 | [会话选中与 SDK 接管](../web/e2e/live.spec.ts) · [订单图](images/overview.png) |
 | [运行记录](http://127.0.0.1:8787/#runs) | 通过搜索或快捷键定位订单和会话，按状态、业务与沙箱筛选。重新连接保留未提交的草稿 | [检索与审批](../web/e2e/console.spec.ts) · [断线和资源加载失败](../web/e2e/recovery.spec.ts) |
-| [运行洞察](http://127.0.0.1:8787/#operations) | 切换 1 小时、24 小时、7 天，查看吞吐、等待、失败及执行耗时。点柱状图或分类，进入同一时间范围的明细。积压待办独立展示 | [会话洞察](images/workload.png) · [筛选一致性](../tests/test_session_insights.py) |
+| [运行洞察](http://127.0.0.1:8787/#operations) | 切换 1 小时、24 小时、7 天，查看吞吐、等待、失败及执行耗时。点柱状图或分类，进入同一时间范围的明细。积压待办独立展示 | [限流与恢复](../web/e2e/readiness.spec.ts) · [会话洞察](images/workload.png) · [筛选一致性](../tests/test_session_insights.py) |
 | [Agent 运行时](http://127.0.0.1:8787/#agents) 和 [工具中心](http://127.0.0.1:8787/#tools) | 按契约生成表单，检查依赖与参数来源，编辑授权与预算，预检后下载 SDK 示例或直接启动。可逐轮提交 SDK 提议、取消未派发任务 | [预检与接入](images/connect.png) · [变更授权后拒绝旧计划](../web/e2e/preview.spec.ts) |
-| [审批中心](http://127.0.0.1:8787/#approvals) 和 [安全策略](http://127.0.0.1:8787/#policies) | 核对金额、库存、记录版本、操作影响与时限。可批准或拒绝、调整限额、暂停工作区，先预览规则改变会影响的历史请求 | [审批证据](images/approval.png) · [策略预演](policy-preview.md) |
+| [审批中心](http://127.0.0.1:8787/#approvals) 和 [安全策略](http://127.0.0.1:8787/#policies) | 核对金额、库存、记录版本、操作影响与时限。同一订单多次送审时，按申请标识查看该次送审前的读数和模拟余额。可批准或拒绝、调整限额、暂停工作区，先预览规则改变会影响的历史请求 | [审批证据](images/approval.png) · [策略预演](policy-preview.md) |
 | [审计日志](http://127.0.0.1:8787/#audit) | 按对象和事件定位，查看前后哈希，验证完整工作区链和某条指定事件，在回放、报告与证据间跳转 | [事件核对](images/audit-focus.png) · [误配哈希拒绝用例](../tests/test_audit_links.py) |
 | [接入设置](http://127.0.0.1:8787/#settings) | 查看版本与执行器状态，管理访问令牌、登录会话和失败回调，按原投递标识重试 | [自托管截图](images/settings.png) · [登录与撤销](../web/e2e/identity.spec.ts) |
 | 手机与键盘 | 窄屏导航、审批、回放、实验对比及报告，验证弹窗焦点、快捷键和自动可访问性检查 | [手机端总览](images/overview-phone.png) · [自动检查](../web/e2e/accessibility.spec.ts)。尚无独立无障碍认证 |
