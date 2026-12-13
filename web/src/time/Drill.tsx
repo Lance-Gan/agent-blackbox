@@ -534,6 +534,20 @@ function Results({ id, point, source }: { id: string; point: AuditEvent; source:
           </div>
         )}
         <Evidence score={row.results[2].candidate} />
+        {gate && row.results[0].candidate.proposed.length > 0 && (
+          <div className="drill-heading drill-follow">
+            <div>
+              <h3>
+                <FlaskConical size={16} /> 用同一份输入评估工具选择
+              </h3>
+              <p>取自 v2 正常预留分支。先核对每轮预期，再运行本地对照。不会调用业务工具。</p>
+            </div>
+            <a className="btn compact" href={'#lab/decisions/new/' + row.results[0].candidate.id}>
+              复查 {row.results[0].candidate.proposed.length} 次工具选择
+              <ArrowRight size={14} />
+            </a>
+          </div>
+        )}
       </section>
       <Snapshot source={source} point={point} />
     </>

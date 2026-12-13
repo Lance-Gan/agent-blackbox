@@ -45,6 +45,8 @@ test('document the historical refund gate and a recovered branch against its con
   await capture(page, 'sim-stock')
   await page.getByRole('button', { name: '运行两个分支' }).click()
   await expect(page.locator('.sl-compare .badge.red')).toHaveCount(4)
+  await expect(page.locator('.dv-note')).toContainText('本轮模型输入一致')
+  await page.getByRole('button', { name: /只看差异/ }).click()
   await capture(page, 'compare-stock', 1440, 1170)
   await page.locator('nav a[href="#simulation"]').click()
   await expect(page.locator('.sl-log .sl-row')).toHaveCount(4)

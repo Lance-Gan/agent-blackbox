@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import type { BenchmarkReport } from '../../sdk/typescript/src/benchmarks'
 import { scan } from './scan'
 
 const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -65,11 +66,63 @@ test('a fresh workspace can collect three facts and compare six isolated branche
   await expect(page.locator('.drill-stamp')).toHaveCount(3)
   await scan(page, 'drill-result')
   await widths(page)
+  const normal = first.results[0].candidate.id
+  await expect(link(page, '复查 4 次工具选择')).toHaveAttribute('href', '#lab/decisions/new/' + normal)
+  await link(page, '复查 4 次工具选择').click()
+  await expect(page.locator('.dc-tabs button')).toHaveCount(4)
+  await expect(page.getByLabel('远程模型', { exact: true })).toHaveCount(0)
+  await btn(page, '预览 4 个节点').click()
+  await btn(page, '开始本地对照').click()
+  await expect(page.locator('.dc-report.pass')).toBeVisible()
+  const proof: BenchmarkReport = await (
+    await page.request.get('/v1/runtime/benchmarks/' + page.url().split('/').at(-1))
+  ).json()
+  expect(proof.gate).toMatchObject({
+    passed: true,
+    baseline: { passed: 3 },
+    candidate: { passed: 4 },
+    disagreements: 1,
+  })
+  expect(proof.preview.spec.cases.map((c) => c.source)).toEqual(Array(4).fill(normal))
+  await page.goto(positive)
   await page.locator('.drill-stamp.recovered').click()
   await expect(page.locator('.tm-detail h3')).toHaveText('恢复 Agent 会话')
   await page.goto(positive)
   await link(page, '对比缺货提前停止').click()
   await expect(page.locator('.sl-compare')).toContainText('已拦截')
+  await expect(page.locator('.dv-top')).toContainText('第 2 轮 · 首次选择不同')
+  await expect(page.locator('.dv-note')).toContainText('本轮模型输入一致')
+  await expect(page.locator('.dv-pick b')).toHaveText(['运费试算', '库存查询'])
+  await widths(page)
+  await scan(page, 'drill-split')
+  await btn(page, '第 1 轮 · 选择相同').click()
+  await expect(page.locator('.dv-pick b')).toHaveText(['商品目录', '商品目录'])
+  await btn(page, '第 3 轮 · 提议数量不同').click()
+  await expect(page.locator('.dv-note')).toContainText('部分分支已结束')
+  await expect(page.locator('.dv-pick b')).toHaveText(['库存查询', '本轮无提议'])
+  await expect(link(page, '评估本轮选择 · 分支 B')).toHaveCount(0)
+  await btn(page, '第 2 轮 · 首次选择不同').click()
+  const selected = first.results[1].candidate.id
+  const evidence = await (await page.request.get('/v1/runtime/sessions/' + selected + '/decisions')).json()
+  const step = evidence.points[1].event
+  const pinned = selected + '?at=' + step.sequence + '&hash=' + step.hash
+  await expect(link(page, '评估本轮选择 · 分支 B')).toHaveAttribute('href', '#lab/decisions/new/' + pinned)
+  await link(page, '回放 B 提议 #' + step.sequence).click()
+  await expect(page.locator('.tm-detail h3')).toContainText('库存查询')
+  await page.goBack()
+  await link(page, '评估本轮选择 · 分支 B').click()
+  await expect(page.locator('.dc-tabs button')).toHaveCount(1)
+  await expect(page.getByLabel('预期 库存查询')).toBeChecked()
+  const normalPair = first.results[0]
+  await page.goto(
+    '/#simulation/compare/' + [normalPair.baseline.id, normal, first.results[2].candidate.id].join('/'),
+  )
+  await expect(page.locator('.dv-pick b')).toHaveText(['运费试算', '库存查询', '库存查询'])
+  await btn(page, '第 4 轮 · 选择相同，输入不同').click()
+  await expect(page.locator('.dv-pick b')).toHaveText(['库存预留', '库存预留', '库存预留'])
+  await expect(page.locator('.dv-note')).toContainText('本轮模型输入不同')
+  await scan(page, 'drill-three')
+  await widths(page)
   await page.goto(base)
   await btn(page, '运行 3 组对照').click()
   await expect(page).toHaveURL(positive)

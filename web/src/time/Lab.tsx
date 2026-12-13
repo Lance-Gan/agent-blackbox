@@ -38,6 +38,7 @@ import {
 import { RecordingPicker, Trajectory } from './Home'
 import { atUrl, branchUrl, compareUrl, forkUrl, labError, simulations, sourceUrl, validId } from './model'
 import Builder from './Builder'
+import { Decisions } from './Decisions'
 import type { Branch, BranchDetail, BranchKind } from '../../../sdk/typescript/src/simulation'
 import type { Tool } from '../types'
 
@@ -615,6 +616,9 @@ function Report({ ids }: { ids: string[] }) {
           {same ? '已核对输入摘要。各分支共享相同原始输入和记录事实。' : '输入摘要不同，请先核对来源与快照。'}{' '}
           表格高亮显示不同项，总耗时包含调度和重试。
         </Callout>
+      )}
+      {multiple && rows.every((row) => row.kind === 'session' && row.finished_at) && (
+        <Decisions rows={rows} />
       )}
       <div className={multiple ? 'sl-multi' : 'sl-single'}>
         {!multiple && <ScenarioCard row={first} />}

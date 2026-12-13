@@ -1,0 +1,183 @@
+.dv-panel {
+  padding: 20px 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.dv-top,
+.dv-top h2,
+.dv-row,
+.dv-pick,
+.dv-turns,
+.dv-turns button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dv-top h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+.dv-top h2 svg {
+  color: var(--primary);
+}
+.dv-top > :last-child {
+  margin-left: auto;
+  font-size: 12px;
+}
+.dv-top > span {
+  color: var(--muted);
+}
+.dv-turns {
+  gap: 6px;
+}
+.dv-turns button {
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  border-radius: 8px;
+  padding: 7px 12px;
+  color: var(--text);
+  background: #f7f8fb;
+  border: 1px solid var(--border);
+  font-weight: 550;
+}
+.dv-turns button svg {
+  color: var(--green);
+}
+.dv-turns button.different svg {
+  color: #5b44cf;
+}
+.dv-turns button.context svg,
+.dv-turns button.shorter svg {
+  color: var(--amber);
+}
+.dv-turns button:hover {
+  border-color: #9990ec;
+}
+.dv-turns button[aria-pressed='true'] {
+  color: #fff;
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+.dv-turns button[aria-pressed='true'] svg {
+  color: white;
+}
+.dv-note,
+.dv-proposal p {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.dv-note {
+  margin: -3px 0 0;
+}
+.dv-pair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dv-pair:has(article:nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.dv-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: linear-gradient(160deg, #f8faff, white 60%);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dv-proposal:nth-child(2) {
+  background: linear-gradient(160deg, #f8f6ff, white 60%);
+}
+.dv-proposal:nth-child(3) {
+  background: linear-gradient(160deg, #f0fbf8, white 60%);
+}
+.dv-letter {
+  display: grid;
+  place-items: center;
+  height: 23px;
+  width: 23px;
+  font-size: 12px;
+  font-weight: 650;
+  background: #dee6ff;
+  color: #395ba6;
+  border-radius: 6px;
+}
+.dv-proposal:nth-child(2) .dv-letter {
+  background: #e5e0ff;
+  color: #5b44d1;
+}
+.dv-proposal:nth-child(3) .dv-letter {
+  background: #d7f6ec;
+  color: #0c7659;
+}
+.dv-row code,
+.dv-pick span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.dv-row a {
+  font-size: 12px;
+  margin-left: auto;
+}
+.dv-pick b {
+  font-size: 15px;
+  min-width: 0;
+}
+.dv-pick span {
+  margin-left: auto;
+}
+.dv-proposal dl,
+.dv-proposal dd,
+.dv-proposal p {
+  margin: 0;
+}
+.dv-proposal dl {
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+}
+.dv-proposal dl div {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+.dv-proposal dt {
+  color: var(--muted);
+}
+.dv-foot {
+  padding-top: 10px;
+  border-top: 1px solid var(--hair);
+  margin-top: auto;
+}
+.dv-foot code {
+  font-size: 11.5px;
+}
+@media (max-width: 1100px) {
+  .dv-pair:has(article:nth-child(3)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .dv-panel {
+    padding: 16px 14px;
+  }
+  .dv-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dv-proposal {
+    padding: 12px;
+  }
+  .dv-turns button {
+    flex: auto;
+    min-height: 38px;
+    padding: 6px 9px;
+  }
+}

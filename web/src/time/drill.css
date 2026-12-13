@@ -455,3 +455,14 @@
     gap: 6px;
   }
 }
+
+.drill-follow {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.drill-follow h3 {
+  font-size: 14px;
+}
+.drill-follow a {
+  flex: none;
+}
