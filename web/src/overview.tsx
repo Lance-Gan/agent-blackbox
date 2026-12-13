@@ -241,6 +241,38 @@ function Watch({
   )
 }
 
+export function OverviewSwitch({ sessions }: { sessions: boolean }) {
+  const { me } = useWorkspace()
+  return (
+    <div className="overview-choose">
+      <nav aria-label="总览范围">
+        <a href="#overview" aria-current={!sessions ? 'page' : undefined}>
+          <ClipboardList size={16} />
+          订单任务
+        </a>
+        <a href="#overview/sessions" aria-current={sessions ? 'page' : undefined}>
+          <Bot size={17} />
+          Agent 会话
+        </a>
+      </nav>
+      <span className="spacer" />
+      {me.mode === 'demo' ? (
+        <a className="text-button" href="#simulation/drill">
+          <FlaskConical size={15} />
+          <span>恢复演练</span>
+          <ArrowRight size={14} />
+        </a>
+      ) : (
+        <a className="text-button" href={sessions ? '#operations/sessions' : '#operations'}>
+          <ChartGantt size={15} />
+          <span>运行洞察</span>
+          <ArrowRight size={14} />
+        </a>
+      )}
+    </div>
+  )
+}
+
 export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned: (id: string) => void }) {
   const { board, create, me } = useWorkspace()
   const ops = useOperations()

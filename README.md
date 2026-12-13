@@ -38,6 +38,10 @@ docker compose up -d --build --wait
 
 [![同一批历史读取的三组对照、验收结果与恢复证据](docs/images/drill.png)](docs/simulation-lab.md#从空工作区开始演练)
 
+从[总览 → Agent 会话](http://127.0.0.1:8787/#overview/sessions)可以直接处理待办。选中会话后，点[依赖图上的工具](docs/images/overview-node.png)核对参数和结果，点事件跳到时间回放的相同位置。新任务到达时，正在审查的会话保持选中。
+
+[![工具调用实况、审批前的预留状态与待办队列](docs/images/overview-sessions.png)](docs/agent-runtime.md#总览中的业务会话)
+
 「运行洞察」按 1 小时、24 小时或 7 天统计订单任务、[业务会话与沙箱会话](docs/monitoring.md#从会话图表进入单次运行)，点击[时间段](docs/images/operations.png)、目标工具或规划方式即可打开对应明细。队列独立保留跨窗口的待核对交易、待提议会话、审批和重试。跟踪任务时可以在执行拓扑和[事件间隔](docs/images/intervals.png)之间切换，检查等待来自哪一步。
 
 | 实时工具依赖、参数绑定与待办 | 从指定时间点建立对照实验 |

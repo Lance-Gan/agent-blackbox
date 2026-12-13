@@ -57,6 +57,7 @@ import {
   tone,
   useCatalog,
   activeSession,
+  useSessionEvents,
   formatValue,
 } from './model'
 
@@ -619,7 +620,7 @@ function Evidence({ row, trail }: { row: AgentSession; trail: AuditEvent[] | und
   )
 }
 
-function Result({ row }: { row: AgentSession }) {
+export function Result({ row }: { row: AgentSession }) {
   if (!row.result || row.status !== 'succeeded') return null
   return (
     <section className="panel rt-result">
@@ -652,17 +653,10 @@ function SessionView({ id }: { id: string }) {
   const { me, board, launch } = useWorkspace()
   const path = sessions + '/' + id
   const { data: row, error, refetch } = useApi<AgentSession>(path, true, 5000)
-  const trail = useApi<AuditEvent[]>(
-    path + '/events',
-    !!row,
-    row && activeSession(row.status) ? 3500 : undefined,
-  )
+  const trail = useSessionEvents(path, row)
   if (error) return <ErrorNote error={error} retry={() => void refetch()} />
   if (!row) return <Loading />
-  const synced =
-    trail.data &&
-    row.events.length === trail.data.length &&
-    trail.data.every((event, i) => event.sequence === row.events[i])
+  const synced = trail.synced
   return (
     <>
       <div className="section-toolbar rt-toolbar">

@@ -1,15 +1,44 @@
 import { Boxes, PackageCheck, PackageSearch, Truck, PlugZap, type LucideIcon } from 'lucide-react'
 import type {
   Manifest,
+  AgentSession,
   Port,
   RuntimeCatalog,
   SessionStatus,
   Stock,
 } from '../../../sdk/typescript/src/runtime'
-import { useApi } from '../api'
+import { useQuery } from '@tanstack/react-query'
+import { request, useApi } from '../api'
+import type { AuditEvent } from '../types'
 import { money } from '../format'
 
 export const sessions = '/v1/runtime/sessions'
+// The two reads can straddle a worker commit. Poll even a terminal session until
+// the observed event sequence matches, so panes never export a stale prefix.
+export function useSessionEvents(path: string, row: AgentSession | undefined) {
+  const endpoint = path + '/events'
+  const matches = (trail: AuditEvent[] | undefined) =>
+    Boolean(
+      row &&
+      trail &&
+      row.events.length === trail.length &&
+      trail.every((e, i) => e.sequence === row.events[i]),
+    )
+  const result = useQuery<AuditEvent[]>({
+    queryKey: [endpoint],
+    queryFn: ({ signal }) => request<AuditEvent[]>(endpoint, 'GET', undefined, undefined, signal),
+    enabled: !!row,
+    refetchInterval: (q) =>
+      !row || q.state.error
+        ? false
+        : !matches(q.state.data)
+          ? 1200
+          : activeSession(row.status)
+            ? 3500
+            : false,
+  })
+  return { ...result, synced: matches(result.data) }
+}
 export const useCatalog = () => useApi<RuntimeCatalog>('/v1/runtime/catalog')
 export const useStock = (enabled = true) => useApi<Stock[]>('/v1/runtime/inventory', enabled)
 export const tools: Record<string, [string, LucideIcon, string]> = {

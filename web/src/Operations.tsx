@@ -67,7 +67,7 @@ function total(counts: Counts | DisplayCounts) {
   return Object.values(counts).reduce((sum, n) => sum + n, 0)
 }
 const order = Object.keys(names) as Label[]
-function Sparkbars({ buckets }: { buckets: Traffic[] }) {
+export function Sparkbars({ buckets }: { buckets: Traffic[] }) {
   const amounts = buckets.map((b) => total(b.counts))
   const max = Math.max(1, ...amounts)
   return (
@@ -201,7 +201,7 @@ export function AttentionQueue({ data, compact = false }: { data: Operations; co
   )
 }
 
-function cohort(sandbox: boolean, period?: Period, fields: Record<string, string> = {}) {
+export function cohort(sandbox: boolean, period?: Period, fields: Record<string, string> = {}) {
   const params = new URLSearchParams({ view: 'records', sandbox: String(sandbox), ...fields })
   if (period) {
     params.set('from', String(period.start))

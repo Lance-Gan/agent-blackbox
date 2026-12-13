@@ -50,7 +50,7 @@ import { canSubmit, roles, runTitle, shortId } from './format'
 import type { Case, Me, Observation, Overview, Run } from './types'
 import { Context, DialogSurface, ErrorNote, Fields, Loading, Logo, Modal, StatusPill, useAction } from './ui'
 import { CreateTask, ReplayDialog, ReviewDialog } from './actions'
-import { OverviewPage, RunPage, RunsPage } from './overview'
+import { OverviewPage, RunPage, RunsPage, OverviewSwitch } from './overview'
 import { Approvals, Audit, Policies } from './governance'
 import { Settings } from './Settings'
 import { Lab } from './lab'
@@ -62,6 +62,7 @@ const Experiments = lazy(() => import('./experiments/Experiments'))
 const Machine = lazy(() => import('./time/Machine'))
 const Simulation = lazy(() => import('./time/Lab'))
 
+const LiveBoard = lazy(() => import('./runtime/LiveBoard'))
 const Agents = lazy(() => import('./runtime/Agents'))
 const Catalog = lazy(() => import('./runtime/Catalog'))
 const Launch = lazy(() => import('./runtime/Launch'))
@@ -225,6 +226,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   const [hash, setHash] = useState(location.hash.slice(1) || 'overview')
   const [page, id] = hash.split('?')[0].split('/')
   const historical = page === 'time' || (page === 'runs' && !!id && hash.split('?')[0].endsWith('/replay'))
+  const sessionHome = page === 'overview' && id === 'sessions'
   const current = navigation.find((item) => item.id === (historical ? 'time' : page)) ?? navigation[0]
   const [modal, setModal] = useState<Dialog | null>(null)
   const [mobile, setMobile] = useState(false)
@@ -285,7 +287,14 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   const welcome = useRef(false)
   const [demoReady, setDemoReady] = useState(me.mode !== 'demo')
   useEffect(() => {
-    if (!board || me.mode !== 'demo' || welcome.current || page !== 'overview' || board.policy.suspended)
+    if (
+      !board ||
+      me.mode !== 'demo' ||
+      welcome.current ||
+      page !== 'overview' ||
+      sessionHome ||
+      board.policy.suspended
+    )
       return
     welcome.current = true
     const seen = localStorage.getItem('bb:demo-run')
@@ -306,7 +315,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
       })
       .catch(() => notify('启动演示失败，请使用新建任务重试。', true))
       .finally(() => setDemoReady(true))
-  }, [board, me.mode, page, notify])
+  }, [board, me.mode, page, sessionHome, notify])
   if (!board)
     return (
       <div className="startup">
@@ -321,7 +330,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   function select(runId: string) {
     setModal(null)
     setPinned(runId)
-    if (page !== 'overview') location.hash = 'runs/' + runId
+    if (page !== 'overview' || sessionHome) location.hash = 'runs/' + runId
     else window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   const live =
@@ -393,7 +402,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         </span>
         <ChevronDown size={15} />
       </button>
-      <nav>
+      <nav aria-label="主导航">
         {navigation.map((item, i) => (
           <div key={item.id} className="nav-item">
             {navigation[i - 1]?.group !== item.group && <small className="nav-group">{item.group}</small>}
@@ -511,11 +520,11 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               {canSubmit(me.role) && (
                 <button
                   className="btn primary"
-                  onClick={() => (page === 'agents' || page === 'tools' ? launch() : create())}
+                  onClick={() => (page === 'agents' || page === 'tools' || sessionHome ? launch() : create())}
                   disabled={board.policy.suspended}
                 >
                   <Plus size={17} />
-                  <span>新建任务</span>
+                  <span>{sessionHome ? '新建会话' : '新建任务'}</span>
                 </button>
               )}
             </div>
@@ -529,7 +538,12 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               </a>
             )}
             {overview.isError && <ErrorNote error={overview.error} retry={() => void overview.refetch()} />}
-            {historical || page === 'simulation' ? (
+            {page === 'overview' && <OverviewSwitch sessions={sessionHome} />}
+            {sessionHome ? (
+              <Suspense fallback={<Loading />}>
+                <LiveBoard query={hash.split('?')[1] ?? ''} />
+              </Suspense>
+            ) : historical || page === 'simulation' ? (
               <Suspense fallback={<Loading />}>
                 {historical ? (
                   <Machine

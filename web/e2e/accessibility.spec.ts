@@ -33,6 +33,7 @@ test('workspace pages and create controls have accessible labels and contrast', 
   await expect(page.getByLabel('退款业务号')).toBeVisible()
   await scan(page, 'create')
   await page.keyboard.press('Escape')
+  const nav = page.getByRole('navigation', { name: '主导航' })
   for (const path of [
     'approvals',
     'operations',
@@ -46,8 +47,8 @@ test('workspace pages and create controls have accessible labels and contrast', 
     'audit',
     'settings',
   ]) {
-    await page.locator('nav a[href="#' + path + '"]').click()
-    await expect(page.locator('nav a[aria-current=page]')).toHaveAttribute('href', '#' + path)
+    await nav.locator('a[href="#' + path + '"]').click()
+    await expect(nav.locator('a[aria-current=page]')).toHaveAttribute('href', '#' + path)
     await expect(page.locator('main .panel').first()).toBeVisible()
     if (path === 'lab') await expect(page.getByRole('button', { name: /配置测试集.*项/ })).toBeVisible()
     await scan(page, path)
@@ -90,5 +91,5 @@ test('narrow screens isolate the menu, keep nested dialogs independent and retur
   await trigger.click()
   await page.setViewportSize({ width: 1280, height: 900 })
   await expect(drawer).toHaveCount(0)
-  await expect(page.locator('nav')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible()
 })
