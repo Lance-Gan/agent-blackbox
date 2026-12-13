@@ -3,6 +3,8 @@ import {
   ArrowUpRight,
   Code2,
   FileJson,
+  Workflow,
+  ArrowRight,
   KeyRound,
   LockKeyhole,
   Plus,
@@ -10,7 +12,7 @@ import {
   SquareTerminal,
 } from 'lucide-react'
 import { refresh, request, useApi } from './api'
-import { clock, explain, roles, shortId } from './format'
+import { canSubmit, clock, explain, roles, shortId } from './format'
 import {
   Callout,
   CopyButton,
@@ -28,13 +30,36 @@ import { DeliveryHistory } from './DeliveryHistory'
 import type { ReleaseStatus, Token, Role } from './types'
 
 export function Settings() {
-  const { me, board } = useWorkspace()
+  const { me, board, launch } = useWorkspace()
   const [index, setIndex] = useState(0)
   const demo = me.mode === 'demo'
   const choices = examples(location.origin, demo)
   const snippet = choices[index]
   return (
     <>
+      <section className="panel runtime-onboard">
+        <span className="icon-tile violet">
+          <Workflow size={23} />
+        </span>
+        <div>
+          <h2>接入多步 Agent</h2>
+          <p>从工具契约生成请求，先核对依赖、审批和预算。在预检中下载 JSON 和对应的 SDK 调用示例。</p>
+        </div>
+        <div>
+          <a className="btn" href="#tools">
+            工具目录
+          </a>
+          {canSubmit(me.role) && (
+            <button
+              className="btn primary"
+              type="button"
+              onClick={() => launch(demo ? 'stock-reader' : undefined, demo ? 'inventory.check' : undefined)}
+            >
+              配置并预检 <ArrowRight size={15} />
+            </button>
+          )}
+        </div>
+      </section>
       <div className="governance-grid">
         <section className="panel pad">
           <h2>
@@ -43,7 +68,7 @@ export function Settings() {
           </h2>
           <p className="subtext">
             {demo
-              ? '向本地示例账本提交 ¥5,000 退款。重试同一请求时请复用原幂等键。'
+              ? '订单示例向本地账本提交 ¥5,000 退款。重试同一请求时请复用原幂等键。'
               : snippet.label === 'MCP'
                 ? '使用绑定单个 Agent 的令牌启动只读 stdio 服务。'
                 : '将示例订单号替换为已授权的订单，使用操作员令牌发起只读查询。'}
@@ -80,7 +105,7 @@ export function Settings() {
               ['部署模式', me.mode === 'demo' ? '演示环境' : '自托管'],
               ['当前角色', roles[me.role]],
               ['业务连接', me.target === 'ledger' ? '本地账本' : me.target.split(':')[0].toUpperCase()],
-              ['规划器', me.remote_model ?? '本地分类器 v2'],
+              ['订单规划器', me.remote_model ?? '本地分类器 v2'],
               ['单点登录', me.sso ? 'OIDC 已配置' : '未配置'],
               ['执行器心跳', board.worker_seen ? clock(board.worker_seen, true) : '尚未接收'],
             ]}

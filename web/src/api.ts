@@ -29,6 +29,9 @@ const errors: Record<string, string> = {
   'simulation.no_receipt': '当前目标没有可模拟的写入回执。',
   'simulation.schema_changed': '工具定义已变更，无法复用旧快照。请重新执行原任务。',
   'simulation.limit': '预算超过当前 Agent 的授权上限。',
+  'runtime.preview_changed': '任务、授权或工具路由已变更。已阻止启动，请返回编辑并重新预检。',
+  'runtime.ambiguous_input': '选择的工具对同名字段有不同约束，请移除冲突的观察。',
+  'runtime.graph_scope': '一次会话最多使用 16 个工具，仅目标可以写入。',
   'runtime.session_missing': '没有找到这个会话，或无权访问。',
   'runtime.grant_conflict': '授权版本已更新，请重新载入并核对变更。',
   'runtime.schema_mismatch': '字段与工具声明不一致，请核对类型与范围。',
@@ -113,6 +116,7 @@ export async function request<T>(
   body?: unknown,
   key?: string,
   signal?: AbortSignal,
+  previewHash?: string,
 ): Promise<T> {
   const result = await fetch(path, {
     method,
@@ -120,6 +124,7 @@ export async function request<T>(
       ...headers(),
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(key ? { 'Idempotency-Key': key } : {}),
+      ...(previewHash !== undefined ? { 'X-Blackbox-Preview': previewHash } : {}),
     },
     credentials: 'same-origin',
     body: body === undefined ? undefined : JSON.stringify(body),

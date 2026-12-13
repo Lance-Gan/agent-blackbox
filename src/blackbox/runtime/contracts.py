@@ -170,6 +170,16 @@ class Catalog(Contract):
     suspended: bool
 
 
+def clean_message(value: str, limit: int) -> str:
+    """The archived form must be a valid input for a subsequent pinned submission."""
+    # Removing controls can join fragments of a redaction pattern. A replacement
+    # can also be longer than the original text. Reject an ambiguous envelope.
+    safe = scrub(scrub(value))
+    if not safe or len(safe) > limit or scrub(safe) != safe:
+        raise ValueError("Message is empty or exceeds its bounds after redaction")
+    return safe
+
+
 class SessionRequest(Contract):
     agent: Slug
     objective: str = Field(min_length=1, max_length=500)
@@ -184,7 +194,8 @@ class SessionRequest(Contract):
 
     @model_validator(mode="after")
     def valid(self) -> Self:
-        if not scrub(self.objective) or len(canonical(self.inputs).encode()) > 8192:
+        clean_message(self.objective, 500)
+        if len(canonical(self.inputs).encode()) > 8192:
             raise ValueError("Invalid objective or excessive input size")
         if (
             len(set(self.observations)) != len(self.observations)
@@ -197,6 +208,11 @@ class SessionRequest(Contract):
 class Choice(Contract):
     tool: ToolName
     rationale: str = Field(min_length=1, max_length=240)
+
+    @model_validator(mode="after")
+    def valid_explanation(self) -> Self:
+        clean_message(self.rationale, 240)
+        return self
 
 
 class Proposal(Choice):

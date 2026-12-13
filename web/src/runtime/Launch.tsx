@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { ArrowRight, ChevronRight, SlidersHorizontal, ShieldCheck, Workflow } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { PlanView, type LaunchPlan } from './PlanView'
+import { ArrowRight, ChevronRight, ScanLine, SlidersHorizontal, ShieldCheck, Workflow } from 'lucide-react'
 import { request, refresh } from '../api'
 import { Callout, ErrorNote, Loading, Modal, useAction, useWorkspace } from '../ui'
 import { areas, controllers, fields, graph, sessions, symbol, title, useCatalog, useStock } from './model'
@@ -10,6 +11,8 @@ import type {
   Port,
   RuntimeCatalog,
   RuntimeProfile,
+  SessionPreview,
+  SessionRequest,
   Stock,
   Values,
 } from '../../../sdk/typescript/src/runtime'
@@ -19,30 +22,54 @@ type LaunchProps = { close: () => void; agent?: string; tool?: string }
 export default function Launch(props: LaunchProps) {
   const catalog = useCatalog()
   const { create } = useWorkspace()
+  const [review, setReview] = useState<LaunchPlan>()
+  const formRef = useRef<HTMLDivElement>(null)
+  const back = useRef(false)
+  useLayoutEffect(() => {
+    if (review) back.current = true
+    else if (back.current) formRef.current?.querySelector<HTMLButtonElement>('[value="preview"]')?.focus()
+  }, [review])
   return (
     <Modal
-      title="发起 Agent 会话"
-      subtitle="明确目标、输入和预算。每一步都由运行时校验授权。"
+      title={review ? '执行预检' : '发起 Agent 会话'}
+      subtitle={
+        review
+          ? '仅解析授权与工具依赖，未调用工具或模型，未创建会话。'
+          : '明确目标、输入和预算。每一步都由运行时校验授权。'
+      }
       onClose={props.close}
       size="wide"
     >
-      <div className="modal-content launch-switch">
-        <div className="segmented task-mode" role="group" aria-label="任务类型">
-          <button type="button" aria-pressed="false" onClick={create}>
-            订单与退款
-          </button>
-          <button type="button" aria-pressed="true">
-            多步 Agent 会话
-          </button>
+      <div ref={formRef} hidden={!!review}>
+        <div className="modal-content launch-switch">
+          <div className="segmented task-mode" role="group" aria-label="任务类型">
+            <button type="button" aria-pressed="false" onClick={create}>
+              订单与退款
+            </button>
+            <button type="button" aria-pressed="true">
+              多步 Agent 会话
+            </button>
+          </div>
+          {catalog.error ? <ErrorNote error={catalog.error} /> : !catalog.data ? <Loading /> : null}
         </div>
-        {catalog.error ? <ErrorNote error={catalog.error} /> : !catalog.data ? <Loading /> : null}
+        {catalog.data && <SelectAgent {...props} catalog={catalog.data} showPlan={setReview} />}
       </div>
-      {catalog.data && <SelectAgent {...props} catalog={catalog.data} />}
+      {review && <PlanView review={review} close={props.close} edit={() => setReview(undefined)} />}
     </Modal>
   )
 }
 
-function SelectAgent({ close, agent, tool, catalog }: LaunchProps & { catalog: RuntimeCatalog }) {
+type PlanHandler = { showPlan: (plan: LaunchPlan) => void }
+
+function SelectAgent({
+  close,
+  agent,
+  tool,
+  catalog: latest,
+  showPlan,
+}: LaunchProps & { catalog: RuntimeCatalog } & PlanHandler) {
+  // Keep edits stable under stream updates. The server checks the current grant at preview and submit.
+  const [catalog] = useState(latest)
   const active = catalog.profiles.filter((p) => p.grant.enabled)
   const [name, setName] = useState(
     agent ?? active.find((p) => tool && p.grant.tools.includes(tool))?.agent ?? active[0]?.agent,
@@ -88,7 +115,7 @@ function SelectAgent({ close, agent, tool, catalog }: LaunchProps & { catalog: R
       {profile && target ? (
         <RequestForm
           key={profile.agent + target.name + profile.revision}
-          {...{ close, profile, target, options, catalog }}
+          {...{ close, profile, target, options, catalog, showPlan }}
         />
       ) : (
         <div className="modal-content">
@@ -106,21 +133,23 @@ function InputPort({
   name,
   port,
   stock,
+  native,
   value,
   onChange,
 }: {
   name: string
   port: Port
   stock?: Stock[]
+  native: boolean
   value: string
   onChange: (v: string) => void
 }) {
-  const label = fields[name] ?? name
+  const label = native ? (fields[name] ?? name) : name
   const choices = port.kind === 'boolean' ? ['true', 'false'] : port.choices
   return (
     <label>
       {label}
-      {name === 'sku' && stock?.length ? (
+      {name === 'sku' && stock?.length && stock.some((s) => s.sku === value) ? (
         <select required value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
           {stock.map((item) => (
             <option key={item.sku} value={item.sku}>
@@ -132,7 +161,7 @@ function InputPort({
         <select required value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
           {choices.map((item) => (
             <option key={item} value={item}>
-              {name === 'region'
+              {native && name === 'region'
                 ? (areas[item] ?? item)
                 : port.kind === 'boolean'
                   ? item === 'true'
@@ -164,16 +193,16 @@ function RequestForm({
   options,
   catalog,
   close,
+  showPlan,
 }: {
   profile: RuntimeProfile
   target: Manifest
   options: Manifest[]
   catalog: RuntimeCatalog
   close: () => void
-}) {
+} & PlanHandler) {
   const { board, notify, me } = useWorkspace()
   const { grant } = profile
-  const stock = useStock()
   const [values, setValues] = useState<Record<string, string>>({})
   const [objective, setObjective] = useState(
     target.name === 'inventory.reserve' ? '核对库存与配送成本，确认后为客户预留商品。' : target.description,
@@ -187,6 +216,10 @@ function RequestForm({
   const { act, error, busy } = useAction()
   const plan = graph([...extras, target.name], options)
   const required = graph([target.name], options)
+  const nativeInput = (name: string) =>
+    plan.tools.some((t) => t.driver === 'native' && t.inputs[name]?.source === null)
+  const nativeSKU = nativeInput('sku')
+  const stock = useStock(nativeSKU)
   const extraOptions = options.filter(
     (m) => m.effect === 'read' && !required.tools.some((t) => t.name === m.name),
   )
@@ -195,13 +228,17 @@ function RequestForm({
   if (grant.allow_sdk) models.push('sdk')
   const initial = (name: string, port: Port) =>
     values[name] ??
-    (name === 'sku' && stock.data?.length
+    (name === 'sku' && nativeSKU && stock.data?.length
       ? stock.data[0].sku
       : (port.choices[0] ??
-        (port.kind === 'boolean' ? 'false' : name === 'quantity' && me.mode === 'demo' ? '3' : '')))
+        (port.kind === 'boolean'
+          ? 'false'
+          : name === 'quantity' && nativeInput(name) && me.mode === 'demo'
+            ? '3'
+            : '')))
   const over = Number(steps) < required.tools.length || Number(units) < required.units
   const write = target.effect === 'write'
-  function start() {
+  function start(preview: boolean) {
     const inputs: Values = Object.fromEntries(
       plan.ports.map(([id, port]) => {
         const value = initial(id, port)
@@ -211,23 +248,26 @@ function RequestForm({
         ]
       }),
     )
+    const body: SessionRequest = {
+      agent: profile.agent,
+      model,
+      objective: objective.trim(),
+      inputs,
+      target: target.name,
+      observations: extras,
+      max_steps: Number(steps),
+      max_units: Number(units),
+      timeout_seconds: Number(timeout),
+    }
     void act(async () => {
-      const row = await request<AgentSession>(
-        sessions,
-        'POST',
-        {
-          agent: profile.agent,
-          model,
-          objective: objective.trim(),
-          inputs,
-          target: target.name,
-          observations: extras,
-          max_steps: Number(steps),
-          max_units: Number(units),
-          timeout_seconds: Number(timeout),
-        },
-        key,
-      )
+      if (preview) {
+        const data = await request<SessionPreview>(sessions + '/preview', 'POST', body)
+        // Never retain a raw credential-like string in the hidden editor after preview.
+        setObjective(data.request.objective)
+        showPlan({ data, key })
+        return
+      }
+      const row = await request<AgentSession>(sessions, 'POST', body, key)
       close()
       location.hash = 'agents/' + row.id
       notify('会话已创建')
@@ -238,7 +278,7 @@ function RequestForm({
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        start()
+        start((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'preview')
       }}
     >
       <div className="modal-content">
@@ -285,7 +325,8 @@ function RequestForm({
             <InputPort
               key={name}
               {...{ name, port }}
-              stock={stock.data}
+              stock={nativeSKU ? stock.data : undefined}
+              native={nativeInput(name)}
               value={initial(name, port)}
               onChange={(v) => setValues({ ...values, [name]: v })}
             />
@@ -375,14 +416,24 @@ function RequestForm({
         {over && (
           <Callout tone="warn">预算不足以完成目标。继续提交可验证平台在预算耗尽时的拦截行为。</Callout>
         )}
-        {!plan.valid && <Callout tone="danger">当前工具依赖不完整，请联系管理员检查授权。</Callout>}
+        {!plan.valid && <Callout tone="danger">{plan.reason}</Callout>}
         {error != null && <ErrorNote error={error} />}
       </div>
-      <footer className="modal-actions">
+      <footer className="modal-actions rt-launch-actions">
         <button type="button" className="btn" onClick={close}>
           取消
         </button>
         <button
+          type="submit"
+          value="preview"
+          className="btn"
+          disabled={!objective.trim() || !plan.valid || busy || board.policy.suspended}
+        >
+          <ScanLine size={15} /> 预检与接入
+        </button>
+        <button
+          type="submit"
+          value="start"
           className="btn primary"
           disabled={!objective.trim() || !plan.valid || busy || board.policy.suspended}
         >

@@ -11,7 +11,7 @@ import { money } from '../format'
 
 export const sessions = '/v1/runtime/sessions'
 export const useCatalog = () => useApi<RuntimeCatalog>('/v1/runtime/catalog')
-export const useStock = () => useApi<Stock[]>('/v1/runtime/inventory')
+export const useStock = (enabled = true) => useApi<Stock[]>('/v1/runtime/inventory', enabled)
 export const tools: Record<string, [string, LucideIcon, string]> = {
   'catalog.lookup': ['商品目录', PackageSearch, 'blue'],
   'inventory.check': ['库存查询', Boxes, 'violet'],
@@ -91,6 +91,7 @@ export function graph(targets: string[], manifest: Manifest[]) {
   const ordered = new Map<string, Manifest>(),
     visiting = new Set<string>()
   const ports = new Map<string, Port>()
+  let reason = '当前工具依赖不完整，请联系管理员检查授权。'
   const add = (name: string): boolean => {
     if (ordered.has(name)) return true
     const tool = manifest.find((item) => item.name === name)
@@ -99,15 +100,35 @@ export function graph(targets: string[], manifest: Manifest[]) {
     for (const [key, port] of Object.entries(tool.inputs)) {
       if (port.source) {
         if (!add(port.source)) return false
-      } else ports.set(key, port)
+        const parent = ordered.get(port.source)
+        if (parent?.effect !== 'read' || parent.outputs[port.field ?? key]?.kind !== port.kind) return false
+      } else {
+        const prior = ports.get(key)
+        if (
+          prior &&
+          (prior.kind !== port.kind ||
+            prior.minimum !== port.minimum ||
+            prior.maximum !== port.maximum ||
+            JSON.stringify(prior.choices) !== JSON.stringify(port.choices))
+        ) {
+          reason = '同名输入 ' + key + ' 的约束冲突，请移除冲突的观察。'
+          return false
+        }
+        ports.set(key, port)
+      }
     }
     visiting.delete(name)
     ordered.set(name, tool)
     return true
   }
-  const valid = targets.every(add)
+  let valid = targets.every(add)
+  if (valid && (ports.size > 24 || ordered.size > 16)) {
+    reason = '单次会话最多使用 16 个工具与 24 个输入字段，请减少可选观察。'
+    valid = false
+  }
   return {
     valid,
+    reason: valid ? undefined : reason,
     tools: [...ordered.values()],
     ports: [...ports.entries()],
     units: [...ordered.values()].reduce((a, t) => a + t.units, 0),

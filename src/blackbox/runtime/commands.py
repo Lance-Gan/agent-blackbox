@@ -18,6 +18,7 @@ from .contracts import (
     SessionPreview,
     SessionRequest,
     SessionView,
+    clean_message,
 )
 from .state import ACTIVE, State, describe, emit, finish, integrity, schedule
 
@@ -71,7 +72,7 @@ def current(session: Session, actor: Actor, role: Role, settings: Settings) -> N
 def scoped_request(actor: Actor, request: SessionRequest) -> SessionRequest:
     if actor.agent and actor.agent != request.agent:
         raise Problem("agent_scope", "Credential is bound to another agent", 403)
-    return request.model_copy(update={"objective": scrub(request.objective)})
+    return request.model_copy(update={"objective": clean_message(request.objective, 500)})
 
 
 def match_preview(expected: str | None, fingerprint: str) -> None:
@@ -342,7 +343,7 @@ class Runtime:
             row.review = {
                 **review,
                 "state": "approved" if approved else "rejected",
-                "comment": scrub(decision.comment),
+                "comment": scrub(scrub(decision.comment))[:300],
                 "reviewer": actor.subject,
                 "decided_at": now_ms(),
             }

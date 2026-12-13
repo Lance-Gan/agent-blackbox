@@ -618,17 +618,50 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 </span>
               </div>
               <div>
+                <Cpu />
+                <span>
+                  <strong>运行多步 Agent</strong>
+                  <p>
+                    在
+                    <a href="#tools" onClick={close}>
+                      工具中心
+                    </a>
+                    选择目标，用「预检与接入」查看首轮候选、审批要求和 SDK 示例。
+                  </p>
+                </span>
+              </div>
+              <div>
                 <ShieldCheck />
                 <span>
                   <strong>复核高风险操作</strong>
-                  <p>核对订单版本、累计金额及模拟余额后再作决定。审批通过后系统会再次校验。</p>
+                  <p>
+                    在
+                    <a href="#approvals" onClick={close}>
+                      审批中心
+                    </a>
+                    核对订单或库存版本、金额与模拟影响。审批通过后系统会再次校验。
+                  </p>
                 </span>
               </div>
               <div>
                 <Layers />
                 <span>
                   <strong>安全复测</strong>
-                  <p>从运行记录进入详情。拖动时间轴还原过去，或使用沙箱注入异常，原始账本不会被改动。</p>
+                  <p>
+                    在{' '}
+                    <a href="#time" onClick={close}>
+                      Time Machine
+                    </a>{' '}
+                    固定历史事件，到{' '}
+                    <a href="#simulation" onClick={close}>
+                      Simulation Lab
+                    </a>{' '}
+                    分支和注入故障，或将会话保存为
+                    <a href="#lab/sessions" onClick={close}>
+                      版本评估
+                    </a>
+                    用例。
+                  </p>
                 </span>
               </div>
               <div>

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..audit import event_body, record
 from ..config import Settings
-from ..domain import Data, Problem, Role, digest, now_ms, scrub
+from ..domain import Data, Problem, Role, digest, now_ms
 from ..identity import active_role
 from ..schema import AgentSession, Event, Tenant
 from . import sandbox
@@ -22,6 +22,7 @@ from .contracts import (
     SessionRequest,
     SessionSummary,
     SessionView,
+    clean_message,
 )
 
 ACTIVE = ("queued", "running", "retrying", "awaiting_input", "awaiting_approval")
@@ -328,7 +329,7 @@ class State:
         _, candidate = self.authorize(choice.tool, arguments)
         self.row.pending = Pending(
             tool=choice.tool,
-            rationale=scrub(choice.rationale) or "已选择授权操作",
+            rationale=clean_message(choice.rationale, 240),
             arguments=candidate.arguments,
             units=candidate.units,
             created_at=now_ms(),

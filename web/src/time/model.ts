@@ -128,7 +128,11 @@ export function sessionAt(session: AgentSession, history: AuditEvent[]): AgentSe
     }
     if (!activeSession(frame.status)) {
       frame.finished_at = event.at
-      if (frame.review?.state === 'pending')
+      if (
+        frame.status !== 'succeeded' &&
+        frame.step !== 'verify' &&
+        (frame.review?.state === 'pending' || frame.review?.state === 'approved')
+      )
         frame.review = {
           ...frame.review,
           state:

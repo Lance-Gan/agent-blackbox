@@ -11,7 +11,7 @@ test('capture access controls with isolated fixture identities only', async ({ p
       (process.env.BB_CAPTURE_ONLY && !process.env.BB_CAPTURE_ONLY.split(',').includes('settings')),
     ),
   )
-  await page.setViewportSize({ width: 1440, height: 1054 })
+  await page.setViewportSize({ width: 1440, height: 1250 })
   await page.goto('/')
   await page.getByRole('link', { name: '使用单点登录' }).click()
   await page.getByRole('button', { name: 'admin', exact: true }).click()

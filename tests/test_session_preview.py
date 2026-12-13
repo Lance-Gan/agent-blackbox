@@ -204,3 +204,36 @@ def test_external_routes_hide_secrets_pin_prices_and_allow_key_rotation(database
     h.runtime.settings = h.settings.model_copy(update={"runtime_tools_key": "new-key"})
     row, created = h.runtime.submit(h.operator, spec, "job", preview_hash=p.fingerprint)
     assert created and row.fingerprint == p.fingerprint
+
+
+def test_redaction_converges_before_pin_and_remains_inside_wire_contract(h):
+    broken = {**REQUEST, "objective": "tok\nen=VALUE alpha"}
+    preview = h.api.post(PREVIEW, headers=h.op_auth, json=broken).raise_for_status().json()
+    assert preview["request"]["objective"] == "[redacted] alpha"
+    headers = {**h.op_auth, "Idempotency-Key": "sanitized", HEADER: preview["fingerprint"]}
+    row = h.api.post(SESSIONS, headers=headers, json=preview["request"]).raise_for_status().json()
+    assert row["fingerprint"] == preview["fingerprint"]
+    before = snapshot(h)
+    too_long = {**REQUEST, "objective": "token=x " * 60}
+    assert h.api.post(PREVIEW, headers=h.op_auth, json=too_long).status_code == 422
+    assert (
+        h.api.post(
+            SESSIONS, headers={**h.op_auth, "Idempotency-Key": "oversize"}, json=too_long
+        ).status_code
+        == 422
+    )
+    assert snapshot(h) == before
+    sdk = h.submit(model="sdk")
+    url = SESSIONS + "/" + sdk.id + "/proposals"
+    candidate = sdk.candidates[0]
+    first = {"turn": sdk.turn, "tool": candidate.tool, "arguments": candidate.arguments}
+    assert (
+        h.api.post(url, headers=h.op_auth, json={**first, "rationale": "token=x " * 30}).status_code
+        == 422
+    )
+    ok = (
+        h.api.post(url, headers=h.op_auth, json={**first, "rationale": "tok\nen=VALUE ready"})
+        .raise_for_status()
+        .json()
+    )
+    assert ok["pending"]["rationale"] == "[redacted] ready"
