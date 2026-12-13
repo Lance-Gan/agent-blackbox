@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+from collections.abc import Callable
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import IO, Any, BinaryIO, cast
@@ -101,7 +102,12 @@ def _read_record(stream: BinaryIO, sequence: int) -> Data:
     return event
 
 
-def verify_export(path: Path | str, *, checkpoint: Path | str | None = None) -> Data:
+def verify_export(
+    path: Path | str,
+    *,
+    checkpoint: Path | str | None = None,
+    _visit: Callable[[Data], None] | None = None,
+) -> Data:
     """Check one complete NDJSON prefix, optionally pinning a separately held earlier head."""
     trusted = None
     if checkpoint is not None:
@@ -112,10 +118,15 @@ def verify_export(path: Path | str, *, checkpoint: Path | str | None = None) -> 
         trusted = _anchor(_parse(raw))
     with Path(path).open("rb") as stream:
         header = _anchor(_read_record(stream, 0))
-        return _verify_events(stream, header, trusted)
+        return _verify_events(stream, header, trusted, _visit)
 
 
-def _verify_events(stream: BinaryIO, header: Data, trusted: Data | None) -> Data:
+def _verify_events(
+    stream: BinaryIO,
+    header: Data,
+    trusted: Data | None,
+    visit: Callable[[Data], None] | None = None,
+) -> Data:
     """Continue from a parsed header on the same open file, without re-reading its path."""
     tenant, count = header["tenant"], header["sequence"]
     if trusted and (trusted["tenant"] != tenant or trusted["sequence"] > count):
@@ -126,6 +137,10 @@ def _verify_events(stream: BinaryIO, header: Data, trusted: Data | None) -> Data
         previous = _check_event(event, tenant, seq, previous)
         if trusted and seq == trusted["sequence"] and trusted["hash"] != previous:
             raise AuditIntegrityError("checkpoint_mismatch", seq)
+        # Internal evidence collectors must not publish anything until the entire
+        # stream and its trusted head have been checked.
+        if visit is not None:
+            visit(event)
     if previous != header["hash"] or stream.read(1):
         raise AuditIntegrityError("head_mismatch", count)
     return {

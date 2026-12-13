@@ -431,6 +431,8 @@ def check(directory: Path, python: Path, node: Path) -> None:
         )
         assert failed["gate"]["reasons"] == ["total_units"]
         assert cli("experiment", failed["id"], expected=3) == failed
+        (directory / "passed.json").write_text(json.dumps(finished))
+        (directory / "denied.json").write_text(json.dumps(failed))
         assert cli("inventory")[0]["available"] == 117
         print(
             "PASS · paired historical session evaluation, measured gate and failing CLI exit code"
@@ -576,6 +578,25 @@ def check(directory: Path, python: Path, node: Path) -> None:
     )
     assert checked["valid"] and checked["independently_pinned_through"] == exported["checked"]
     print("PASS · independent offline CLI verification after server shutdown")
+    base = ["history.ndjson", "--checkpoint", "anchor.json"]
+    passed = run(
+        str(python / "bin/blackbox"),
+        "experiment-check",
+        "passed.json",
+        *base,
+        "--id",
+        finished["id"],
+        "--dataset-hash",
+        finished["dataset_hash"],
+    )
+    assert passed["valid"] and passed["passed"] and passed["gate"] == finished["gate"]
+    unmet = cli("experiment-check", "denied.json", *base, expected=3)
+    assert unmet["valid"] and not unmet["passed"] and unmet["gate"] == failed["gate"]
+    forged = {**finished, "gate": {**finished["gate"], "passed": False}}
+    (directory / "changed.json").write_text(json.dumps(forged))
+    invalid = cli("experiment-check", "changed.json", *base, expected=2)
+    assert not invalid["valid"] and invalid["code"] == "experiment_hash_mismatch"
+    print("PASS · offline experiment verification distinguishes passed, unmet and invalid reports")
     # Only ephemeral test keys inside the temporary package consumer. Never use the user's agent.
     no_agent = {k: v for k, v in env.items() if k != "SSH_AUTH_SOCK"}
     subprocess.run(
@@ -621,6 +642,10 @@ def check(directory: Path, python: Path, node: Path) -> None:
         "anchor.json.sig",
     ]
     verified = run(*options)
+    signed_report = run(options[0], "experiment-check-signed", "passed.json", *options[2:])
+    assert (
+        signed_report["archive"]["signature_verified"] and signed_report["gate"] == finished["gate"]
+    )
     assert verified["signature_verified"] and verified["hash"] == exported["hash"]
     revoked = subprocess.run(
         [*options, "--revocations", "ephemeral.pub"],

@@ -60,6 +60,45 @@ blackbox --demo experiments
 - P95 按最邻近的上升秩计算，统计子任务从第一条事件到最后一条事件的墙钟时间，包含等待、租约重领和重试。最多八个样本时它等于最大值。执行单位是工具配置的计量值，不能作为实际账单或推理成本。
 - 提交事件固定实验指纹和数据集摘要。报告保留每条子任务 ID 与最终事件引用。`report_hash` 是去掉自身字段后对报告规范化 JSON 的 SHA-256。作为复验标识使用，单独的摘要不能证明作者身份。需要独立保全时请核对[租户审计链与签名](audit.md)。
 
+## 离线核验
+
+在最终报告中打开「离线核验」，下载报告，复制包含当前实验 ID 和数据集摘要的命令。说明页不自动读取租户历史。
+
+[![审计归档、独立信任与本地核验](images/trial-proof.png)](images/trial-proof.png)
+
+安装仓库中的 Python SDK。在有权读取整个工作区历史的受控机器上，将报告和归档保存在新的加密目录内。以下示例从 CLI 获取已结束且达标的报告，`TRIAL` 来自提交时保留的 ID。对于未达标报告，`experiment` 会正常输出 JSON 并返回 3。也可以直接使用界面下载的文件。
+
+```sh
+blackbox --demo experiment "$TRIAL" > "$TRIAL-report.json"
+blackbox --demo audit-export history.ndjson --checkpoint head.json
+```
+
+自托管环境用已配置 `BB_URL` 和 `BB_TOKEN` 的人员身份，省略 `--demo`。归档含全工作区明文，不能把它作为普通报告分享。按[审计保全流程](audit.md)独立核对归档链头，保存在独立权限域。归档必须覆盖所有分支的最终事件。以下命令可在断网、无令牌、无数据库的环境执行。`DATASET_HASH` 取自发布前约定的用例集，实验 ID 来自可信流水线或独立记录。
+
+```sh
+blackbox experiment-check "$TRIAL-report.json" history.ndjson \
+  --checkpoint head.json --id "$TRIAL" --dataset-hash "$DATASET_HASH"
+```
+
+若有独立签署者，改用下列命令。从可信渠道取得签署人、期望租户和最小归档序号。`allowed_signers` 和可选的撤销清单 `--revocations` 由核验人控制，签名覆盖归档第一行的原始字节。参见[签名与撤销](audit.md#4-独立签名与完整归档验签)。
+
+```sh
+blackbox experiment-check-signed "$TRIAL-report.json" history.ndjson \
+  --signature head.json.sig --allowed-signers allowed_signers \
+  --signer "$BB_AUDITOR" --tenant "$BB_EXPECTED_TENANT" --min-sequence "$MIN_SEQUENCE" \
+  --id "$TRIAL" --dataset-hash "$DATASET_HASH"
+```
+
+| CLI 退出码 | 解释 | 流水线处理 |
+| --- | --- | --- |
+| 0 | 证据有效，且满足门槛 | 继续其他验收 |
+| 3 | 证据有效，未达到门槛 | 按 `gate.reasons` 调查 |
+| 2 | 证据、输入、信任条件或文件读取错误 | 停止发布，核对归档与签署来源 |
+
+接入 Python 可用 `verify_experiment(report, archive, checkpoint=..., experiment_id=..., dataset_hash=...)`，或 `verify_signed_experiment`。调用方需要同时检查 `valid` 和 `passed`，异常时停止流水线。报告上限为 1 MiB，单条归档记录上限为 1 MiB，每个参与会话最多核对 4,096 个事件。ID 和数据集限制为可选参数。省略时，一份来自相同可信工作区的其他有效实验也可能通过检查。
+
+核验器在一次读取中检查总链、原会话的历史数据边界、分支输入摘要、子会话事件顺序、提议与观察的对应、重试与接管、类型敏感的输出断言、耗时、成本、门槛和报告所有字段。即使重新计算了 `report_hash`，改动门槛、分数或来源仍会被拒绝。与 `audit-check` 的旧前缀核对不同，实验要求链头精确覆盖本次归档。核验确认归档与结论的一致性，无法证明接入方提供的源数据真实、测试集足够代表生产流量或部署一定安全。[核验器实现](../sdk/python/src/blackbox_sdk/experiment.py) · [篡改与签名测试](../tests/test_experiment_proof.py)
+
 ## 开发接口
 
 | 操作 | REST | Python SDK | TypeScript SDK | CLI |

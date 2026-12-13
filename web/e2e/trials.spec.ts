@@ -70,6 +70,39 @@ test('a pinned read becomes paired regression evidence, with independent asserti
   expect(report.gate.candidate).toMatchObject({ total_units: 23, forbidden_calls: 0, recoveries: 1 })
   expect(report.report_hash).toMatch(/^[a-f0-9]{64}$/)
   await scan(page, 'trial-report')
+  const archiveRequests: string[] = []
+  page.on('request', (r) => {
+    if (/\/v1\/(?:events|audit)(?:$|[?\/])/.test(r.url())) archiveRequests.push(r.url())
+  })
+  await btn(page, '离线核验').click()
+  const verifier = page.getByRole('dialog', { name: '离线核验评估报告' })
+  const command = verifier.locator('.ev-command code').last()
+  await expect(verifier).toContainText('blackbox --demo audit-export history.ndjson --checkpoint head.json')
+  await expect(command).toHaveText(
+    'blackbox experiment-check ' +
+      report.id +
+      '-report.json history.ndjson --checkpoint head.json --id ' +
+      report.id +
+      ' --dataset-hash ' +
+      report.dataset_hash,
+  )
+  expect(await evidence(page, '下载报告')).toEqual(report)
+  await btn(page, '独立签名').click()
+  await expect(command).toContainText('experiment-check-signed')
+  await expect(command).toContainText(
+    '--min-sequence ' +
+      Math.max(
+        ...report.results.flatMap((r: (typeof report.results)[number]) => [
+          r.baseline.event.sequence,
+          r.candidate.event.sequence,
+        ]),
+      ),
+  )
+  await expect(command).not.toContainText(report.name)
+  await scan(page, 'trial-proof')
+  await fit(page)
+  await page.keyboard.press('Escape')
+  expect(archiveRequests).toEqual([])
   await fit(page)
   await btn(page, '候选未通过').click()
   await expect(page.locator('.ev-tr')).toHaveCount(0)

@@ -44,6 +44,8 @@ blackbox --demo audit-export history.ndjson --checkpoint head.json
 blackbox audit-check history.ndjson --checkpoint head.json
 ```
 
+会话评估结束后，可以分别使用 `verify_experiment` 和 `verify_signed_experiment` 重算门槛。离线 CLI 支持 `experiment-check report.json history.ndjson --checkpoint head.json` 和 `experiment-check-signed`。两者都要求精确匹配归档的可信链头。退出码 0 表示达标，3 表示证据有效但未达标，2 表示核验失败。发布检查应传入独立记录的 `--id` 与 `--dataset-hash`。详见[离线核验](../../docs/session-experiments.md#离线核验)。
+
 需要验证独立审核人签过名的归档时，使用 `blackbox audit-check-signed` 或 `verify_signed_export`。该模式需要本机安装支持 `-Y verify` 的 OpenSSH。审核人私钥不交给 SDK。参见[信任文件、签署和撤销流程](../../docs/audit.md#4-独立签名与完整归档验签)。
 
 ## 预览授权变化

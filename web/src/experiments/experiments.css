@@ -919,3 +919,122 @@
     display: none;
   }
 }
+
+.ev-proof :is(section, h3, p, small, code) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ev-proof {
+  gap: 20px;
+}
+.ev-proof-info,
+.ev-proof h3,
+.ev-command,
+.ev-proof-switch,
+.ev-proof-codes,
+.ev-proof-codes span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ev-proof-info {
+  padding: 14px 16px;
+  background: #f3f4ff;
+  border-radius: 10px;
+  flex-wrap: wrap;
+  color: #4338ad;
+}
+.ev-proof-info div {
+  flex: 1;
+  min-width: min(175px, 100%);
+  overflow-wrap: anywhere;
+}
+.ev-proof-info small {
+  margin-top: 5px;
+  display: block;
+  color: #565e7c;
+}
+.ev-proof section {
+  display: grid;
+  gap: 10px;
+}
+.ev-proof h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.ev-proof h3 > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 23px;
+  height: 23px;
+  color: var(--primary-hover);
+  border-radius: 50%;
+  background: #eef0ff;
+  font-size: 12px;
+}
+.ev-proof p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.68;
+}
+.ev-command {
+  background: #151a2c;
+  color: #e5eaff;
+  border-radius: 9px;
+  padding: 11px 12px 11px 16px;
+  align-items: flex-start;
+}
+.ev-command code {
+  flex: 1;
+  font-size: 12px;
+  line-height: 1.7;
+  color: inherit;
+  white-space: pre-wrap;
+}
+.ev-command .icon-button {
+  color: #cdd3f5;
+  flex: none;
+}
+.ev-command .icon-button:hover {
+  color: white;
+  background: #343e5c;
+}
+.ev-proof-switch,
+.ev-proof-codes {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ev-proof-switch [aria-pressed='true'] {
+  color: var(--primary-hover);
+  border-color: #b5b0ff;
+  background: #f2f1ff;
+}
+.ev-proof-codes span {
+  font-size: 12px;
+  gap: 5px;
+  color: #525972;
+  background: #f4f5f9;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.ev-proof-codes span:first-child {
+  color: var(--green);
+  background: #e9f9f2;
+}
+@media (max-width: 460px) {
+  .ev-proof-info > svg {
+    display: none;
+  }
+  .ev-proof-info div {
+    min-width: 100%;
+  }
+  .ev-proof-codes {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .ev-proof-switch .btn {
+    padding-inline: 8px;
+  }
+}

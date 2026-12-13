@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 from .audit import (
@@ -34,6 +35,7 @@ def verify_signed_export(
     signature: Path | str,
     min_sequence: int = 0,
     revocations: Path | str | None = None,
+    _visit: Callable[[Data], None] | None = None,
 ) -> Data:
     """Verify the detached signature, expected scope and every byte of the event chain.
 
@@ -85,7 +87,7 @@ def verify_signed_export(
             raise AuditIntegrityError("unexpected_tenant")
         if header["sequence"] < min_sequence:
             raise AuditIntegrityError("checkpoint_too_old")
-        result = _verify_events(stream, header, header)
+        result = _verify_events(stream, header, header, _visit)
     return {
         **result,
         "signature_verified": True,

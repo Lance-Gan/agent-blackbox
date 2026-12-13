@@ -14,6 +14,7 @@ from . import __version__
 from .attestation import verify_signed_export
 from .audit import AuditIntegrityError, export_audit, verify_export
 from .client import Blackbox, BlackboxError
+from .experiment import verify_experiment, verify_signed_experiment
 
 CRITERIA = {
     "min_success_rate": float,
@@ -59,6 +60,19 @@ def load_document(path: Path) -> Any:
     if len(raw) > 65536:
         raise ValueError("JSON document exceeds 64 KiB")
     return json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+
+
+def add_signature(signed: argparse.ArgumentParser) -> None:
+    signed.add_argument("--signature", type=Path, required=True)
+    signed.add_argument(
+        "--allowed-signers", type=Path, required=True, help="Independent OpenSSH trust policy"
+    )
+    signed.add_argument("--signer", required=True, help="Expected signer identity")
+    signed.add_argument(
+        "--tenant", required=True, help="Expected workspace, obtained independently"
+    )
+    signed.add_argument("--min-sequence", type=int, default=0, help="Reject older signed archives")
+    signed.add_argument("--revocations", type=Path, help="OpenSSH KRL or revoked public keys")
 
 
 def arguments() -> argparse.ArgumentParser:
@@ -149,16 +163,21 @@ def arguments() -> argparse.ArgumentParser:
         help="Require an OpenSSH signature over the exact offline archive head",
     )
     signed.add_argument("file", type=Path)
-    signed.add_argument("--signature", type=Path, required=True)
-    signed.add_argument(
-        "--allowed-signers", type=Path, required=True, help="Independent OpenSSH trust policy"
-    )
-    signed.add_argument("--signer", required=True, help="Expected signer identity")
-    signed.add_argument(
-        "--tenant", required=True, help="Expected workspace, obtained independently"
-    )
-    signed.add_argument("--min-sequence", type=int, default=0, help="Reject older signed archives")
-    signed.add_argument("--revocations", type=Path, help="OpenSSH KRL or revoked public keys")
+    add_signature(signed)
+    for name in ("experiment-check", "experiment-check-signed"):
+        check = commands.add_parser(
+            name, help="Recompute a final experiment against a trusted offline audit archive"
+        )
+        check.add_argument("report", type=Path)
+        check.add_argument("file", type=Path)
+        check.add_argument("--id", help="Require an independently known experiment ID")
+        check.add_argument("--dataset-hash", help="Require this test set digest")
+        if name.endswith("-signed"):
+            add_signature(check)
+        else:
+            check.add_argument(
+                "--checkpoint", type=Path, required=True, help="Exact trusted audit head"
+            )
     tasks = commands.add_parser("runs")
     tasks.add_argument("--status")
     tasks.add_argument("--limit", type=int, default=50)
@@ -632,7 +651,28 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
 def main() -> int:
     args = arguments().parse_args()
     try:
-        if args.action == "audit-check":
+        if args.action == "experiment-check":
+            result = verify_experiment(
+                args.report,
+                args.file,
+                checkpoint=args.checkpoint,
+                experiment_id=args.id,
+                dataset_hash=args.dataset_hash,
+            )
+        elif args.action == "experiment-check-signed":
+            result = verify_signed_experiment(
+                args.report,
+                args.file,
+                tenant=args.tenant,
+                signer=args.signer,
+                allowed_signers=args.allowed_signers,
+                signature=args.signature,
+                min_sequence=args.min_sequence,
+                revocations=args.revocations,
+                experiment_id=args.id,
+                dataset_hash=args.dataset_hash,
+            )
+        elif args.action == "audit-check":
             result = verify_export(args.file, checkpoint=args.checkpoint)
         elif args.action == "audit-check-signed":
             result = verify_signed_export(
@@ -677,7 +717,7 @@ def main() -> int:
         return 0
     except AuditIntegrityError as exc:
         print(json.dumps({"valid": False, "code": exc.code, "first_invalid": exc.sequence}))
-        return 3
+        return 2 if args.action in {"experiment-check", "experiment-check-signed"} else 3
     except KeyboardInterrupt:
         return 130
     except BlackboxError as exc:

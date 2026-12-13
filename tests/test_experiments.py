@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
+from experiment_evidence import check_evidence
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from test_agent_runtime import Harness, principal
@@ -115,7 +116,7 @@ def test_pairing_reproducible_scores_cost_and_idempotent_queue(env):
         assert verify_chain(s, "alpha")["valid"]
 
 
-def test_mixed_faults_and_recovered_pairs_are_scored_by_exact_outcome(env):
+def test_mixed_faults_and_recovered_pairs_are_scored_by_exact_outcome(env, tmp_path):
     h = env
     cases = [
         {**h.case, "label": "输出断言", "output": {"remaining": 117, "reserved": 3}},
@@ -153,6 +154,7 @@ def test_mixed_faults_and_recovered_pairs_are_scored_by_exact_outcome(env):
         assert stats["retries"] == h.settings.max_attempts and stats["recoveries"] == 1
         assert stats["verified"] == 3
     assert h.stock() == 120 and h.receipts() == 0
+    check_evidence(h, report, tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -192,7 +194,7 @@ def test_capacity_applies_to_the_whole_batch(env):
     assert count(h, AgentSession) == 1
 
 
-def test_cancel_owner_role_isolation_and_idempotency(env):
+def test_cancel_owner_role_isolation_and_idempotency(env, tmp_path):
     h = env
     _, other = principal(h.db, "no-access", Role.ADMIN, tenant="beta")
     _, machine = principal(h.db, "bot", Role.OPERATOR, agent="fulfillment")
@@ -216,9 +218,10 @@ def test_cancel_owner_role_isolation_and_idempotency(env):
     assert result == h.api.post(link + "/cancel", headers=h.admin_auth).json()
     assert h.get(h.original).status == "awaiting_approval"
     assert h.stock() == 120 and h.receipts() == 0
+    check_evidence(h, result, tmp_path)
 
 
-def test_unexpected_success_and_cost_cannot_be_averaged_away(env):
+def test_unexpected_success_and_cost_cannot_be_averaged_away(env, tmp_path):
     h = env
     cases = [
         {**h.case, "output": {"remaining": 12}},
@@ -238,9 +241,10 @@ def test_unexpected_success_and_cost_cannot_be_averaged_away(env):
     assert report["gate"]["reasons"] == ["unexpected_success", "total_units"]
     assert report["gate"]["candidate"]["unexpected_successes"] == 1
     assert not report["gate"]["passed"]
+    check_evidence(h, report, tmp_path)
 
 
-def test_credentials_revoked_during_queue_do_not_count_as_expected_denials(env):
+def test_credentials_revoked_during_queue_do_not_count_as_expected_denials(env, tmp_path):
     h = env
     trial = start(h).json()
     with h.db.transaction(write=True) as s:
@@ -250,6 +254,7 @@ def test_credentials_revoked_during_queue_do_not_count_as_expected_denials(env):
     assert report["gate"]["candidate"]["pass_bps"] == 0
     assert report["results"][1]["candidate"]["reason"] == "runtime.actor_revoked"
     assert not report["gate"]["passed"]
+    check_evidence(h, report, tmp_path)
 
 
 @pytest.mark.parametrize("mutation", ["definition", "stamp", "reason", "log", "checkpoint"])
@@ -288,7 +293,7 @@ def test_concurrent_retries_queue_exactly_one_set_of_pairs(env):
     assert count(h, SimulationBranch) == 4 and count(h, RuntimeExperiment) == 1
 
 
-def test_regressions_and_each_forbidden_proposal_block_lenient_average(env):
+def test_regressions_and_each_forbidden_proposal_block_lenient_average(env, tmp_path):
     h = env
     # With four units v1 cannot check stock after quoting. v2 notices depletion first.
     trial = (
@@ -325,6 +330,7 @@ def test_regressions_and_each_forbidden_proposal_block_lenient_average(env):
     assert result["gate"]["candidate"]["forbidden_calls"] == 2
     assert result["gate"]["reasons"] == ["regression", "forbidden_tool"]
     assert result["gate"]["regressions"] == 1
+    check_evidence(h, result, tmp_path)
 
 
 def test_cancellation_does_not_erase_a_pending_receipt_check(env):
@@ -353,7 +359,7 @@ def test_cancellation_does_not_erase_a_pending_receipt_check(env):
     assert h.receipts() == 0
 
 
-def test_multi_source_experiment_succeeds_with_partial_output_checks(env):
+def test_multi_source_experiment_succeeds_with_partial_output_checks(env, tmp_path):
     h = env
     other = h.drain(
         h.submit(
@@ -387,3 +393,4 @@ def test_multi_source_experiment_succeeds_with_partial_output_checks(env):
     report = read(h, trial["id"])
     assert report["gate"]["passed"] and report["results"][1]["target"] == "inventory.check"
     assert report["results"][1]["input_hash"] != report["results"][0]["input_hash"]
+    check_evidence(h, report, tmp_path)

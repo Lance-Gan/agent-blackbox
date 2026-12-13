@@ -67,6 +67,10 @@ blackbox audit-check-signed history.ndjson \
 
 Python 可直接调用 `blackbox_sdk.verify_signed_export`。参数与 CLI 对应，连字符改为下划线。参见[归档测试](../tests/test_audit_export.py)与[安装后验证](../scripts/check_clients.py)。
 
+## 用归档核验会话评估
+
+选择一份已经完成的[会话实验报告](session-experiments.md#离线核验)。使用 `experiment-check` 或 `experiment-check-signed` 结合精确链头，可在没有运行服务和令牌时重算报告。只持有单条会话的导出或审计日志某一页时无法完成此项核验。
+
 ## 文件格式
 
 首行为 `agent-blackbox-audit-v1` 格式的元数据。之后每行包含一个事件。UTF-8 编码，逐行以 LF 结束。对事件去除 `hash` 字段后执行以下运算。

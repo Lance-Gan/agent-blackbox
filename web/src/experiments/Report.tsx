@@ -42,6 +42,7 @@ import {
   useAction,
   useWorkspace,
 } from '../ui'
+import { Verification } from './Verification'
 import { endpoint, expected, home, percent, summarize, why } from './model'
 
 const changeNames = { pending: '等待结果', regression: '退步', improved: '改善', unchanged: '持平' }
@@ -397,6 +398,7 @@ export default function Report({ row }: { row: RuntimeExperimentReport }) {
             复验证据
           </h2>
           <span className="spacer" />
+          <Verification row={row} />
           <a className="text-button" href="#audit">
             审计链 · #{row.event.sequence}
             <SquareArrowOutUpRight size={13} />
