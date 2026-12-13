@@ -55,7 +55,7 @@ def fixtures(keys, calls):
     async def select_action(request: Request):
         # A deterministic protocol fixture. This never calls a paid model.
         body = await request.json()
-        assert body["model"] == "fixture-router" and body["store"] is False
+        assert body["model"] in {"fixture-router", "fixture-candidate"} and body["store"] is False
         assert body["tools"][0]["strict"] and body["tool_choice"]["name"] == "select_tool"
         assert body["parallel_tool_calls"] is False
         context = json.loads(body["input"])
@@ -160,6 +160,12 @@ def exercise():
             "BB_RUNTIME_MCP_URL": endpoint + "/mcp",
             "BB_RUNTIME_MCP_TOOLS": json.dumps([rate]),
             "BB_RUNTIME_MODEL_ENABLED": "true",
+            "BB_RUNTIME_REMOTE_BENCHMARKS": "true",
+            "BB_CANDIDATE_MODEL": "fixture-candidate",
+            "BB_INPUT_PRICE_PER_MILLION": "1",
+            "BB_OUTPUT_PRICE_PER_MILLION": "2",
+            "BB_CANDIDATE_INPUT_PRICE_PER_MILLION": "2",
+            "BB_CANDIDATE_OUTPUT_PRICE_PER_MILLION": "3",
             "BB_MODEL_URL": endpoint + "/responses",
             "BB_MODEL_NAME": "fixture-router",
             "BB_TICK_MS": "35",
@@ -228,6 +234,41 @@ def exercise():
         report = admin.wait_experiment(trial["id"], interval=0.05, timeout=30)
         assert report["gate"]["passed"] and report["completed"] == 4
         assert before == calls and admin.verify_audit()["valid"]
+        decisions = admin.session_decisions(job["id"])
+        assert (
+            len(decisions["points"]) == 2
+            and decisions["remote"]["candidate"] == "fixture-candidate"
+        )
+        paired = {
+            "name": "Evaluate without re-invoking CRM or MCP",
+            "mode": "remote",
+            "max_cost_microusd": 480,
+            "max_tokens": 208,
+            "cases": [
+                {"source": job["id"], "event": p["event"], "expected": p["original"]}
+                for p in decisions["points"]
+            ],
+        }
+        review = admin.preview_benchmark(paired)
+        assert calls == before and review["model_requests"] == 4
+        assert "customer-42" not in review["requests"][1]["input"]
+        submitted = admin.start_benchmark(
+            paired, key="decision", preview_hash=review["preview_hash"], allow_remote=True
+        )
+        comparison = admin.wait_benchmark(submitted["id"], interval=0.05, timeout=20)
+        assert comparison["gate"]["passed"] and comparison["completed"] == 4, comparison["error"]
+        assert comparison["gate"]["candidate"]["estimated_cost_usd"] == 0.00048
+        assert comparison["gate"]["candidate"]["total_tokens"] == 208
+        assert calls - before == Counter(http=4, responses=4), calls
+        assert (
+            admin.start_benchmark(
+                paired, key="decision", preview_hash=review["preview_hash"], allow_remote=True
+            )
+            == comparison
+        )
+        assert calls - before == Counter(http=4, responses=4) and admin.verify_audit()["valid"]
+        assert all(secret not in json.dumps(comparison) for secret in (*keys.values(), endpoint))
+        assert admin.get_session(job["id"]) == result
         print(
             json.dumps(
                 {
@@ -237,6 +278,9 @@ def exercise():
                     "output": result["result"],
                     "units": result["spent"],
                     "paired_branches": report["completed"],
+                    "decision_predictions": comparison["completed"],
+                    "decision_tool_calls": 0,
+                    "candidate_tokens": comparison["gate"]["candidate"]["total_tokens"],
                     "sandbox_egress": 0,
                     "report_hash": report["report_hash"],
                 }

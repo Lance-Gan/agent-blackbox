@@ -1,0 +1,71 @@
+# 在同一个历史节点比较工具选择
+
+一笔预留申请查到商品之后，可以先看库存，也可以先问运费。将这一步交给两个版本，给它们相同的候选菜单和已有观察，检查各自下一步会选什么。后续每一题独立使用当时的真实观察。即使某一方选错，也不会改变下一题的输入。
+
+| 验证目标 | 入口 | 实际执行范围 |
+| --- | --- | --- |
+| 在固定上下文里检查一次选择 | 本页的模型对照 | 两个本地策略，或显式授权的两个远程模型。只做提议，不调用业务工具 |
+| 比较完整路径、消耗、故障与接管 | [会话回归](session-experiments.md) | 本地 v1 与 v2 规划，使用历史读取和沙箱回执 |
+| 改变一笔交易的策略或状态 | [Simulation Lab](simulation-lab.md) | 隔离分支，无企业写入或模型调用 |
+| 比较退款规划与发布条件 | [订单评估](evaluations.md) | 订单专用评估与单独的远程发布设置 |
+
+## 从一笔预留开始
+
+启动[本地演示](../README.md#快速启动)，安装 Python SDK。创建一笔库存充足的预留，等待审批即可，无需批准。用获得的会话 ID 设置 `SESSION`。
+
+```sh
+blackbox --demo session-start examples/runtime/reserve.json --key decision-demo-1 --wait
+blackbox --demo session-decisions "$SESSION"
+python examples/runtime/decisions.py "$SESSION" > decisions.json
+blackbox --demo benchmark-preview decisions.json > reviewed.json
+```
+
+[生成脚本](../examples/runtime/decisions.py)只发 GET 请求，默认把前八次提议当作标签草稿。**历史选择可能有误。** 人工核对或修改每项 `expected`，按需增加 `forbidden`。改过文件后重新预览。检查 `reviewed.json` 中的 `requests`、`route`、`model_requests` 及 `samples`。本地模式的远程请求数为 0。将确认过的 `preview_hash` 赋给 `PLAN_HASH`。
+
+```sh
+blackbox --demo benchmark-start decisions.json --preview-hash "$PLAN_HASH" --key compare-1 --wait
+blackbox --demo benchmarks
+blackbox --demo benchmark "$JOB" --wait
+```
+
+默认演示由库存优先的 v2 提交。在四个节点上，v1 预期符合 3 项，v2 符合 4 项。第二题两方均只知道商品目录的返回值，v1 选择运费试算，v2 选择库存查询。最后一题的预留选择只计入评分，不新增审批、回执或账本记录。将第二题预期改成 `delivery.quote`，再次预览，使用新指纹和新请求键，可以看到候选退步。已完成且未通过、已取消或失败的任务使 CLI 返回 3。仅排队成功时没有最终结论。
+
+## 如何读一项对照
+
+每个用例只有 `source`、`event`、`expected` 与可选 `forbidden`。`event` 必须对应同一工作区下该会话的 `runtime.proposed` 事件序号和哈希。每批 1–8 个不同的节点，可以来自不同会话。服务端校验原始配置、当前授权、事件链和历史观察，只使用该提议前已完成的读取。预期可以是当前可执行的工具名或 `stop`。禁用项必须出现在该题候选中，且不能与预期冲突。
+
+- `requests` 展示两个版本共享的请求体，调用时分别添加已声明的 `model` 字段。远程请求仅使用任务目标、目标工具、当前可见菜单及参数、已取得的输出与固定的函数契约。原提议、后续输出、断言、禁用列表与审批内容不会作为评分提示发送。上下文上限 16 KiB。
+- `dataset_hash` 标识题目、标签、输入摘要与来源指纹。`preview_hash` 额外绑定部署路由、两个版本、费率、门槛、提交主体和工作区。提交前任一条件发生变更时必须重新预览。重试同一次提交使用原键、原输入和原指纹。
+- 每题的基线和候选依次打分。模型错误、选错工具、命中禁用清单或被运行时预算与写入规则拒绝时，该次选择不通过。审核者可复查各节点的候选、耗时和输出。`stop` 只有在标签明确要求停止时才正确。拒绝、无效结构或多提议都不会被当作主动停止。
+- `min_pass_bps` 为候选最低通过率，10000 表示全部通过。任一方模型出错、候选违规或出现基线通过但候选失败的节点，均阻止通过。可以额外限制候选单次预测的 `max_p95_ms`、候选总 `max_tokens` 和 `max_cost_microusd`。最后一项以百万分之一美元为单位。未提供完整用量或费率时估算显示为空，相应的门槛检查失败。
+- 预测延迟只测选择器调用，不包括队列等待、审批或工具执行。样本不超过八个时 P95 就是最大值。用量由上游报告，金额按部署配置的每百万输入与输出 token 单价估算。费用门槛在比较结束后判定，不能用来限制已发出请求的实际账单。门槛通过不会修改在线路由。
+
+## 显式启用远程版本对照
+
+仅在已获数据处理授权的独立自托管环境启用。默认关闭。按[远程选择器](agent-runtime.md#远程选择器)配置 Responses 兼容的固定 HTTPS 目标、工作区以及执行器密钥。额外配置 `BB_CANDIDATE_MODEL`，与 `BB_MODEL_NAME` 使用两个不同的版本标识，同时设置 `BB_RUNTIME_REMOTE_BENCHMARKS=true`。如有价格门槛，请同时配置 `BB_INPUT_PRICE_PER_MILLION`、`BB_OUTPUT_PRICE_PER_MILLION`、`BB_CANDIDATE_INPUT_PRICE_PER_MILLION`、`BB_CANDIDATE_OUTPUT_PRICE_PER_MILLION`。零费率会被视为单价未知。平台固定请求的模型 ID，无法证明上游别名一直指向同一组权重。
+
+1. 使用未绑定单个 Agent 的管理员身份，确认源 Agent 的授权在原会话创建时已经启用 `allow_remote`，并且之后未变更。跨工作区、沙箱来源、只允许本地规划的来源以及普通操作员的远程请求均拒绝。
+2. 将用例集的 `mode` 显式改成 `remote`，在受控环境运行 `blackbox benchmark-preview decisions.json`。该操作不发送模型请求。逐项审核可能包含业务信息的输入。未确认数据处理安排时保留本地模式。
+3. 运行 `blackbox benchmark-start decisions.json --key remote-1 --preview-hash "$PLAN_HASH" --allow-remote --wait`。最多 16 次模型请求。操作人授权、路由、费率、输入与工作区暂停状态在请求前及记录结果前复查。
+4. 可用 `blackbox benchmark-cancel "$JOB"` 停止后续预测。已开始的请求可能已经产生费用，迟到结果会被丢弃。若执行器在发送边界失联，标记 `benchmark.dispatch_unknown`，不自动重复请求。运营人员需按上游账单或日志核对后自行决定是否用新键重测。
+
+## 接口
+
+| 操作 | REST | Python | TypeScript |
+| --- | --- | --- | --- |
+| 历史提议 | `GET /v1/runtime/sessions/{id}/decisions` | `session_decisions` | `sessionDecisions` |
+| 输入预览 | `POST /v1/runtime/benchmarks/preview` | `preview_benchmark` | `previewBenchmark` |
+| 提交 | `POST /v1/runtime/benchmarks` | `start_benchmark` | `startBenchmark` |
+| 列表 | `GET /v1/runtime/benchmarks` | `benchmarks` | `benchmarks` |
+| 查看与等待 | `GET /v1/runtime/benchmarks/{id}` | `benchmark`、`wait_benchmark` | `benchmark`、`waitBenchmark` |
+| 取消 | `POST /v1/runtime/benchmarks/{id}/cancel` | `cancel_benchmark` | `cancelBenchmark` |
+
+```python
+preview = bb.preview_benchmark(spec)
+assert preview["model_requests"] == 0
+job = bb.start_benchmark(spec, preview_hash=preview["preview_hash"], key="decision-1")
+report = bb.wait_benchmark(job["id"])
+assert report["status"] == "completed" and report["gate"]["passed"]
+```
+
+[独立进程 HTTPS 与 MCP 演练](../scripts/runtime_drill.py)使用本地测试服务验证字段、凭证及实际网络请求数。[故障实验](../scripts/compose_drill.py)终止已取得首个租约的本地执行器，再检查接管和去重。[测试](../tests/test_tool_benchmarks.py)覆盖错误版本、边界切换、撤销、未知费用和丢失的远程回应。

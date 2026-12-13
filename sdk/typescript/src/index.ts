@@ -6,6 +6,8 @@ import type { OrderScenario, SessionScenario, OrderPreview, Branch, BranchDetail
 export type * from './simulation.js'
 import type { RuntimeExperimentSpec, RuntimeExperimentSummary, RuntimeExperimentReport } from './experiments.js'
 export type * from './experiments.js'
+import type { BenchmarkSpec, BenchmarkPreview, BenchmarkSummary, BenchmarkReport, DecisionSource } from './benchmarks.js'
+export type * from './benchmarks.js'
 
 export { verifyWebhook, WebhookError, type VerifiedWebhook, type WebhookOptions } from './webhook.js'
 
@@ -369,6 +371,16 @@ function scenarioBody(scenario: OrderScenario | SessionScenario) {
   return {...scenario, event: observation(scenario.event).snapshot_event}
 }
 
+function benchmarkBody(spec: BenchmarkSpec) {
+  if (!Array.isArray(spec.cases) || spec.cases.length < 1 || spec.cases.length > 8)
+    throw new TypeError('Provide between one and eight decision points')
+  const cases = spec.cases.map(c => {
+    if (!c.event) throw new TypeError('Select a verified tool decision')
+    return { ...c, event: observation(c.event).snapshot_event, source: resource(c.source) }
+  })
+  return { ...spec, cases }
+}
+
 function resource(value: string) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(value))
     throw new TypeError('Invalid resource ID')
@@ -666,6 +678,45 @@ export class Blackbox {
       const state=await this.branch(child,combined)
       if(!['queued','running','retrying'].includes(state.status)) return state
       await pause(intervalMs,combined)
+    }
+  }
+  sessionDecisions(id: string) {
+    return this.#request<DecisionSource>('/runtime/sessions/' + resource(id) + '/decisions')
+  }
+  previewBenchmark(spec: BenchmarkSpec) {
+    return this.#request<BenchmarkPreview>('/runtime/benchmarks/preview', 'POST', benchmarkBody(spec))
+  }
+  startBenchmark(spec: BenchmarkSpec, { previewHash, key, allowRemote = false }: {
+    previewHash: string; key: string; allowRemote?: boolean
+  }) {
+    if (typeof previewHash !== 'string' || !/^[0-9a-f]{64}$/.test(previewHash))
+      throw new TypeError('Review and pin a benchmark preview')
+    if (allowRemote !== (spec.mode === 'remote'))
+      throw new TypeError('Explicit allowRemote must match the reviewed model mode')
+    return this.#request<BenchmarkReport>('/runtime/benchmarks', 'POST', {
+      spec: benchmarkBody(spec), preview_hash: previewHash, allow_remote: allowRemote,
+    }, requestKey(key))
+  }
+  benchmarks({ limit = 20, offset = 0 }: { limit?: number; offset?: number } = {}) {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+    return this.#request<BenchmarkSummary[]>('/runtime/benchmarks?' + query)
+  }
+  benchmark(id: string, signal?: AbortSignal) {
+    return this.#request<BenchmarkReport>('/runtime/benchmarks/' + resource(id), 'GET', undefined, undefined, signal)
+  }
+  cancelBenchmark(id: string) {
+    return this.#request<BenchmarkReport>('/runtime/benchmarks/' + resource(id) + '/cancel', 'POST')
+  }
+  async waitBenchmark(id: string, {timeoutMs = 360_000, intervalMs = 500, signal}: {timeoutMs?: number; intervalMs?: number; signal?: AbortSignal} = {}) {
+    if (!Number.isFinite(timeoutMs) || !Number.isFinite(intervalMs) || timeoutMs <= 0 || intervalMs <= 0)
+      throw new RangeError('Positive timeout and interval required')
+    const timeout = AbortSignal.timeout(timeoutMs)
+    const combined = signal ? AbortSignal.any([timeout, signal]) : timeout
+    while (true) {
+      combined.throwIfAborted()
+      const state = await this.benchmark(id, combined)
+      if (['completed', 'cancelled', 'failed'].includes(state.status)) return state
+      await pause(intervalMs, combined)
     }
   }
   startExperiment(spec: RuntimeExperimentSpec, { key }: { key: string }) {

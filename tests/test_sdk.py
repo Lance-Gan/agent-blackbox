@@ -145,3 +145,42 @@ def test_preview_hash_checked_before_io_and_never_reused(monkeypatch):
         (client.base_url + "/v1/runtime/sessions", None, b"{}"),
         (client.base_url + "/v1/runtime/sessions/ses_42/reconcile", None, None),
     ]
+
+
+def test_benchmark_clients_do_not_infer_egress_consent_or_transmit_nested_evidence(monkeypatch):
+    client = Blackbox(demo=True)
+    sent = []
+
+    def call(*args):
+        sent.append(args)
+        return {"id": "bench_1", "status": "sending" if len(sent) < 4 else "completed"}
+
+    monkeypatch.setattr(client, "_request", call)
+    point = {"sequence": 3, "hash": "1" * 64}
+    case = {
+        "source": "ses_1",
+        "event": {**point, "data": {"discard": True}},
+        "expected": "catalog.lookup",
+    }
+    spec = {"name": "trial", "cases": [case], "mode": "remote"}
+    options = {"key": "pinned", "preview_hash": "a" * 64}
+    with pytest.raises(ValueError):
+        client.start_benchmark(spec, **options)
+    with pytest.raises(ValueError):
+        client.start_benchmark(spec, preview_hash="", key="a", allow_remote=True)
+    with pytest.raises(ValueError):
+        client.start_benchmark(spec, **options, allow_remote=1)
+    with pytest.raises(ValueError):
+        client.preview_benchmark({"cases": []})
+    with pytest.raises(ValueError):
+        client.session_decisions("../other")
+    with pytest.raises(ValueError):
+        client.wait_benchmark("bench_1", timeout=float("nan"))
+    assert not sent
+    client.preview_benchmark(spec)
+    job = client.start_benchmark(spec, **options, allow_remote=True)
+    assert sent[0][2]["cases"][0]["event"] == point and sent[1][2]["spec"] == sent[0][2]
+    assert sent[1][2]["allow_remote"] is True and sent[1][-1] == "pinned"
+    assert client.wait_benchmark(job["id"], interval=0.001)["status"] == "completed"
+    client.cancel_benchmark(job["id"])
+    assert sent[-1] == ("/runtime/benchmarks/bench_1/cancel", "POST")

@@ -222,6 +222,36 @@ def arguments() -> argparse.ArgumentParser:
         if verb != "preview-order":
             action.add_argument("--key", required=True)
             action.add_argument("--wait", action="store_true")
+    decisions = commands.add_parser(
+        "session-decisions", help="Inspect historical next-tool choices and event references"
+    )
+    decisions.add_argument("id")
+    compare = commands.add_parser(
+        "benchmark-preview", help="Show exact decision inputs without contacting a model"
+    )
+    compare.add_argument("file", type=Path)
+    queue = commands.add_parser(
+        "benchmark-start", help="Queue paired next-tool predictions from a reviewed file"
+    )
+    queue.add_argument("file", type=Path)
+    queue.add_argument("--key", required=True)
+    queue.add_argument("--preview-hash", required=True)
+    queue.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Allow sending the reviewed contexts to both configured models",
+    )
+    queue.add_argument("--wait", action="store_true")
+    status = commands.add_parser("benchmark", help="Read a decision comparison and its gate")
+    status.add_argument("id")
+    status.add_argument("--wait", action="store_true")
+    past = commands.add_parser("benchmarks", help="List decision comparisons")
+    past.add_argument("--limit", type=int, default=20)
+    past.add_argument("--offset", type=int, default=0)
+    cancel = commands.add_parser(
+        "benchmark-cancel", help="Stop further predictions and discard late answers"
+    )
+    cancel.add_argument("id")
     trial = commands.add_parser(
         "experiment-start", help="Evaluate up to eight paired historical session scenarios"
     )
@@ -410,6 +440,24 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         )
     if verb == "operations":
         return client.operations(args.window)
+    if verb == "session-decisions":
+        return client.session_decisions(args.id)
+    if verb in {"benchmark-preview", "benchmark-start"}:
+        spec = load_document(args.file)
+        if not isinstance(spec, dict):
+            raise ValueError("Expected a benchmark input object")
+        if verb == "benchmark-preview":
+            return client.preview_benchmark(spec)
+        benchmark = client.start_benchmark(
+            spec, key=args.key, preview_hash=args.preview_hash, allow_remote=args.allow_remote
+        )
+        return client.wait_benchmark(benchmark["id"]) if args.wait else benchmark
+    if verb == "benchmarks":
+        return client.benchmarks(limit=args.limit, offset=args.offset)
+    if verb == "benchmark":
+        return client.wait_benchmark(args.id) if args.wait else client.benchmark(args.id)
+    if verb == "benchmark-cancel":
+        return client.cancel_benchmark(args.id)
     if verb == "experiment-start":
         spec = load_document(args.file)
         if not isinstance(spec, dict):
@@ -698,7 +746,7 @@ def main() -> int:
                 and not result.get("allowed")
             )
             or (
-                args.action in {"experiment", "experiment-start"}
+                args.action in {"experiment", "experiment-start", "benchmark", "benchmark-start"}
                 and (result.get("gate") or {}).get("passed") is False
             )
             or result.get("valid") is False

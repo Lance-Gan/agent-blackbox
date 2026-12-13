@@ -103,6 +103,23 @@ def verify() -> None:
                     text("SELECT has_column_privilege('agent_sessions',:name,'UPDATE')"),
                     {"name": name},
                 )
+            for name in (
+                "tenant",
+                "submitter",
+                "credential",
+                "request_hash",
+                "manifest",
+                "results",
+                "error",
+            ):
+                assert session.scalar(
+                    text("SELECT has_column_privilege('runtime_benchmarks',:name,'UPDATE')"),
+                    {"name": name},
+                ) is (not is_api and name in ("results", "error"))
+            assert (
+                session.scalar(text("SELECT has_table_privilege('runtime_benchmarks','INSERT')"))
+                is is_api
+            )
             assert session.scalar(text("SELECT has_table_privilege('runtime_dispatches','SELECT')"))
             assert session.scalar(
                 text("SELECT has_table_privilege('runtime_dispatches','INSERT')")
@@ -181,6 +198,8 @@ def verify() -> None:
             "DELETE FROM reservations WHERE false",
             "UPDATE runtime_dispatches SET record_hash=record_hash WHERE false",
             "DELETE FROM runtime_dispatches WHERE false",
+            "UPDATE runtime_benchmarks SET manifest=manifest WHERE false",
+            "DELETE FROM runtime_benchmarks WHERE false",
             "UPDATE suite_revisions SET name=name WHERE false",
             "DELETE FROM suite_revisions WHERE false",
             "UPDATE events SET actor=actor WHERE false",

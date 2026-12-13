@@ -67,6 +67,62 @@ def local_choice(
     return Choice(tool=chosen.tool, rationale=rationale)
 
 
+def selection_payload(
+    model: str,
+    request: SessionRequest,
+    options: list[Candidate],
+    history: list[Completed],
+    tools: list[Manifest],
+) -> Data:
+    """The reviewed context and the worker's outbound request use this exact serializer."""
+    names = [c.tool for c in options]
+    menu = {spec.name: spec.description for spec in tools if spec.name in names}
+    # No earlier model text, credentials, audit trail, approval, or unrelated business rows.
+    context = canonical(
+        {
+            "objective": request.objective,
+            "target": request.target,
+            "options": [
+                {
+                    "name": c.tool,
+                    "description": menu[c.tool],
+                    "effect": c.effect,
+                    "arguments": c.arguments,
+                }
+                for c in options
+            ],
+            "observations": [{"name": done.tool, "output": done.output} for done in history],
+        }
+    )
+    if len(context.encode()) > 16384:
+        raise Refused("runtime.context_limit")
+    function = {
+        "type": "function",
+        "name": "select_tool",
+        "strict": True,
+        "description": "Select a single authorized next operation or stop.",
+        "parameters": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "tool": {"type": "string", "enum": [*names, "stop"]},
+                "rationale": {"type": "string"},
+            },
+            "required": ["tool", "rationale"],
+        },
+    }
+    return {
+        "model": model,
+        "store": False,
+        "input": context,
+        "instructions": INSTRUCTIONS,
+        "tools": [function],
+        "tool_choice": {"type": "function", "name": "select_tool"},
+        "max_output_tokens": 1024,
+        "parallel_tool_calls": False,
+    }
+
+
 class ResponsesSelector(Outbound):
     """A fresh, small structured context each round. No provider-side conversational state."""
 
@@ -89,55 +145,21 @@ class ResponsesSelector(Outbound):
         history: list[Completed],
         tools: list[Manifest],
     ) -> tuple[Choice, Data]:
+        choice, usage = self.predict(request, options, history, tools)
+        if choice is None:
+            raise Refused("runtime.model_stopped")
+        return choice, usage
+
+    def predict(
+        self,
+        request: SessionRequest,
+        options: list[Candidate],
+        history: list[Completed],
+        tools: list[Manifest],
+    ) -> tuple[Choice | None, Data]:
+        payload = selection_payload(self.model, request, options, history, tools)
         names = [c.tool for c in options]
-        menu = {spec.name: spec.description for spec in tools if spec.name in names}
-        # No earlier model text, credentials, audit trail, approval, or unrelated business rows.
-        context = canonical(
-            {
-                "objective": request.objective,
-                "target": request.target,
-                "options": [
-                    {
-                        "name": c.tool,
-                        "description": menu[c.tool],
-                        "effect": c.effect,
-                        "arguments": c.arguments,
-                    }
-                    for c in options
-                ],
-                "observations": [{"name": done.tool, "output": done.output} for done in history],
-            }
-        )
-        if len(context.encode()) > 16384:
-            raise Refused("runtime.context_limit")
-        function = {
-            "type": "function",
-            "name": "select_tool",
-            "strict": True,
-            "description": "Select a single authorized next operation or stop.",
-            "parameters": {
-                "type": "object",
-                "additionalProperties": False,
-                "properties": {
-                    "tool": {"type": "string", "enum": [*names, "stop"]},
-                    "rationale": {"type": "string"},
-                },
-                "required": ["tool", "rationale"],
-            },
-        }
-        data, _ = self.call(
-            "POST",
-            payload={
-                "model": self.model,
-                "store": False,
-                "input": context,
-                "instructions": INSTRUCTIONS,
-                "tools": [function],
-                "tool_choice": {"type": "function", "name": "select_tool"},
-                "max_output_tokens": 1024,
-                "parallel_tool_calls": False,
-            },
-        )
+        data, _ = self.call("POST", payload=payload)
         try:
             output = data["output"]
             if data.get("status") != "completed" or not isinstance(output, list):
@@ -153,11 +175,19 @@ class ResponsesSelector(Outbound):
             if not isinstance(arguments, str):
                 raise Refused("runtime.model_invalid")
             proposal = decode_object(arguments)
+            choice = None
             if proposal.get("tool") == "stop":
-                raise Refused("runtime.model_stopped")
-            choice = Choice.model_validate(proposal)
-            if choice.tool not in names or not scrub(choice.rationale):
-                raise Refused("runtime.tool_denied")
+                if (
+                    set(proposal) != {"tool", "rationale"}
+                    or not isinstance(proposal["rationale"], str)
+                    or not 0 < len(scrub(proposal["rationale"])) <= 240
+                ):
+                    raise Refused("runtime.model_invalid")
+            else:
+                selected = Choice.model_validate(proposal)
+                if selected.tool not in names or not scrub(selected.rationale):
+                    raise Refused("runtime.tool_denied")
+                choice = selected.model_copy(update={"rationale": scrub(selected.rationale)})
             usage = data.get("usage") or {}
             prompt, completion = usage.get("input_tokens"), usage.get("output_tokens")
             cost = None
@@ -165,7 +195,7 @@ class ResponsesSelector(Outbound):
                 prompt, completion = None, None
             elif all(self.prices) and prompt is not None and completion is not None:
                 cost = round((prompt * self.prices[0] + completion * self.prices[1]) / 1_000_000, 9)
-            return choice.model_copy(update={"rationale": scrub(choice.rationale)}), {
+            return choice, {
                 "model": self.model,
                 "input_tokens": prompt,
                 "output_tokens": completion,

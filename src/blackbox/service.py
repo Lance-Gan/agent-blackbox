@@ -15,6 +15,8 @@ from .evaluations import Lab
 from .ports import Planner
 from .runtime.actions import Actions
 from .runtime.adapters import HttpsReader, McpReader, Reader, ReadGateway, ResponsesSelector
+from .runtime.benchmark_worker import BenchmarkWorker
+from .runtime.decisions import Side
 from .runtime.worker import Executor
 from .webhooks import Dispatcher
 from .worker import Worker
@@ -81,6 +83,40 @@ def session_executor(db: Database, config: Settings, stack: ExitStack) -> Execut
     return Executor(db, config, planner=selector, reader=ReadGateway(readers), writer=writer)
 
 
+def benchmark_executor(db: Database, config: Settings, stack: ExitStack) -> BenchmarkWorker:
+    models: dict[Side, ResponsesSelector] = {}
+    if (
+        config.runtime_remote_benchmarks
+        and config.model_url
+        and config.model_key
+        and config.model_name
+        and config.candidate_model
+    ):
+        for side, name, rates in (
+            (
+                "baseline",
+                config.model_name,
+                (config.input_price_per_million, config.output_price_per_million),
+            ),
+            (
+                "candidate",
+                config.candidate_model,
+                (
+                    config.candidate_input_price_per_million,
+                    config.candidate_output_price_per_million,
+                ),
+            ),
+        ):
+            models["baseline" if side == "baseline" else "candidate"] = ResponsesSelector(
+                config.model_url,
+                config.model_key.get_secret_value(),
+                stack.enter_context(client(config)),
+                name,
+                rates,
+            )
+    return BenchmarkWorker(db, config, models)
+
+
 def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:
     with ExitStack() as stack:
         connector = None
@@ -104,7 +140,14 @@ def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:
                 )
         lab = Lab(db, config, versions)
         executor = session_executor(db, config, stack)
+        comparisons = benchmark_executor(db, config, stack)
         threads = [
+            threading.Thread(
+                target=auxiliary,
+                args=(stop, comparisons.tick, max(config.tick_ms, 300)),
+                daemon=True,
+                name="tool-benchmarks",
+            ),
             threading.Thread(
                 target=auxiliary,
                 args=(stop, executor.tick, max(config.tick_ms, 100)),

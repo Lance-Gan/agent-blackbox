@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
 from .domain import FINAL, Policy, Problem, now_ms
-from .schema import AgentSession, AuditHead, Base, Deployment, Order, Run, Tenant
+from .schema import AgentSession, AuditHead, Base, Deployment, Order, Run, Tenant, ToolBenchmark
 
 
 class Database:
@@ -70,7 +70,13 @@ def check_capacity(session: Session, tenant: str, maximum: int) -> None:
         .where(AgentSession.tenant == tenant, AgentSession.finished_at.is_(None))
         .scalar_subquery()
     )
-    count = session.scalar(sa.select(workflows + sessions))
+    benchmarks = (
+        sa.select(sa.func.count())
+        .select_from(ToolBenchmark)
+        .where(ToolBenchmark.tenant == tenant, ToolBenchmark.finished_at.is_(None))
+        .scalar_subquery()
+    )
+    count = session.scalar(sa.select(workflows + sessions + benchmarks))
     if count and count >= maximum:
         raise Problem("too_many_runs", "Active workflow quota reached", 429)
 

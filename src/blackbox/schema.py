@@ -435,3 +435,31 @@ class RuntimeExperiment(Base):
     fingerprint: Mapped[str] = mapped_column(String(64))
     event_sequence: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class ToolBenchmark(Base):
+    """Fixed-input next-tool benchmarks. Only workers can append scored decisions."""
+
+    __tablename__ = "runtime_benchmarks"
+    __table_args__ = (
+        UniqueConstraint("tenant", "submitter", "request_key"),
+        Index("ix_runtime_benchmarks_queue", "status", "lease_until", "created_at", "id"),
+        Index("ix_runtime_benchmarks_history", "tenant", "created_at", "id"),
+        ForeignKeyConstraint(["tenant", "event_sequence"], ["events.tenant", "events.sequence"]),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    submitter: Mapped[str]
+    credential: Mapped[str | None]
+    request_key: Mapped[str]
+    request_hash: Mapped[str] = mapped_column(String(64))
+    manifest: Mapped[Data] = mapped_column(JSON)
+    status: Mapped[str]
+    results: Mapped[Data] = mapped_column(JSON)
+    lease: Mapped[str | None]
+    lease_until: Mapped[int] = mapped_column(BigInteger)
+    recoveries: Mapped[int]
+    error: Mapped[str | None]
+    event_sequence: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    finished_at: Mapped[int | None] = mapped_column(BigInteger)

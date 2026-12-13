@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     runtime_actions_url: str | None = None
     runtime_actions_key: SecretStr | None = None
     runtime_model_enabled: bool = False
+    runtime_remote_benchmarks: bool = False
     webhook_url: str | None = None
     webhook_secret: SecretStr | None = None
     model_url: str | None = None
@@ -216,6 +217,32 @@ class Settings(BaseSettings):
                 self.connector_token,
             ):
                 raise ValueError("Use a separate worker credential for actions")
+        if self.runtime_remote_benchmarks and (
+            self.mode != "self-hosted"
+            or not self.runtime_model_enabled
+            or not self.model_name
+            or not self.candidate_model
+            or self.candidate_model.strip() == self.model_name.strip()
+            or any(
+                not value.isprintable()
+                or not value.strip()
+                or value.strip() != value
+                or len(value) > 120
+                for value in (self.model_name, self.candidate_model)
+            )
+            or any(
+                price > 1_000_000
+                for price in (
+                    self.input_price_per_million,
+                    self.output_price_per_million,
+                    self.candidate_input_price_per_million,
+                    self.candidate_output_price_per_million,
+                )
+            )
+        ):
+            raise ValueError(
+                "Remote tool benchmarks require self-hosted runtime planning and two distinct model IDs with bounded rates"
+            )
         if self.runtime_model_enabled and (not self.model_url or self.model_release_required):
             raise ValueError(
                 "Runtime remote planning needs an explicit model independent of refund release gates"

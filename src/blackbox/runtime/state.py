@@ -166,6 +166,48 @@ def finish(row: AgentSession, status: str, reason: str | None = None) -> None:
         }
 
 
+def check_limits(binding: Binding, history: list[Completed], spent: int) -> None:
+    if len(history) >= binding.limits.steps:
+        raise Problem("runtime.step_limit", "Session step budget exhausted")
+    if spent >= binding.limits.units:
+        raise Problem("runtime.unit_limit", "Session cost budget exhausted")
+
+
+def authorize_proposal(
+    request: SessionRequest,
+    binding: Binding,
+    history: list[Completed],
+    spent: int,
+    name: str,
+    arguments: Data | None = None,
+) -> tuple[Manifest, Candidate]:
+    """Pure, shared policy precondition. This never grants access to a live adapter."""
+    check_limits(binding, history, spent)
+    option = next((c for c in candidates(request, binding, history) if c.tool == name), None)
+    if option is None:
+        raise Problem("runtime.tool_denied", "Proposal has no active capability", 403)
+    if arguments is not None and not same_object(arguments, option.arguments):
+        raise Problem(
+            "runtime.arguments_changed", "Proposed arguments do not match authorized facts"
+        )
+    if spent + option.units > binding.limits.units:
+        raise Problem("runtime.unit_limit", "Insufficient units for the operation")
+    tool = next(spec for spec in binding.tools if spec.name == name)
+    if option.effect == "write":
+        grant = binding.profile.grant
+        if tool.driver == "https-action" and request.target == name and name in grant.action_pins:
+            return tool, option
+        if (
+            name != "inventory.reserve"
+            or request.target != name
+            or int(option.arguments["quantity"]) > grant.max_reservation
+        ):
+            raise Problem("runtime.quantity_limit", "Reservation exceeds the agent grant", 403)
+        if int(option.arguments["quantity"]) > int(option.arguments["available"]):
+            raise Problem("runtime.stock_insufficient", "Insufficient stock")
+    return tool, option
+
+
 @dataclass(frozen=True)
 class State:
     row: AgentSession
@@ -279,40 +321,12 @@ class State:
             raise Problem("runtime.deadline", "Session deadline exceeded")
 
     def limit(self) -> None:
-        if len(self.history) >= self.binding.limits.steps:
-            raise Problem("runtime.step_limit", "Session step budget exhausted")
-        if self.row.spent >= self.binding.limits.units:
-            raise Problem("runtime.unit_limit", "Session cost budget exhausted")
+        check_limits(self.binding, self.history, self.row.spent)
 
     def authorize(self, name: str, arguments: Data | None = None) -> tuple[Manifest, Candidate]:
-        self.limit()
-        option = next((c for c in self.options() if c.tool == name), None)
-        if option is None:
-            raise Problem("runtime.tool_denied", "Proposal has no active capability", 403)
-        if arguments is not None and not same_object(arguments, option.arguments):
-            raise Problem(
-                "runtime.arguments_changed", "Proposed arguments do not match authorized facts"
-            )
-        if self.row.spent + option.units > self.binding.limits.units:
-            raise Problem("runtime.unit_limit", "Insufficient units for the operation")
-        tool = next(spec for spec in self.binding.tools if spec.name == name)
-        if option.effect == "write":
-            grant = self.binding.profile.grant
-            if (
-                tool.driver == "https-action"
-                and self.request.target == name
-                and name in grant.action_pins
-            ):
-                return tool, option
-            if (
-                name != "inventory.reserve"
-                or self.request.target != name
-                or int(option.arguments["quantity"]) > grant.max_reservation
-            ):
-                raise Problem("runtime.quantity_limit", "Reservation exceeds the agent grant", 403)
-            if int(option.arguments["quantity"]) > int(option.arguments["available"]):
-                raise Problem("runtime.stock_insufficient", "Insufficient stock")
-        return tool, option
+        return authorize_proposal(
+            self.request, self.binding, self.history, self.row.spent, name, arguments
+        )
 
     def operation(self) -> tuple[Manifest, Pending]:
         if not self.pending:

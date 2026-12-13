@@ -29,6 +29,7 @@ TENANT_TABLES = (
     "runtime_dispatches",
     "simulation_branches",
     "runtime_experiments",
+    "runtime_benchmarks",
 )
 
 
@@ -106,6 +107,10 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
     # Bootstrap may seed example orders and SKUs, but only a worker can change
     # an existing balance or record the corresponding reservation.
     conn.execute("GRANT SELECT, INSERT ON inventory TO blackbox_app")
+    conn.execute(
+        "GRANT SELECT, INSERT, UPDATE (status, lease, lease_until, event_sequence, finished_at) "
+        "ON runtime_benchmarks TO blackbox_app"
+    )
     conn.execute("GRANT SELECT ON reservations, runtime_dispatches TO blackbox_app")
     conn.execute(
         "GRANT SELECT, INSERT, UPDATE (status, step, attempt, due_at, updated_at, finished_at, "
@@ -121,6 +126,10 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
         "UPDATE (created_at) ON credentials TO blackbox_worker"
     )
     conn.execute("GRANT SELECT, UPDATE ON evaluations, audit_heads TO blackbox_worker")
+    conn.execute(
+        "GRANT SELECT, UPDATE (status, lease, lease_until, recoveries, error, results, event_sequence, finished_at) "
+        "ON runtime_benchmarks TO blackbox_worker"
+    )
     # Worker checkpoints never change a request's identity, routing or reservation.
     conn.execute(
         "GRANT SELECT, UPDATE (status, step, attempt, retries, error, snapshot, proposal, "

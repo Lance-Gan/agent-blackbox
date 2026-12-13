@@ -126,6 +126,82 @@ def check(directory: Path, python: Path, node: Path) -> None:
         assert cli("session-events", row["id"]) == js(
             "console.log(JSON.stringify(await bb.sessionEvents(process.env.BB_SESSION)))"
         )
+        choices = cli("session-decisions", row["id"])
+        assert (
+            choices
+            == py("print(json.dumps(bb.session_decisions(os.environ['BB_SESSION'])))")
+            == js("console.log(JSON.stringify(await bb.sessionDecisions(process.env.BB_SESSION)))")
+        )
+        assert len(choices["points"]) == 4 and choices["remote"] is None
+        spec = {
+            "name": "Select the next tool",
+            "mode": "local",
+            "cases": [
+                {"source": row["id"], "event": p["event"], "expected": p["original"]}
+                for p in choices["points"]
+            ],
+        }
+        env["BB_BENCH"] = json.dumps(spec)
+        (directory / "bench.json").write_text(env["BB_BENCH"])
+        inspected = cli("benchmark-preview", "bench.json")
+        assert (
+            inspected
+            == py("print(json.dumps(bb.preview_benchmark(json.loads(os.environ['BB_BENCH']))))")
+            == js(
+                "console.log(JSON.stringify(await bb.previewBenchmark(JSON.parse(process.env.BB_BENCH))))"
+            )
+        )
+        assert inspected["model_requests"] == 0
+        env["BB_BENCH_HASH"] = inspected["preview_hash"]
+        submitted = js(
+            "console.log(JSON.stringify(await bb.startBenchmark(JSON.parse(process.env.BB_BENCH),{key:'tool-pair',previewHash:process.env.BB_BENCH_HASH})))"
+        )
+        env["BB_BENCH_JOB"] = submitted["id"]
+        comparison = cli(
+            "benchmark-start",
+            "bench.json",
+            "--key",
+            "tool-pair",
+            "--preview-hash",
+            inspected["preview_hash"],
+            "--wait",
+        )
+        assert (
+            comparison["gate"]["passed"]
+            and comparison["gate"]["improvements"] == 1
+            and comparison["completed"] == 8
+        )
+        assert (
+            comparison
+            == js("console.log(JSON.stringify(await bb.waitBenchmark(process.env.BB_BENCH_JOB)))")
+            == py("print(json.dumps(bb.wait_benchmark(os.environ['BB_BENCH_JOB'])))")
+        )
+        assert (
+            cli("benchmarks")
+            == js("console.log(JSON.stringify(await bb.benchmarks()))")
+            == py("print(json.dumps(bb.benchmarks()))")
+        )
+        assert cli("benchmark", submitted["id"], "--wait") == comparison
+        spec["cases"][1]["expected"] = "delivery.quote"
+        (directory / "bench-fail.json").write_text(json.dumps(spec))
+        changed = cli("benchmark-preview", "bench-fail.json")
+        assert changed["dataset_hash"] != inspected["dataset_hash"]
+        declined = cli(
+            "benchmark-start",
+            "bench-fail.json",
+            "--key",
+            "bench-fail",
+            "--preview-hash",
+            changed["preview_hash"],
+            "--wait",
+            expected=3,
+        )
+        assert (
+            "regression" in declined["gate"]["reasons"] and cli("inventory")[0]["available"] == 117
+        )
+        print(
+            "PASS · fixed decision inputs, pins, model comparisons and negative control across installed SDKs"
+        )
         search = py("print(json.dumps(bb.search_sessions('SKU-1001',sandbox=False)))")
         assert search == js(
             "console.log(JSON.stringify(await bb.searchSessions({q:'SKU-1001',sandbox:false})))"

@@ -245,3 +245,32 @@ test('preview pins only the selected session submission', async () => {
     [baseUrl + '/v1/runtime/sessions/ses_42/reconcile', undefined, undefined],
   ])
 })
+
+test('tool decisions require a reviewed pin and separate egress consent', async () => {
+  const calls = []
+  const client = new Blackbox({ baseUrl, demo: true, fetch: async (url, options) => {
+    calls.push([url, options])
+    return Response.json({ id: 'bench_1', status: calls.length < 4 ? 'sending' : 'completed' })
+  }})
+  const point = { sequence: 9, hash: '1'.repeat(64) }
+  const spec = { name: 'trial', mode: 'remote', cases: [{
+    source: 'ses_1', event: { ...point, data: { omit: true } }, expected: 'catalog.lookup'
+  }] }
+  const opts = { key: 'pinned', previewHash: 'a'.repeat(64) }
+  assert.throws(() => client.startBenchmark(spec, opts))
+  assert.throws(() => client.startBenchmark(spec, { ...opts, allowRemote: true, previewHash: 'invalid' }))
+  assert.throws(() => client.startBenchmark({...spec, mode: 'local'}, { ...opts, allowRemote: true }))
+  assert.throws(() => client.previewBenchmark({ cases: [] }))
+  assert.throws(() => client.sessionDecisions('../other'))
+  await assert.rejects(() => client.waitBenchmark('bench_1', { intervalMs: 0 }))
+  assert.equal(calls.length, 0)
+  await client.previewBenchmark(spec)
+  const job = await client.startBenchmark(spec, { ...opts, allowRemote: true })
+  const preview = JSON.parse(calls[0][1].body)
+  assert.deepEqual(preview.cases[0].event, point)
+  assert.deepEqual(JSON.parse(calls[1][1].body), { spec: preview, preview_hash: opts.previewHash, allow_remote: true })
+  assert.equal(calls[1][1].headers['Idempotency-Key'], 'pinned')
+  assert.equal((await client.waitBenchmark(job.id, { intervalMs: 1 })).status, 'completed')
+  await client.cancelBenchmark(job.id)
+  assert.match(calls.at(-1)[0], /\/runtime\/benchmarks\/bench_1\/cancel$/)
+})

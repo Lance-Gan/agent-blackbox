@@ -53,6 +53,8 @@ blackbox --demo experiments
 
 `forbidden_tools` 检查是否出现相应的已接收工具提议。`max_spent` 对已完成调用的单位数做断言。它与主动拦截工具的 `max_units` 分开。`timeout_once` 要求存在重试事件，`lease_loss` 要求存在恢复事件。预期失败的故障场景可以通过测试。报告中的执行状态计数与断言通过率分别展示。
 
+需要比较真实模型对同一个菜单的选择时，使用单独的[模型对照](model-benchmarks.md)。本页仍只在隔离环境比较完整的本地路径。
+
 ## 如何审阅门槛
 
 - 只有所有子任务结束后才提供 `gate` 和 `report_hash`。候选通过率要求为 `min_pass_bps`，默认 10000 表示 100%。按整数基点向下取整。`max_candidate_units` 是可选的候选总单位上限。

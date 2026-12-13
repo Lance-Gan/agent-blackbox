@@ -71,6 +71,66 @@ os._exit(74)
 """
 
 
+BENCHMARK_CRASH = """
+import os
+from blackbox.config import Settings
+from blackbox.db import Database
+from blackbox.runtime.benchmark_worker import BenchmarkWorker
+settings=Settings()
+assert settings.mode=="demo"
+worker=BenchmarkWorker(Database(settings.database_url),settings)
+ticket=worker.claim()
+assert ticket and ticket.id==os.environ["DRILL_BENCHMARK"] and ticket.cursor==0
+assert worker.reserve(ticket)
+print("Stopped comparison after first lease",ticket.id,flush=True)
+os._exit(84)
+"""
+
+
+def compare_decisions(client: httpx.Client, endpoint: str) -> str:
+    path = "/v1/runtime/benchmarks"
+    points = client.get(endpoint + "/decisions").raise_for_status().json()["points"]
+    assert len(points) == 4
+    spec = {
+        "name": "Next tool recovery",
+        "mode": "local",
+        "cases": [
+            {"source": p["source"], "event": p["event"], "expected": p["original"]} for p in points
+        ],
+    }
+    plan = client.post(path + "/preview", json=spec).raise_for_status().json()
+    assert plan["model_requests"] == 0
+    headers = {"Idempotency-Key": uuid.uuid4().hex}
+    body = {"spec": spec, "preview_hash": plan["preview_hash"]}
+    compose("stop", "worker")
+    try:
+        ticket = client.post(path, json=body, headers=headers).raise_for_status().json()
+        job = ticket["id"]
+        compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "-e",
+            "DRILL_BENCHMARK=" + job,
+            "--entrypoint",
+            "python",
+            "worker",
+            "-",
+            script=BENCHMARK_CRASH,
+            expected=84,
+        )
+    finally:
+        compose("start", "worker")
+    report = wait_for(client, path + "/" + job, "status", "completed", timeout=110)
+    assert report["gate"]["passed"] and report["gate"]["improvements"] == 1
+    assert (
+        report["completed"] == 8 and report["recoveries"] == 1 and len(report["predictions"]) == 8
+    )
+    assert client.post(path, json=body, headers=headers).raise_for_status().json() == report
+    return job
+
+
 def agent_drill(client: httpx.Client) -> None:
     """Exercise the managed API/worker roles and a real process exit on each side of a write."""
     path = "/v1/runtime/sessions"
@@ -168,6 +228,7 @@ def agent_drill(client: httpx.Client) -> None:
     assert scorecard["gate"]["passed"] and scorecard["gate"]["improvements"] == 1
     assert scorecard["gate"]["candidate"]["total_units"] == 13
     assert scorecard["gate"]["baseline"]["total_units"] == 15
+    comparison = compare_decisions(client, endpoint)
     assert scorecard["report_hash"] and stock() == before - 2
     assert client.get("/v1/audit/verify").raise_for_status().json()["valid"]
     print(
@@ -176,6 +237,7 @@ def agent_drill(client: httpx.Client) -> None:
                 "result": "PASS",
                 "agent_session": sid,
                 "paired_evaluation": trial["id"],
+                "model_comparison": comparison,
                 "report_hash": scorecard["report_hash"],
                 "stock_before": before,
                 "stock_after": stock(),

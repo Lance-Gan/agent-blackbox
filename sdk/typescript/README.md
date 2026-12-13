@@ -8,6 +8,8 @@
 
 [外部变更](../../docs/record-changes.md)处于 `needs_reconciliation` 时，操作员可用 `await bb.reconcileSession(id)` 重新读取原回执，不会再次派发变更。
 
+[固定输入模型对照](../../docs/model-benchmarks.md)支持 `sessionDecisions` 和 `previewBenchmark`。核对输入后使用 `await bb.startBenchmark(spec, {key: 'compare-1', previewHash: plan.preview_hash})`，再用 `waitBenchmark` 等待结果。远程预测还要求管理员明确设置 `allowRemote: true`。
+
 [会话回归评估](../../docs/session-experiments.md)使用 `startExperiment` 成对提交并通过 `waitExperiment` 获取最终判分。`RuntimeExperimentSpec` 和 `RuntimeExperimentReport` 包含场景、门槛和证据引用的完整类型。
 
 Node.js 22+ 或支持 Fetch、AbortSignal.timeout 和 Web Streams 的浏览器。无运行时依赖。仓库私有期间使用本地 npm 包。

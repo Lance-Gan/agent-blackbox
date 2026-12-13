@@ -12,8 +12,8 @@ from ..domain import Contract, DecisionInput, Hash, Problem, Slug, digest
 from ..identity import human
 from ..operations import Window
 from ..routes import Key, PageSize, Principal, config_for, db_for, router
-from ..schema import AgentSession, Event, Inventory
-from . import experiments
+from ..schema import AgentSession, Event, Inventory, ToolBenchmark
+from . import benchmarks, decisions, experiments
 from .catalog import catalog, update_profile
 from .commands import Runtime, present, session_for, visible
 from .contracts import (
@@ -294,3 +294,66 @@ def cancel_experiment(
     request: Request, actor: Principal, experiment_id: Slug
 ) -> experiments.Report:
     return experiments.cancel(runtime(request), actor, experiment_id)
+
+
+@runtime_router.get("/sessions/{session_id}/decisions")
+def session_decisions(
+    request: Request, actor: Principal, session_id: Slug
+) -> decisions.DecisionSource:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return decisions.decisions(session, config_for(request), actor, session_id)
+
+
+@runtime_router.post("/benchmarks/preview")
+def preview_benchmark(
+    request: Request, actor: Principal, body: decisions.BenchmarkSpec
+) -> decisions.BenchmarkPreview:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return decisions.prepare(session, config_for(request), actor, body)[0]
+
+
+@runtime_router.post(
+    "/benchmarks", status_code=201, responses=views.duplicate(benchmarks.BenchmarkReport)
+)
+def queue_benchmark(
+    request: Request,
+    response: Response,
+    actor: Principal,
+    key: Key,
+    body: decisions.BenchmarkSubmit,
+) -> benchmarks.BenchmarkReport:
+    report, created = benchmarks.enqueue(runtime(request), actor, body, key)
+    if not created:
+        response.status_code = 200
+    return report
+
+
+@runtime_router.get("/benchmarks")
+def list_benchmarks(
+    request: Request, actor: Principal, limit: PageSize = 20, offset: int = 0
+) -> list[benchmarks.BenchmarkSummary]:
+    human(actor)
+    if not 0 <= offset <= 1000000:
+        raise Problem("invalid_offset", "Offset outside permitted range", 422)
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        rows = session.scalars(
+            select(ToolBenchmark)
+            .where(ToolBenchmark.tenant == actor.tenant)
+            .order_by(ToolBenchmark.created_at.desc(), ToolBenchmark.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return [benchmarks.summary(row) for row in rows]
+
+
+@runtime_router.get("/benchmarks/{job_id}")
+def read_benchmark(request: Request, actor: Principal, job_id: Slug) -> benchmarks.BenchmarkReport:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return benchmarks.report(session, benchmarks.lookup(session, actor, job_id))
+
+
+@runtime_router.post("/benchmarks/{job_id}/cancel")
+def cancel_benchmark(
+    request: Request, actor: Principal, job_id: Slug
+) -> benchmarks.BenchmarkReport:
+    return benchmarks.cancel(runtime(request), actor, job_id)

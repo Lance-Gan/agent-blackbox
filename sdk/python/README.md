@@ -8,6 +8,8 @@
 
 [外部变更](../../docs/record-changes.md)处于 `needs_reconciliation` 时，操作员可用 `bb.reconcile_session(session_id)` 或 `blackbox session-reconcile "$SESSION_ID"` 重新读取原回执，不会再次派发变更。
 
+[固定输入模型对照](../../docs/model-benchmarks.md)使用 `session_decisions`、`preview_benchmark` 和 `start_benchmark(spec, preview_hash=plan["preview_hash"], key="compare-1")`。用 `wait_benchmark` 等待最终判分。远程预测还要求管理员明确设置 `allow_remote=True`。
+
 [会话回归评估](../../docs/session-experiments.md)可用 `start_experiment` 成对提交、`wait_experiment` 读取最终判分、`cancel_experiment` 停止未完成的分支。CLI 使用 `experiment-start trial.json --key trial-1 --wait`，门槛未通过时退出码为 3。
 
 Python 3.10+，核心 SDK 与 CLI 在运行时只依赖标准库。可选 [MCP stdio 入口](../../docs/mcp.md)使用官方 MCP SDK。从仓库根目录运行 `python -m pip install ./sdk/python`。也可用 `uv pip install ./sdk/python`。

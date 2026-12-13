@@ -60,6 +60,20 @@ def _scenario(scenario: Data) -> Data:
     return {**scenario, "event": _point(event)["snapshot_event"]}
 
 
+def _benchmark_spec(spec: Data) -> Data:
+    cases = spec.get("cases")
+    if (
+        not isinstance(cases, list)
+        or not 1 <= len(cases) <= 8
+        or not all(isinstance(case, dict) for case in cases)
+    ):
+        raise ValueError("Provide between one and eight decision points")
+    return {
+        **spec,
+        "cases": [{**_scenario(case), "source": _id(case.get("source", ""))} for case in cases],
+    }
+
+
 class Blackbox:
     def __init__(
         self,
@@ -540,6 +554,55 @@ class Blackbox:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("Simulation is still running")
+            time.sleep(min(remaining, interval))
+
+    def session_decisions(self, session_id: str) -> Data:
+        """Read authenticated historical next-tool menus. No inference or tool calls."""
+        return cast(Data, self._request("/runtime/sessions/" + _id(session_id) + "/decisions"))
+
+    def preview_benchmark(self, spec: Data) -> Data:
+        """Inspect the exact model inputs before explicitly authorizing any remote inference."""
+        return cast(
+            Data, self._request("/runtime/benchmarks/preview", "POST", _benchmark_spec(spec))
+        )
+
+    def start_benchmark(
+        self, spec: Data, *, preview_hash: str, key: str, allow_remote: bool = False
+    ) -> Data:
+        if not isinstance(preview_hash, str) or not re.fullmatch("[a-f0-9]{64}", preview_hash):
+            raise ValueError("Review and pin a benchmark preview")
+        if type(allow_remote) is not bool or allow_remote != (spec.get("mode") == "remote"):
+            raise ValueError("Explicit allow_remote must match the reviewed model mode")
+        body = {
+            "spec": _benchmark_spec(spec),
+            "preview_hash": preview_hash,
+            "allow_remote": allow_remote,
+        }
+        return cast(Data, self._request("/runtime/benchmarks", "POST", body, key))
+
+    def benchmarks(self, *, limit: int = 20, offset: int = 0) -> list[Data]:
+        return cast(
+            list[Data],
+            self._request("/runtime/benchmarks?" + urlencode({"limit": limit, "offset": offset})),
+        )
+
+    def benchmark(self, job: str) -> Data:
+        return cast(Data, self._request("/runtime/benchmarks/" + _id(job)))
+
+    def cancel_benchmark(self, job: str) -> Data:
+        return cast(Data, self._request("/runtime/benchmarks/" + _id(job) + "/cancel", "POST"))
+
+    def wait_benchmark(self, job: str, *, timeout: float = 360, interval: float = 0.5) -> Data:
+        if not all(math.isfinite(t) and t > 0 for t in (timeout, interval)):
+            raise ValueError("Expected positive timeout and interval")
+        deadline = time.monotonic() + timeout
+        while True:
+            item = self.benchmark(job)
+            if item["status"] in ("completed", "failed", "cancelled"):
+                return item
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Model comparison is still running")
             time.sleep(min(remaining, interval))
 
     def start_experiment(self, spec: Data, *, key: str) -> Data:
