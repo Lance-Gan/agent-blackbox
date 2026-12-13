@@ -1,7 +1,7 @@
 UV ?= uv
 NODE ?= npm
 
-.PHONY: setup build demo test smoke connectors openapi check clients browser compose monitoring manifests dispatch model-release offline
+.PHONY: setup build demo test smoke connectors openapi check clients browser compose monitoring manifests dispatch model-release offline sample
 setup:
 	$(UV) sync --locked
 	$(NODE) ci --prefix web
@@ -47,6 +47,9 @@ clients:
 
 browser: build
 	$(NODE) test --prefix web
+
+sample:
+	$(UV) run --locked python -I scripts/runtime_sample.py
 
 monitoring:
 	sh scripts/check_prometheus.sh

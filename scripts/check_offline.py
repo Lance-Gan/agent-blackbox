@@ -13,6 +13,7 @@ from pathlib import Path
 
 import httpx
 from offline_install import sha256, verify_files
+from runtime_sample import collect, verify
 from smoke import exercise
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +98,16 @@ def check(archive: Path) -> None:
                 )
                 page = client.get("/").raise_for_status()
                 assert 'id="root"' in page.text and "/assets/" in page.text
+            evidence = Path(tmp) / "inventory-drill"
+            evidence.mkdir(mode=0o700)
+            collect(evidence, url)
+            proof = verify(evidence)
+            assert proof["valid"] and proof["snapshot_quantity"] == 120
+            print(
+                "PASS · offline runtime, 12 isolated branches, budget control, "
+                "8 decisions, unchanged inventory and recomputed audit evidence",
+                flush=True,
+            )
             exercise(url)
             print(
                 "PASS · offline image import, no builds or pulls, live contract and full approval flow",

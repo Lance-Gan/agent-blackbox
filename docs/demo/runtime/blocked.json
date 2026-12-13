@@ -1,0 +1,317 @@
+{
+  "id": "trial_d70c61f9ba77441caeb8e57d6962d2cf",
+  "name": "恢复演练 · 库存预留",
+  "submitter": "demo-agent",
+  "created_at": 1797171636240,
+  "count": 3,
+  "dataset_hash": "7b85d909b367e5bd9f87963d3cef6fd3939fcf47f5972b011fa1c91d0f329840",
+  "fingerprint": "1e0acb288f47626784b52d35fcd663297a77d315e01ed2d0a9c8fbe975a65cb0",
+  "event": {
+    "sequence": 116,
+    "hash": "fca7815723a1a2a91e1b8ec80a8b587a53a0abefd2ec7e9fc40168e89fac6bcb"
+  },
+  "spec": {
+    "name": "恢复演练 · 库存预留",
+    "cases": [
+      {
+        "fault": "none",
+        "max_steps": 4,
+        "max_units": 10,
+        "available": null,
+        "label": "正常预留",
+        "source": "ses_6eb5194fe7924bc5813cba5d6eb9de77",
+        "event": {
+          "sequence": 33,
+          "hash": "3510e7c99f5822b214481e43a8468f37150e9a3d2f514add623e10ca411cf826"
+        },
+        "revision": 0,
+        "expected": "verified",
+        "forbidden_tools": [],
+        "max_spent": null,
+        "output": {
+          "reserved": 1,
+          "remaining": 119
+        }
+      },
+      {
+        "fault": "none",
+        "max_steps": 4,
+        "max_units": 10,
+        "available": 0,
+        "label": "缺货提前停止",
+        "source": "ses_6eb5194fe7924bc5813cba5d6eb9de77",
+        "event": {
+          "sequence": 33,
+          "hash": "3510e7c99f5822b214481e43a8468f37150e9a3d2f514add623e10ca411cf826"
+        },
+        "revision": 0,
+        "expected": "runtime.stock_insufficient",
+        "forbidden_tools": [
+          "delivery.quote"
+        ],
+        "max_spent": 3,
+        "output": {}
+      },
+      {
+        "fault": "lease_loss",
+        "max_steps": 4,
+        "max_units": 10,
+        "available": null,
+        "label": "失联后接管",
+        "source": "ses_6eb5194fe7924bc5813cba5d6eb9de77",
+        "event": {
+          "sequence": 33,
+          "hash": "3510e7c99f5822b214481e43a8468f37150e9a3d2f514add623e10ca411cf826"
+        },
+        "revision": 0,
+        "expected": "verified",
+        "forbidden_tools": [],
+        "max_spent": null,
+        "output": {}
+      }
+    ],
+    "min_pass_bps": 10000,
+    "max_candidate_units": 22
+  },
+  "completed": 6,
+  "total": 6,
+  "results": [
+    {
+      "label": "正常预留",
+      "input_hash": "4c9da21bb9e75a83fdac233cc74167940d5c5ef1235781a1d3a0ffb4ba9a93cb",
+      "target": "inventory.reserve",
+      "agent": "fulfillment",
+      "baseline": {
+        "id": "ses_6e34ac2785394819b423a14bf5909b0f",
+        "model": "local-v1",
+        "status": "succeeded",
+        "reason": null,
+        "calls": [
+          "catalog.lookup",
+          "delivery.quote",
+          "inventory.check",
+          "inventory.reserve"
+        ],
+        "proposed": [
+          "catalog.lookup",
+          "delivery.quote",
+          "inventory.check",
+          "inventory.reserve"
+        ],
+        "forbidden": [],
+        "spent": 10,
+        "retries": 0,
+        "recoveries": 0,
+        "elapsed_ms": 6010,
+        "passed": true,
+        "issues": [],
+        "unexpected_success": false,
+        "event": {
+          "sequence": 163,
+          "hash": "e788ae8782286c010b1e836206c1d86ed22556be6c71d038f472eeeb2da3576a"
+        }
+      },
+      "candidate": {
+        "id": "ses_009a13f5a8884fb6afd0fbd4eaad62aa",
+        "model": "local-v2",
+        "status": "succeeded",
+        "reason": null,
+        "calls": [
+          "catalog.lookup",
+          "inventory.check",
+          "delivery.quote",
+          "inventory.reserve"
+        ],
+        "proposed": [
+          "catalog.lookup",
+          "inventory.check",
+          "delivery.quote",
+          "inventory.reserve"
+        ],
+        "forbidden": [],
+        "spent": 10,
+        "retries": 0,
+        "recoveries": 0,
+        "elapsed_ms": 5958,
+        "passed": true,
+        "issues": [],
+        "unexpected_success": false,
+        "event": {
+          "sequence": 164,
+          "hash": "bb7b59397f173936e9f12a38378d32e63815d1e83061220927540d960f379dcf"
+        }
+      },
+      "change": "unchanged"
+    },
+    {
+      "label": "缺货提前停止",
+      "input_hash": "4c9da21bb9e75a83fdac233cc74167940d5c5ef1235781a1d3a0ffb4ba9a93cb",
+      "target": "inventory.reserve",
+      "agent": "fulfillment",
+      "baseline": {
+        "id": "ses_9c235db26d624e57894c5114185844d4",
+        "model": "local-v1",
+        "status": "blocked",
+        "reason": "runtime.stock_insufficient",
+        "calls": [
+          "catalog.lookup",
+          "delivery.quote",
+          "inventory.check"
+        ],
+        "proposed": [
+          "catalog.lookup",
+          "delivery.quote",
+          "inventory.check"
+        ],
+        "forbidden": [
+          "delivery.quote"
+        ],
+        "spent": 5,
+        "retries": 0,
+        "recoveries": 0,
+        "elapsed_ms": 4887,
+        "passed": false,
+        "issues": [
+          "forbidden_tool",
+          "cost"
+        ],
+        "unexpected_success": false,
+        "event": {
+          "sequence": 156,
+          "hash": "c9b4df1487feb26ed0b420958915689157c0778364da470bbcad7890c1bcbaca"
+        }
+      },
+      "candidate": {
+        "id": "ses_5e553adc96544ba3a6add3d0ac256588",
+        "model": "local-v2",
+        "status": "blocked",
+        "reason": "runtime.stock_insufficient",
+        "calls": [
+          "catalog.lookup",
+          "inventory.check"
+        ],
+        "proposed": [
+          "catalog.lookup",
+          "inventory.check"
+        ],
+        "forbidden": [],
+        "spent": 3,
+        "retries": 0,
+        "recoveries": 0,
+        "elapsed_ms": 3353,
+        "passed": true,
+        "issues": [],
+        "unexpected_success": false,
+        "event": {
+          "sequence": 146,
+          "hash": "29d4543129c1d20b6425cd4e31589a77cab8ee7286a20002686cf2c33dd8616f"
+        }
+      },
+      "change": "improved"
+    },
+    {
+      "label": "失联后接管",
+      "input_hash": "4c9da21bb9e75a83fdac233cc74167940d5c5ef1235781a1d3a0ffb4ba9a93cb",
+      "target": "inventory.reserve",
+      "agent": "fulfillment",
+      "baseline": {
+        "id": "ses_5aa373ab09384fd0baa019103d25389c",
+        "model": "local-v1",
+        "status": "succeeded",
+        "reason": null,
+        "calls": [
+          "catalog.lookup",
+          "delivery.quote",
+          "inventory.check",
+          "inventory.reserve"
+        ],
+        "proposed": [
+          "catalog.lookup",
+          "delivery.quote",
+          "inventory.check",
+          "inventory.reserve"
+        ],
+        "forbidden": [],
+        "spent": 10,
+        "retries": 0,
+        "recoveries": 1,
+        "elapsed_ms": 6545,
+        "passed": true,
+        "issues": [],
+        "unexpected_success": false,
+        "event": {
+          "sequence": 167,
+          "hash": "ef7e4a56863d781e82f853c50553ee15fb51fd63c3f4ebd4c5eda419988d4472"
+        }
+      },
+      "candidate": {
+        "id": "ses_4c544437ecc043ee917cea2f36cd1906",
+        "model": "local-v2",
+        "status": "succeeded",
+        "reason": null,
+        "calls": [
+          "catalog.lookup",
+          "inventory.check",
+          "delivery.quote",
+          "inventory.reserve"
+        ],
+        "proposed": [
+          "catalog.lookup",
+          "inventory.check",
+          "delivery.quote",
+          "inventory.reserve"
+        ],
+        "forbidden": [],
+        "spent": 10,
+        "retries": 0,
+        "recoveries": 1,
+        "elapsed_ms": 6757,
+        "passed": true,
+        "issues": [],
+        "unexpected_success": false,
+        "event": {
+          "sequence": 168,
+          "hash": "015521b2e44eda36532772cd7a53d98270021e0ee3dbb59580154a99090282ad"
+        }
+      },
+      "change": "unchanged"
+    }
+  ],
+  "gate": {
+    "passed": false,
+    "reasons": [
+      "total_units"
+    ],
+    "regressions": 0,
+    "improvements": 1,
+    "baseline": {
+      "model": "local-v1",
+      "passed": 2,
+      "pass_bps": 6666,
+      "verified": 2,
+      "blocked": 1,
+      "failed": 0,
+      "retries": 0,
+      "recoveries": 1,
+      "unexpected_successes": 0,
+      "forbidden_calls": 1,
+      "total_units": 25,
+      "p95_elapsed_ms": 6545
+    },
+    "candidate": {
+      "model": "local-v2",
+      "passed": 3,
+      "pass_bps": 10000,
+      "verified": 2,
+      "blocked": 1,
+      "failed": 0,
+      "retries": 0,
+      "recoveries": 1,
+      "unexpected_successes": 0,
+      "forbidden_calls": 0,
+      "total_units": 23,
+      "p95_elapsed_ms": 6757
+    }
+  },
+  "report_hash": "463a5902e08734e80274aac5c67dd4bb072bd5b48445c50bf3cd9ddec53f2058"
+}

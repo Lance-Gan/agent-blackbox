@@ -22,7 +22,7 @@ concurrency:
 jobs:
   runtime:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
@@ -53,6 +53,10 @@ jobs:
           uv run --locked pytest -q --cov=blackbox --cov-report=term-missing --cov-fail-under=70
           uv run --locked python scripts/smoke.py
           uv run --locked python scripts/stream_drill.py
+      - name: Rebuild the guided recovery drill and verify its evidence offline
+        run: |
+          uv run --locked python scripts/runtime_sample.py --recreate "$RUNNER_TEMP/runtime-evidence"
+          python -I scripts/runtime_sample.py "$RUNNER_TEMP/runtime-evidence"
       - name: TLS REST, MCP and lost-response settlement drill
         run: uv run --locked python scripts/connector_drill.py
       - name: Two remote turns across a TLS bridge and an MCP SDK service, then isolated replay

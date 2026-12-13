@@ -23,6 +23,19 @@ docker compose -f compose.yaml -p blackbox-offline-demo up -d --no-build --pull 
 
 打开 [本机控制台](http://127.0.0.1:8787)。若端口已占用，提前设置 `BB_PORT` 和对应的 `BB_PUBLIC_URL`。停止时用 `docker compose -f compose.yaml -p blackbox-offline-demo down`，默认保留数据卷。
 
+### 先试一次不写库存的演练
+
+打开[恢复演练](http://127.0.0.1:8787/#simulation/drill)。选择可用商品后点「开始采集」「运行 3 组对照」。源会话在第 4 步前被拦截。两版规划策略应各产生 3 个沙箱分支，候选使用 23 个执行单位。复查恢复事件，或点「复查 4 次工具选择」进入固定输入评估。实验记录会保存在演示库中。
+
+### 离线查看带证据的实录
+
+可将已核验的私有源代码解压到新目录。在包目录运行下列命令，使用 Python 3.10+ 和内附 SDK 验证录制时的三份报告。全过程不需要启动容器。视频位于 `sample-src/docs/demo/runtime/blackbox-runtime.mp4`，同目录含简体中文字幕和按画面时间核对事件的说明。
+
+```sh
+mkdir sample-src && tar -xzf source.tar.gz -C sample-src
+python3 -I sample-src/scripts/runtime_sample.py
+```
+
 ## 自托管
 
 示例使用另一个项目名与端口。请保存好首次输出的短期管理员凭据。

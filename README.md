@@ -4,11 +4,16 @@
 
 让业务系统决定一次 Agent 操作是否可以执行。平台接收结构化请求，检查身份、工具范围与业务状态，保留审批证据，在写入前复核条件，并以可独立查询的回执确认结果。
 
-[快速启动](#快速启动) · [Agent Runtime](docs/agent-runtime.md) · [Time Machine 与 Simulation Lab](docs/simulation-lab.md) · [SDK 与 API](docs/api.md) · [自托管](docs/deployment.md) · [离线部署](docs/deployment.md#离线交付) · [验收记录](docs/verification.md) · [English](README.en.md)
+[快速启动](#快速启动) · [功能与验收清单](docs/acceptance.md) · [Agent Runtime](docs/agent-runtime.md) · [Time Machine 与 Simulation Lab](docs/simulation-lab.md) · [SDK 与 API](docs/api.md) · [自托管](docs/deployment.md) · [离线部署](docs/deployment.md#离线交付) · [验收记录](docs/verification.md) · [English](README.en.md)
 
-![运行中的退款工作流。订单、支付、策略、隔离模拟和人工审批均有可检查的事件](docs/images/overview.png)
+[![工作台展示实时工具依赖图、待审批的库存预留与执行预算](docs/images/overview-sessions.png)](docs/agent-runtime.md#总览中的业务会话)
 
-**[观看 47 秒实录](docs/demo/blackbox.mp4)** · [逐步核对同一订单的事件和账本](docs/demo/README.md) · [中文字幕](docs/demo/blackbox.zh-CN.srt)
+| 实际操作 | 录像与证据 |
+| --- | --- |
+| 用 3 次读取验证预算拦截，在隔离环境检查故障恢复、工具选择与版本分歧 | **[54 秒库存演练](docs/demo/runtime/blackbox-runtime.mp4)** · [核对 168 条事件与三份报告](docs/demo/runtime/README.md) |
+| 一笔 ¥5,000 退款触发审批，批准后核验到账结果，再从旧快照注入超时 | **[47 秒退款实录](docs/demo/blackbox.mp4)** · [核对 43 条事件与本地账本](docs/demo/README.md) |
+
+两段实录都含中文字幕。在源码根目录运行 `python3 -I scripts/runtime_sample.py` 可离线复核库存演练，需 Python 3.10+。当前私有验收版本为 [0.3.1](CHANGELOG.md)。
 
 ## 快速启动
 
@@ -41,7 +46,7 @@ docker compose up -d --build --wait
 
 从[总览 → Agent 会话](http://127.0.0.1:8787/#overview/sessions)可以直接处理待办。选中会话后，点[依赖图上的工具](docs/images/overview-node.png)核对参数和结果，点事件跳到时间回放的相同位置。新任务到达时，正在审查的会话保持选中。
 
-[![工具调用实况、审批前的预留状态与待办队列](docs/images/overview-sessions.png)](docs/agent-runtime.md#总览中的业务会话)
+[![运行中的退款工作流，订单、支付、策略、模拟和审批均可查看事件](docs/images/overview.png)](docs/demo/README.md)
 
 「运行洞察」按 1 小时、24 小时或 7 天统计订单任务、[业务会话与沙箱会话](docs/monitoring.md#从会话图表进入单次运行)，点击[时间段](docs/images/operations.png)、目标工具或规划方式即可打开对应明细。队列独立保留跨窗口的待核对交易、待提议会话、审批和重试。跟踪任务时可以在执行拓扑和[事件间隔](docs/images/intervals.png)之间切换，检查等待来自哪一步。
 
@@ -82,7 +87,8 @@ print(state["status"], state["approval_id"])
 | [外部工具变更](docs/record-changes.md) | 受控工单分派、按记录版本更新、响应丢失后只读核对及隔离演练 |
 | [会话回归评估](docs/session-experiments.md) | 成对运行多步工具场景，检查具体停止原因、调用顺序、输出字段和执行预算 |
 | [自定义评估](docs/evaluations.md) | 用经过授权的留出样本比较本地或远程模型 |
-| [模型上线检查](docs/evaluations.md#让评估结果约束远程模型) | 可要求在线远程模型匹配已审核的评估、策略、有效期和成本上限 |
+| [工具选择对照](docs/model-benchmarks.md) | 固定历史可见的候选与观察，逐题核对两种规划器的选择、用量、费用和退步项 |
+| [通用模型上线检查](docs/runtime-release.md) | 逐个授权范围核对工具覆盖、报告、候选价格和有效期。可单独启用[退款规划器的上线条件](docs/evaluations.md#让评估结果约束远程模型) |
 
 ## 执行架构
 
@@ -92,12 +98,12 @@ flowchart LR
     UI["控制台 · 审批 · 回放"] --> API
     API --> DB[("PostgreSQL<br/>工作流 · 审批 · 事件 · 发件箱")]
     DB -->|"租约与检查点"| Worker["Agent Runtime"]
-    Worker --> Plan["本地分类器或远程模型"]
+    Worker --> Plan["本地策略、分类器、SDK 或远程模型"]
     Plan --> Policy["意图约束与策略"]
     Policy --> Sim["只读模拟"]
     Sim -->|"需要审核"| DB
     Sim -->|"可执行"| Gateway["工具网关 · 再次鉴权"]
-    Gateway --> Ledger["本地账本或 HTTP / MCP"]
+    Gateway --> Ledger["账本、库存、HTTPS / MCP 服务"]
     Ledger -->|"查询回执"| Verify["结果核验"]
     Verify --> DB
     DB -->|"SSE"| UI

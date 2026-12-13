@@ -2,6 +2,38 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。下列链接指向私有项目，查看日志与下载产物需要仓库权限。
 
+## 2026-12-13 · 0.3.1 实时重连、迁移与可复核演练
+
+[功能与验收清单](acceptance.md) · [54 秒实录及原始证据](demo/runtime/README.md) · [版本说明](../CHANGELOG.md)
+
+### 数据和实际部署
+
+本机 `127.0.0.1:8787` 原有工作区由 0.2.0 升级到 0.3.0，再更新至 [0.3.1](https://github.com/Lance-Gan/agent-blackbox/commit/8499141016393a862f5bdecccca5322a0d60e832)。在独立 PostgreSQL 实例上以新凭据从备份恢复，先演练 `0015 → 0017`。核对没有在途任务后切换本机服务，保留原持久卷。第二次只替换 API 和执行器。
+
+两次切换后均逐一比对原有 5 个任务、状态、33 条事件序号和哈希、审批状态、账本条目数、3 个 SKU 的库存与版本。审计全链及指定事件验证通过，API、worker 和数据库均健康。浏览器检查了演练入口，未向原工作区提交新业务。下列故障、负载、审批和库存实验都在独立环境完成。
+
+### 本机试验
+
+| 项目 | 方法和实际结果 |
+| --- | --- |
+| 真实进程重启 | [重启实测](../scripts/stream_drill.py)同时保留审计流与游标流。0.3.0 收到停止信号后 8 秒未退出。修复后两次为 0.588 秒和 0.640 秒。重启后读回两条审计事件、一次合并游标，同键重试无重复。该时间只代表空闲连接和本次本机条件 |
+| 控制台恢复 | [浏览器回归](../web/e2e/recovery.spec.ts)模拟过期游标、末尾截断和代理 HTML 响应，确认断流重连后仍保留草稿与输入焦点，不触发写入。0.3.1 的 50 项 Chrome 测试和 17 项 TypeScript SDK 测试全部通过 |
+| Docker 故障 | [Compose 验收](../scripts/compose_drill.py)在提交租约后、记账与验证之间退出执行器。保留一个控制台流重启 API，流正常结束。退款有一次接管、一次 ¥5,000 入账及一次验证。库存由 120 变为 118，仅有一次预留。订单和会话的历史分支都经历接管并验证模拟回执 |
+| 负载与去重 | 同一 [100 项沙箱任务](../scripts/load_check.py)，12 个客户端和 3 个 worker，提交 120 次。两次均为 100 个独立成功结果和 20 个幂等命中，业务订单无变化。0.3.0 一轮耗时 3.444 秒，0.3.1 一轮耗时 10.695 秒。期间还有其他本机测试，未经单变量控制，不能据此比较两版本性能或计算生产容量 |
+| 角色与恢复 | 0.3.0 自托管独立环境校验了[表权限和行策略](../scripts/check_roles.py)。[恢复到新集群](../scripts/self_hosted_check.py)后待审任务继续，原任务、账本、版本与审计状态相符。6 名提交者申请同一业务号只有一次被受理。3 人同时审核两项申请产生 2 次决定，另 4 次重复决定被拒绝 |
+| 远程工具选择 | [TLS、MCP 与发布演练](../scripts/runtime_drill.py)用本机协议服务验证。缺少凭据时没有远程请求，部署经过评估的候选后产生 2 次模型提议、1 次会员查询和 1 次 MCP 折扣查询。固定输入对照没有业务调用，4 个历史分支未发出外部请求 |
+| 外部记录与交易 | [带版本的工单变更](../scripts/action_drill.py)派发 3 次，2 次生效，1 次版本冲突。独立回执查询 6 次，4 个沙箱分支没有新增业务调用。[退款派发实验](../scripts/dispatch_drill.py)分别在 HTTPS、MCP 上验证派发前退出、提交后退出、回执迟到和终态拒绝 |
+| 离线交付 | 从 `8499141` 的源码归档构建本机 Linux ARM64 镜像包。在新的 Compose 项目禁止构建和拉取，核对镜像、页面和 OpenAPI。增强版[验收脚本](../scripts/check_offline.py)复算 12 条分支、预算对照和 8 次预测，确认库存不变，再验证退款审批、重试、回执与审计。打包输入与验收脚本分属两个步骤，后者随实录提交 |
+| 工作区回归 | 加入实录的 9 项验收后，SQLite 通过 633 项，另 1 项仅适用于 PostgreSQL。PostgreSQL 通过 634 项，迁移后 `alembic check` 没有结构差异。Python 后端行覆盖率 93%，OpenAPI 导出 69 条路径、78 个操作和 139 个结构定义 |
+| 实录与离线复算 | [录像](demo/runtime/blackbox-runtime.mp4)来自 `73ed1cd`。全片 1,611 帧、10 个章节、14 段可选中文字幕，长度 53.7 秒。核对 168 条事件、同数据集两份预算实验及一份逐题报告。`make sample` 可复核，`--recreate` 可独立生成新的测试工作区和报告 |
+
+### GitHub 上的阶段验收
+
+- [模型报告核验](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49116265766)、[事件定位](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49117362329)、[分歧比较](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49118412444)及[工具图发布检查](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49120533554)分别通过四项作业。
+- [0.3.0](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49121472657)通过运行时、控制台与 SDK、Compose 和 Kubernetes 作业。[0.3.1](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49122929191) 同样通过四项作业。当前版本应以[最近提交的状态](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)为准。
+
+上述结果来自模拟业务、临时身份源、本机协议端点或 CI 隔离环境。它们不代表任何特定商户、计费模型、企业 IdP 或生产集群的验收。
+
 ## 2026-12-13 · 从工具目录到可核对的历史分支
 
 本地演示从 `0.1.0` 升级至 `0.2.0` 时，先将原库的 PostgreSQL 自定义格式备份恢复到独立容器，以新凭据运行 `0012 → 0015` 迁移。正式切换本机演示服务后再次核对，原有 5 个任务 ID 和 33 条事件哈希逐条一致，完整审计校验通过，API、worker 与数据库均健康。备份与凭据留在本机，仓库不包含演示库转储。
@@ -125,6 +157,7 @@ make smoke
 make connectors
 make model-release
 make dispatch
+make sample
 make clients
 cd web
 npx playwright install chromium

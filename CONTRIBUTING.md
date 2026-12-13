@@ -32,11 +32,14 @@ make smoke
 make connectors
 make model-release
 make dispatch
+make sample
 make clients
 cd web
 npx playwright install chromium
 npm test
 ```
+
+`make sample` 离线核对[库存演练的三份报告与原始历史](docs/demo/runtime/README.md)。使用 `uv run --locked python scripts/runtime_sample.py --recreate .local/new-sample` 在全新本机工作区另做一遍。输出目录必须尚不存在。离线包验收会在独立 PostgreSQL 项目里执行同一流程，再检查退款。
 
 `make smoke` 在本机临时环境运行 HTTP 验收和 [SSE 重启演练](scripts/stream_drill.py)。后者保持两条流连接，向独立 API 进程发出正常停止信号，验证新进程可以从最后处理的事件号恢复。
 

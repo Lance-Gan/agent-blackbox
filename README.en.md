@@ -4,9 +4,11 @@
 
 A self-hosted control plane and durable runtime for business operations proposed by AI agents. The platform supports typed multi-step agent sessions as well as order lookup and CNY refunds. Inspect a plan and pin its fingerprint before launch. Select a local strategy, bring a controller through an SDK, or enable a configured Responses-compatible model. Worker-side HTTPS and MCP integrations support explicitly registered read-only tools. A [separate, opt-in HTTPS adapter](docs/record-changes.md) supports independently approved, version-checked updates to nonfinancial records and a separate receipt lookup. Each proposed operation passes through authorization, simulation, optional independent review, conditional execution and receipt verification.
 
-![A refund awaiting independent review in the Chinese-language console](docs/images/overview.png)
+![An inventory reservation awaiting independent review and the tools behind it](docs/images/overview-sessions.png)
 
-[Watch a 47-second recorded run](docs/demo/blackbox.mp4) · [Check its 43 events against the demo ledger](docs/demo/README.md)
+[Watch the 54-second recovery drill](docs/demo/runtime/blackbox-runtime.mp4) · [Recompute its three reports from 168 events](docs/demo/runtime/README.md) · [Watch the 47-second refund flow](docs/demo/blackbox.mp4) · [Check its 43 events against the demo ledger](docs/demo/README.md)
+
+Run `python3 -I scripts/runtime_sample.py` at the project root with Python 3.10+ to check the recorded inventory sample offline. The verifier uses the bundled Python SDK. It checks both a passing run and its negative budget control, plus eight predictions on fixed historical inputs. The archive and its checkpoint ship together, so independent trust requires a separate anchor. See the [capability matrix](docs/acceptance.md) and [release notes](CHANGELOG.md) in Chinese.
 
 ## Run locally
 
