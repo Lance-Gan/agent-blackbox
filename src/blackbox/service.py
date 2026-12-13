@@ -13,7 +13,7 @@ from .connectors import HttpConnector, McpConnector, ResponsesPlanner
 from .db import Database
 from .evaluations import Lab
 from .ports import Planner
-from .runtime.adapters import HttpsReader, ResponsesSelector
+from .runtime.adapters import HttpsReader, McpReader, Reader, ReadGateway, ResponsesSelector
 from .runtime.worker import Executor
 from .webhooks import Dispatcher
 from .worker import Worker
@@ -46,6 +46,33 @@ def auxiliary(stop: threading.Event, task: Callable[[], bool], tick_ms: int) -> 
         stop.wait(tick_ms / 1000)
 
 
+def session_executor(db: Database, config: Settings, stack: ExitStack) -> Executor:
+    """Keep external tool clients, credentials and connection pools isolated."""
+    selector = None
+    if config.runtime_model_enabled and config.model_name and config.model_key and config.model_url:
+        selector = ResponsesSelector(
+            config.model_url,
+            config.model_key.get_secret_value(),
+            stack.enter_context(client(config)),
+            config.model_name,
+            (config.input_price_per_million, config.output_price_per_million),
+        )
+    readers: dict[str, Reader] = {}
+    if config.runtime_tools_url and config.runtime_tools_key:
+        readers["https"] = HttpsReader(
+            config.runtime_tools_url,
+            config.runtime_tools_key.get_secret_value(),
+            stack.enter_context(client(config)),
+        )
+    if config.runtime_mcp_url and config.runtime_mcp_key:
+        readers["mcp"] = McpReader(
+            config.runtime_mcp_url,
+            config.runtime_mcp_key.get_secret_value(),
+            stack.enter_context(client(config)),
+        )
+    return Executor(db, config, planner=selector, reader=ReadGateway(readers))
+
+
 def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:
     with ExitStack() as stack:
         connector = None
@@ -68,28 +95,7 @@ def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:
                     config, stack.enter_context(client(config)), candidate=True
                 )
         lab = Lab(db, config, versions)
-        selector = None
-        reader = None
-        if (
-            config.runtime_model_enabled
-            and config.model_name
-            and config.model_key
-            and config.model_url
-        ):
-            selector = ResponsesSelector(
-                config.model_url,
-                config.model_key.get_secret_value(),
-                stack.enter_context(client(config)),
-                config.model_name,
-                (config.input_price_per_million, config.output_price_per_million),
-            )
-        if config.runtime_tools_url and config.runtime_tools_key:
-            reader = HttpsReader(
-                config.runtime_tools_url,
-                config.runtime_tools_key.get_secret_value(),
-                stack.enter_context(client(config)),
-            )
-        executor = Executor(db, config, planner=selector, reader=reader)
+        executor = session_executor(db, config, stack)
         threads = [
             threading.Thread(
                 target=auxiliary,

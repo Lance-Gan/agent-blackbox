@@ -4,7 +4,7 @@ from typing import Protocol, cast
 
 import httpx
 
-from ..connectors import Outbound
+from ..connectors import McpSession, Outbound
 from ..domain import Data, canonical, digest, scrub
 from ..ports import Refused
 from ..wire import decode_object
@@ -196,3 +196,33 @@ class HttpsReader(Outbound):
             raise Refused("runtime.response_mismatch")
         validate_values(manifest.outputs, data["output"])
         return cast(Values, data["output"])
+
+
+class McpReader:
+    """The deployment, never MCP server discovery, determines the approved tool graph."""
+
+    def __init__(self, endpoint: str, token: str, client: httpx.Client):
+        self.transport = McpSession(endpoint, token, client)
+
+    def read(self, session_id: str, manifest: Manifest, arguments: Values) -> Values:
+        if manifest.driver != "mcp" or manifest.effect != "read":
+            raise Refused("runtime.tool_denied")
+        validate_values(manifest.inputs, arguments)
+        # Standard tools/call has a fresh correlated RPC id. Do not add a workflow id to
+        # business parameters or allow a human-readable text fallback to supply typed values.
+        data = self.transport.invoke(manifest.name, dict(arguments))
+        validate_values(manifest.outputs, data)
+        return cast(Values, data)
+
+
+class ReadGateway:
+    """Pin each driver to its own client and credentials. No protocol fallback."""
+
+    def __init__(self, readers: dict[str, Reader]):
+        self.readers = dict(readers)
+
+    def read(self, session_id: str, manifest: Manifest, arguments: Values) -> Values:
+        reader = self.readers.get(manifest.driver)
+        if not reader or manifest.effect != "read" or manifest.driver == "native":
+            raise Refused("runtime.tool_denied")
+        return reader.read(session_id, manifest, arguments)

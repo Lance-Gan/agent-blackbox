@@ -122,8 +122,8 @@ class HttpConnector(Outbound):
             raise Refused("receipt.invalid") from exc
 
 
-class McpConnector(HttpConnector):
-    """MCP Streamable HTTP with fixed named tools. Each invocation has a fresh session."""
+class McpSession(Outbound):
+    """One short-lived Streamable HTTP session. The caller fixes tool and endpoint."""
 
     def _rpc(
         self, method: str, params: Data, headers: dict[str, str]
@@ -142,9 +142,7 @@ class McpConnector(HttpConnector):
             raise Refused("mcp.invalid_envelope")
         return result["result"], reply_headers
 
-    def _invoke(self, tool: str, arguments: Data) -> Data:
-        if tool not in ("orders.lookup", "refunds.receipt", "payments.refund"):
-            raise Refused("tool.denied")
+    def invoke(self, tool: str, arguments: Data, *, allow_text: bool = False) -> Data:
         headers = {"Accept": "application/json, text/event-stream"}
         init, reply = self._rpc(
             "initialize",
@@ -155,8 +153,11 @@ class McpConnector(HttpConnector):
             },
             headers,
         )
-        if init.get("protocolVersion") != PROTOCOL or "tools" not in (
-            init.get("capabilities") or {}
+        capabilities = init.get("capabilities")
+        if (
+            init.get("protocolVersion") != PROTOCOL
+            or not isinstance(capabilities, dict)
+            or not isinstance(capabilities.get("tools"), dict)
         ):
             raise Refused("mcp.unsupported")
         headers["MCP-Protocol-Version"] = PROTOCOL
@@ -173,10 +174,10 @@ class McpConnector(HttpConnector):
                 headers=headers,
             )
             result, _ = self._rpc("tools/call", {"name": tool, "arguments": arguments}, headers)
-            if result.get("isError"):
+            if result.get("isError", False) is not False:
                 raise Refused("mcp.tool_error")
             data = result.get("structuredContent")
-            if data is None:
+            if data is None and allow_text:
                 content = result.get("content")
                 if (
                     not isinstance(content, list)
@@ -196,6 +197,16 @@ class McpConnector(HttpConnector):
             if session_id:
                 with suppress(Refused, Transient):
                     self.call("DELETE", headers=headers, notification=True)
+
+
+class McpConnector(HttpConnector):
+    """Fixed transaction tools retain support for single-document legacy text responses."""
+
+    def _invoke(self, tool: str, arguments: Data) -> Data:
+        if tool not in ("orders.lookup", "refunds.receipt", "payments.refund"):
+            raise Refused("tool.denied")
+        transport = McpSession(self.endpoint, self._token, self.client)
+        return transport.invoke(tool, arguments, allow_text=True)
 
 
 class ResponsesPlanner(Outbound):

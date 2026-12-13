@@ -83,6 +83,26 @@ SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候�
 
 工具字段采用扁平标量结构，可声明取值范围或枚举。每个图最多 16 个工具，每个工具最多一次成功观察。任务可通过 `observations` 授权额外的只读上下文。写目标必须明确指定。退款使用[专用交易网关](api.md)及其预算、审批、业务号和待核对机制。新增写工具需要实现独立的服务端处理器和验证逻辑。
 
+### 在同一张图上混用 HTTPS 和 MCP
+
+两个读取网关可以同时启用。每个网关各有一个固定 HTTPS 地址、一个只供执行器使用的凭证和独立清单。内置工具、普通 HTTPS、MCP 的工具名称不能冲突。已有声明式 HTTPS 部署可保持不变。以下示例将[清单](../examples/runtime/tools.json)拆分为会员查询和折扣查询两部分。
+
+| 参数 | 配置 | 可见范围 |
+| --- | --- | --- |
+| `BB_RUNTIME_TOOLS` | 只保留 `crm.lookup` 的数组 | API 和执行器 |
+| `BB_RUNTIME_TOOLS_URL` | 会员系统只读 HTTPS 桥 | API 和执行器 |
+| `BB_RUNTIME_TOOLS_KEY` | 会员系统的只读令牌 | 执行器 |
+| `BB_RUNTIME_MCP_TOOLS` | 只保留 `pricing.discount` 的数组 | API 和执行器 |
+| `BB_RUNTIME_MCP_URL` | MCP Streamable HTTP 完整 HTTPS 地址，包含服务路径 | API 和执行器 |
+| `BB_RUNTIME_MCP_KEY` | MCP 只读令牌，Kubernetes 可放入 `blackbox-worker-auth` 的 `runtime-mcp-key` | 执行器 |
+
+1. 在两个服务中按[清单](../examples/runtime/tools.json)实现读取契约。为每个凭证单独限制可调用范围，不要复用有写权限的支付凭证。将 `BB_INTEGRATION_TENANT` 指向已开通自托管工作区。此路径与退款的 `BB_CONNECTOR=mcp` 互相独立。
+2. 更新配置后重启 API 与执行器。在「工具中心」核对两条清单的驱动、上游字段、指纹和版本。通过管理身份配置授权，再由操作员运行 `blackbox session-start examples/runtime/discount.json --key discount-001 --wait`。工具的版本是本地配置的一部分，上游合同改变时需要管理员同步更新。
+3. 执行器对第二个工具发送 `tools/call`。如果上游返回 `{"tier":"gold"}`，该调用的参数为 `{"level":"gold"}`。仅接受匹配请求 ID 和声明字段的 `structuredContent`，例如 `{"percent":15}`。文字说明不会作为下游数据。不存在动态工具发现、自动执行服务端提示或失败后换协议重试。外部服务必须保证读取可重试。
+4. 每次 MCP 调用创建独立的[协议会话](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)，使用 [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 和 [tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 JSON 和 SSE 返回，固定协议版本 `2025-11-25`。如果服务器分配会话 ID，完成后尝试关闭。令牌、端点及原始协议响应不保存在任务上下文中。配置好的工具输入、输出和业务目标会进入历史，必须遵循工作区的隐私与保留约定。
+
+可在不连接外部网络服务的条件下执行 `uv run --locked python scripts/runtime_drill.py`。[验收脚本](../scripts/runtime_drill.py)使用临时证书、回环 HTTPS、Python MCP SDK 服务、独立 API 和执行器进程以及遵循 Responses 格式的本地选择器。它检查两轮提议、凭证隔离、未列入清单的服务端工具不可见、历史输入下四个分支不再调用上述服务。本地选择器仅用于验证接口。
+
 ## 远程选择器
 
 设置 `BB_MODEL_URL`、`BB_MODEL_NAME`、仅执行器可见的 `BB_MODEL_KEY`、`BB_INTEGRATION_TENANT` 和 `BB_RUNTIME_MODEL_ENABLED=true`，再为特定 Agent 启用 `allow_remote`。会话必须显式选择 `remote`。此通道不会继承专用于退款的模型发布凭证。启用 `BB_MODEL_RELEASE_REQUIRED` 时通用远程通道保持关闭。不要为了试用它关闭现有生产发布门禁。

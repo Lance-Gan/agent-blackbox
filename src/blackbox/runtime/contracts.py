@@ -122,7 +122,7 @@ class ToolManifest(Contract):
 
 
 class Manifest(ToolManifest):
-    driver: Literal["native", "https"]
+    driver: Literal["native", "https", "mcp"]
     effect: Literal["read", "write"]
 
 

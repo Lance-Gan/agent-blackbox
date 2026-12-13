@@ -1,0 +1,6 @@
+{
+  "agent": "crm-agent",
+  "objective": "查询此客户可以使用的会员折扣。",
+  "target": "pricing.discount",
+  "inputs": { "customer": "customer-42" }
+}

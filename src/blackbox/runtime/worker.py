@@ -135,9 +135,9 @@ class Executor:
             return Prepared(choice=local_choice(state.request, options, state.history))
         spec, proposal = state.operation()
         if claim.source is not None or claim.replay is not None:
-            # Never reach a deployment adapter, even for historical HTTPS tools.
+            # Never reach a deployment adapter, even for historical remote tools.
             return Prepared()
-        if spec.driver == "https":
+        if spec.driver != "native":
             if not self.reader or spec.effect != "read":
                 raise Problem("runtime.tool_denied", "Read-only adapter required")
             output = self.reader.read(claim.id, spec, proposal.arguments)

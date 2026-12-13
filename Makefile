@@ -29,6 +29,7 @@ smoke:
 
 connectors:
 	$(UV) run --locked python scripts/connector_drill.py
+	$(UV) run --locked python scripts/runtime_drill.py
 
 model-release:
 	$(UV) run --locked python scripts/model_release_drill.py

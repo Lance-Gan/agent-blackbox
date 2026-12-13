@@ -30,6 +30,7 @@ def verify() -> None:
             or settings.webhook_secret
             or settings.model_key
             or settings.runtime_tools_key
+            or settings.runtime_mcp_key
         )
     else:
         assert not (settings.metrics_token or settings.oidc_client_secret)

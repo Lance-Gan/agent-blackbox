@@ -1,6 +1,6 @@
 # 从 MCP 客户端接入 Agent Blackbox
 
-本页用于 Agent 宿主连接平台。反向连接企业 MCP 商户的方式见[业务连接器](integrations.md#mcp)。两个方向可以独立使用。桥接程序使用[官方 Python SDK](https://py.sdk.modelcontextprotocol.io/servers/) 与 [stdio 传输](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio)。宿主启动本地子进程。桥接进程仅调用指定平台的 REST API，不持有业务连接器密钥，也不直接连接数据库。
+本页用于 Agent 宿主连接平台。执行器调用外部 MCP 工具时，可使用[通用会话的结构化读取](agent-runtime.md#在同一张图上混用-https-和-mcp)或[专用商户连接器](integrations.md#mcp)。两个方向可以独立使用。桥接程序使用[官方 Python SDK](https://py.sdk.modelcontextprotocol.io/servers/) 与 [stdio 传输](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio)。宿主启动本地子进程。桥接进程仅调用指定平台的 REST API，不持有业务连接器密钥，也不直接连接数据库。
 
 ## 安装和授权
 

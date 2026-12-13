@@ -30,7 +30,7 @@ export type Manifest = {
   units: number
   inputs: Record<string, Port>
   outputs: Record<string, Port>
-  driver: 'native' | 'https'
+  driver: 'native' | 'https' | 'mcp'
   effect: 'read' | 'write'
 }
 export type CatalogItem = {

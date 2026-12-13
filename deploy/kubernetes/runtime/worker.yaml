@@ -57,6 +57,9 @@ spec:
             - name: BB_RUNTIME_TOOLS_KEY
               valueFrom:
                 secretKeyRef: {name: blackbox-worker-auth, key: runtime-tools-key, optional: true}
+            - name: BB_RUNTIME_MCP_KEY
+              valueFrom:
+                secretKeyRef: {name: blackbox-worker-auth, key: runtime-mcp-key, optional: true}
             - name: BB_MODEL_KEY
               valueFrom:
                 secretKeyRef: {name: blackbox-worker-auth, key: model-key, optional: true}

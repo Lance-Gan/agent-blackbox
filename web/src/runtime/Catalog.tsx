@@ -68,7 +68,7 @@ function ContractPanel({ item, catalog }: { item: CatalogItem; catalog: RuntimeC
       <div className="tool-strip">
         <div>
           <small>执行位置</small>
-          <b>{manifest.driver === 'native' ? '内置执行器' : 'HTTPS 网关'}</b>
+          <b>{{ native: '内置执行器', https: 'HTTPS 网关', mcp: 'MCP · 结构化只读' }[manifest.driver]}</b>
         </div>
         <div>
           <small>业务影响</small>
@@ -212,7 +212,7 @@ function ToolList({ catalog, id }: { catalog: RuntimeCatalog; id?: string }) {
           {!options.length && <Empty title="没有匹配的工具" />}
           <footer>
             <PlugZap size={15} />
-            {catalog.tools.filter((m) => m.manifest.driver === 'https').length} 个外部工具 · {options.length}{' '}
+            {catalog.tools.filter((m) => m.manifest.driver !== 'native').length} 个外部工具 · {options.length}{' '}
             个可见
           </footer>
         </section>

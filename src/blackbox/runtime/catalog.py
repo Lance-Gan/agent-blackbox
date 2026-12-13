@@ -127,6 +127,9 @@ def manifests(settings: Settings, tenant: str) -> dict[str, Manifest]:
     if settings.integration_tenant == tenant and settings.runtime_tools_url:
         for external in settings.runtime_tools:
             result[external.name] = Manifest(**external.model_dump(), driver="https", effect="read")
+    if settings.integration_tenant == tenant and settings.runtime_mcp_url:
+        for external in settings.runtime_mcp_tools:
+            result[external.name] = Manifest(**external.model_dump(), driver="mcp", effect="read")
     return result
 
 
@@ -330,6 +333,12 @@ def bind(settings: Settings, tenant: str, profile: Profile, request: SessionRequ
             "gateway": settings.runtime_tools_url
             if any(spec.driver == "https" for spec in specs)
             else None,
+            # Preserve bindings for sessions created before the additional driver existed.
+            **(
+                {"mcp": settings.runtime_mcp_url}
+                if any(spec.driver == "mcp" for spec in specs)
+                else {}
+            ),
         }
     )
     return Binding(

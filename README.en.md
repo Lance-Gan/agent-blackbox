@@ -53,6 +53,8 @@ The default planner is a small offline bilingual classifier. Remote Responses-co
 
 The [agent workspace](docs/agent-runtime.md) supports dependency graphs, scoped tool manifests, external SDK controllers, optional remote planning and a transactional inventory example. [Time Machine and Simulation Lab](docs/simulation-lab.md) can replay a tool session, reuse recorded observations, compare local planning strategies, vary a budget or inject a lost lease. No remote readers, paid models, webhooks or business writes run in these branches. The stock-out example spends five tool units with the quote-first policy and three with the stock-first policy. These units measure configured work, not billing.
 
+Run `uv run --locked python scripts/runtime_drill.py` to exercise mixed drivers over loopback TLS. A two-turn Responses fixture selects a CRM lookup over HTTPS and a discount lookup on a real Python MCP SDK server. Four sandbox branches then check the recorded structured output and a retry. The drill checks that no branch calls the provider or business endpoints again.
+
 Timeline playback uses the last recorded order observation at or before the selected event. Sandbox replays and case drafts pin its sequence and hash, so an earlier approval can be tested even after an order change. A replay uses the current policy and local planner without calling the merchant.
 
 [Regression suites](docs/evaluations.md#从历史任务建立回归集) can start from a captured order snapshot. The operator supplies new test wording and an expected outcome. The platform generates a test order ID and retains the financial amounts and state for review. Save immutable revisions, append new cases and refer to a specific revision and content hash when running an experiment.
