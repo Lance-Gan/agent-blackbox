@@ -1,3 +1,4 @@
+import { OutcomeMap } from './OutcomeMap'
 import { useState } from 'react'
 import {
   ArrowLeft,
@@ -247,6 +248,15 @@ function Rows({ row }: { row: RuntimeExperimentReport }) {
         <Empty title="没有符合条件的用例" />
       ) : (
         <>
+          <OutcomeMap
+            open={open}
+            pairs={rows.map(({ result, i }) => ({
+              index: i,
+              label: result.label,
+              baseline: result.baseline.passed,
+              candidate: result.candidate.passed,
+            }))}
+          />
           <div className="ev-thead">
             <span>场景 / 目标</span>
             <span>预期与约束</span>

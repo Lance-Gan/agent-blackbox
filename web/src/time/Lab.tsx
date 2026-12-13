@@ -35,7 +35,8 @@ import {
   exportJson,
   useWorkspace,
 } from '../ui'
-import { RecordingPicker, Trajectory } from './Home'
+import { RecordingPicker } from './Home'
+import { Trajectory } from './Blueprint'
 import { atUrl, branchUrl, compareUrl, forkUrl, labError, simulations, sourceUrl, validId } from './model'
 import Builder from './Builder'
 import { Decisions } from './Decisions'

@@ -30,6 +30,30 @@ import { examples } from './examples'
 import { DeliveryHistory } from './DeliveryHistory'
 import type { ReleaseStatus, Token, Role } from './types'
 
+// Highlight only known, generated examples. The clipboard always receives the untouched source.
+function Example({ code }: { code: string }) {
+  const tokens = code.split(
+    /("(?:[^"\\]|\\.)*"|'[^'\n]*'|\b(?:const|from|import|export|new|await|if|throw|True|false|true|print|curl)\b|\b\d[\d_]*\b)/g,
+  )
+  return (
+    <pre>
+      {tokens.map((part, i) => {
+        if (i % 2 === 0) return part
+        return (
+          <span
+            key={i}
+            className={
+              /^['"]/.test(part) ? 'example-value' : /^\d/.test(part) ? 'example-number' : 'example-key'
+            }
+          >
+            {part}
+          </span>
+        )
+      })}
+    </pre>
+  )
+}
+
 export function Settings() {
   const { me, board, launch } = useWorkspace()
   const [index, setIndex] = useState(0)
@@ -74,6 +98,11 @@ export function Settings() {
                 ? '使用绑定单个 Agent 的令牌启动只读 stdio 服务。'
                 : '将示例订单号替换为已授权的订单，使用操作员令牌发起只读查询。'}
           </p>
+          <div className="api-address">
+            <small>服务地址</small>
+            <code>{location.origin}</code>
+            <CopyButton value={location.origin} label="复制服务地址" />
+          </div>
           <div className="segmented snippet-tabs">
             {choices.map(({ label }, i) => (
               <button key={label} aria-pressed={index === i} onClick={() => setIndex(i)}>
@@ -84,9 +113,11 @@ export function Settings() {
           <section className="json code-block">
             <header>
               <Code2 size={14} />
+              {snippet.label}
+              <span className="spacer" />
               <CopyButton key={index} value={snippet.code} />
             </header>
-            <pre>{snippet.code}</pre>
+            <Example code={snippet.code} />
           </section>
           <a className="text-button" href="/openapi.json" target="_blank" rel="noreferrer">
             <FileJson size={15} />

@@ -1,64 +1,46 @@
+import { Trajectory } from './time/Blueprint'
+import { SearchDialog } from './shell/SearchDialog'
+import { OverviewSwitch } from './monitoring/Summary'
+import { Navigation, navigation } from './shell/Navigation'
+import { useAppearance } from './design/appearance'
 import { PageBoundary } from './PageBoundary'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity,
   Cpu,
-  Boxes,
-  ChartNoAxesCombined,
-  ArrowUpRight,
-  BookOpen,
   Building2,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
-  CircleHelp,
   Command,
   FlaskConical,
   GitFork,
-  TimerReset,
-  History,
   Keyboard,
   KeyRound,
   Layers,
-  LayoutDashboard,
-  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Radio,
   Search,
-  Settings2,
   ShieldCheck,
-  ShieldHalf,
   SquareTerminal,
   TriangleAlert,
-  X,
+  Moon,
+  Sun,
+  Monitor,
 } from 'lucide-react'
-import {
-  ApiError,
-  hasBearer,
-  queryClient,
-  refresh,
-  request,
-  setBearer,
-  useApi,
-  useRealtime,
-  useRunSearch,
-} from './api'
-import { canSubmit, roles, runTitle, shortId } from './format'
+import { ApiError, hasBearer, queryClient, refresh, request, setBearer, useApi, useRealtime } from './api'
+import { canSubmit, roles, shortId } from './format'
 import type { Case, Me, Observation, Overview, Run } from './types'
-import { Context, DialogSurface, ErrorNote, Fields, Loading, Logo, Modal, StatusPill, useAction } from './ui'
+import { Context, DialogSurface, ErrorNote, Fields, Loading, Logo, Modal, useAction } from './ui'
 import { CreateTask, ReplayDialog, ReviewDialog } from './actions'
-import { OverviewPage, RunPage, RunsPage, OverviewSwitch } from './overview'
+import { OverviewPage, RunPage, RunsPage } from './overview'
 import { Approvals, Audit, Policies } from './governance'
 import { Settings } from './Settings'
 import { Lab } from './lab'
 import { OperationsPage } from './Operations'
-import { useSessionSearch } from './time/search'
-import { title as toolTitle } from './runtime/model'
-import { SessionBadge } from './runtime/Inbox'
 const Experiments = lazy(() => import('./experiments/Experiments'))
 const Benchmarks = lazy(() => import('./benchmarks/Benchmarks'))
 const Machine = lazy(() => import('./time/Machine'))
@@ -69,21 +51,6 @@ const Agents = lazy(() => import('./runtime/Agents'))
 const Catalog = lazy(() => import('./runtime/Catalog'))
 const Launch = lazy(() => import('./runtime/Launch'))
 
-const navigation = [
-  { id: 'overview', name: '运行总览', icon: LayoutDashboard, group: '运行监控' },
-  { id: 'runs', name: '运行记录', icon: History, group: '运行监控' },
-  { id: 'operations', name: '运行洞察', icon: ChartNoAxesCombined, group: '运行监控' },
-  { id: 'agents', name: 'Agent 运行时', icon: Cpu, group: '智能体' },
-  { id: 'tools', name: '工具中心', icon: Boxes, group: '智能体' },
-  { id: 'approvals', name: '审批中心', icon: ShieldCheck, group: '安全治理' },
-  { id: 'policies', name: '安全策略', icon: ShieldHalf, group: '安全治理' },
-  { id: 'audit', name: '审计日志', icon: BookOpen, group: '安全治理' },
-  { id: 'time', name: 'Time Machine', icon: TimerReset, group: '测试与验证' },
-  { id: 'simulation', name: 'Simulation Lab', icon: GitFork, group: '测试与验证' },
-  { id: 'lab', name: '评估实验室', icon: FlaskConical, group: '测试与验证' },
-  { id: 'settings', name: '接入设置', icon: Settings2, group: '系统管理' },
-]
-
 function Login({ retry }: { retry: () => void }) {
   const config = useApi<{ sso: boolean; demo: boolean }>('/auth/config')
   const [value, set] = useState('')
@@ -91,130 +58,62 @@ function Login({ retry }: { retry: () => void }) {
   return (
     <div className="login-shell">
       <main className="login-card">
-        <Logo />
-        <h1>登录控制台</h1>
-        <p>使用企业身份或个人访问令牌登录工作区。</p>
-        {config.data?.sso && (
-          <a className="btn primary full" href="/auth/login">
-            <Building2 size={17} />
-            使用单点登录
-          </a>
-        )}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void act(async () => {
-              setBearer(value.trim())
-              try {
-                const me = await request<Me>('/v1/me')
-                if (me.agent) throw Error('Agent 令牌只能通过 SDK 或 API 调用。')
-                queryClient.setQueryData(['/v1/me'], me)
-                retry()
-              } catch (err) {
-                setBearer('')
-                throw err
-              }
-            })
-          }}
-        >
-          <label>
-            访问令牌
-            <input
-              type="password"
-              placeholder="bb_…"
-              value={value}
-              required
-              autoComplete="off"
-              onChange={(e) => set(e.target.value)}
-            />
-          </label>
-          {error != null && <ErrorNote error={error} />}
-          <button disabled={busy} className="btn primary full">
-            <KeyRound size={16} />
-            登录
-          </button>
-        </form>
-        <small>令牌仅保存在当前页面内存中，刷新页面后需重新登录。</small>
+        <div className="login-cover">
+          <Logo />
+          <Trajectory fork />
+          <div>
+            <b>智能体运行控制台</b>
+            <p>查看执行记录，审核工具请求，核验每一次操作。</p>
+          </div>
+        </div>
+        <div className="login-entry">
+          <Logo />
+          <h1>登录控制台</h1>
+          <p>使用企业身份或个人访问令牌登录工作区。</p>
+          {config.data?.sso && (
+            <a className="btn primary full" href="/auth/login">
+              <Building2 size={17} />
+              使用单点登录
+            </a>
+          )}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              void act(async () => {
+                setBearer(value.trim())
+                try {
+                  const me = await request<Me>('/v1/me')
+                  if (me.agent) throw Error('Agent 令牌只能通过 SDK 或 API 调用。')
+                  queryClient.setQueryData(['/v1/me'], me)
+                  retry()
+                } catch (err) {
+                  setBearer('')
+                  throw err
+                }
+              })
+            }}
+          >
+            <label>
+              访问令牌
+              <input
+                type="password"
+                placeholder="bb_…"
+                value={value}
+                required
+                autoComplete="off"
+                onChange={(e) => set(e.target.value)}
+              />
+            </label>
+            {error != null && <ErrorNote error={error} />}
+            <button disabled={busy} className="btn primary full">
+              <KeyRound size={16} />
+              登录
+            </button>
+          </form>
+          <small>令牌仅保存在当前页面内存中，刷新页面后需重新登录。</small>
+        </div>
       </main>
     </div>
-  )
-}
-
-function SearchDialog({ close }: { close: () => void }) {
-  const [value, set] = useState('')
-  const list = useRunSearch(value, 12)
-  const agents = useSessionSearch(value, 12)
-  const rows = [...(list.data?.items ?? []), ...(agents.data?.items ?? [])]
-    .sort((a, b) => b.created_at - a.created_at)
-    .slice(0, 12)
-  const loading = list.isPending || agents.isPending
-  const [focus, setFocus] = useState(0)
-  const [enter, setEnter] = useState(false)
-  const row = rows[focus]
-  const selected = row ? ('intent' in row ? 'runs/' : 'agents/') + row.id : undefined
-  useEffect(() => {
-    if (!enter || loading) return
-    setEnter(false)
-    if (selected && !list.error && !agents.error) {
-      location.hash = selected
-      close()
-    }
-  }, [enter, selected, loading, list.error, agents.error, close])
-  return (
-    <Modal title="快速查找" size="search" onClose={close}>
-      <div className="search-field big">
-        <Search size={18} />
-        <input
-          data-focus-on-open
-          maxLength={128}
-          aria-label="快速查找运行"
-          placeholder="搜索任务、订单号、Agent 或运行 ID"
-          value={value}
-          onChange={(e) => {
-            set(e.target.value)
-            setEnter(false)
-            setFocus(0)
-          }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              setFocus(Math.max(0, Math.min(rows.length - 1, focus + (e.key === 'ArrowDown' ? 1 : -1))))
-            }
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              setEnter(true)
-            }
-          }}
-        />
-      </div>
-      <div className="search-hits">
-        <small role="status">
-          {loading ? '正在查找…' : value.trim() ? '全部运行中的匹配项' : '最近运行'}
-          {(list.data?.next_cursor || agents.data?.next_cursor || rows.length >= 12) && ' · 显示最新 12 条'}
-        </small>
-        {list.error && <ErrorNote error={list.error} retry={() => void list.refetch()} />}
-        {agents.error && <ErrorNote error={agents.error} retry={() => void agents.refetch()} />}
-        {!loading &&
-          rows.map((run, i) => (
-            <a
-              key={run.id}
-              href={('intent' in run ? '#runs/' : '#agents/') + run.id}
-              onClick={close}
-              className={i === focus ? 'focused' : ''}
-            >
-              {'intent' in run ? <Activity size={17} /> : <Cpu size={17} />}
-              <span>
-                {run.sandbox ? '沙箱 · ' : ''}
-                {'intent' in run ? runTitle(run) : toolTitle(run.target) + ' · ' + run.agent}
-                <small>{shortId(run.id)}</small>
-              </span>
-              {'intent' in run ? <StatusPill status={run.status} /> : <SessionBadge status={run.status} />}
-            </a>
-          ))}
-        {!loading && !list.error && !agents.error && !rows.length && <p>没有匹配的运行记录</p>}
-      </div>
-    </Modal>
   )
 }
 
@@ -249,6 +148,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     desktop.addEventListener('change', resize)
     return () => desktop.removeEventListener('change', resize)
   }, [mobile])
+  const { theme, dark, choose } = useAppearance()
   const [mini, setMini] = useState(() => localStorage.getItem('bb:mini') === 'true')
   const [pinned, setPinned] = useState<string>()
   const [pendingCase, stageCase] = useState<Case>()
@@ -362,6 +262,23 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               ['策略版本', 'v' + board.revision],
             ]}
           />
+          <div className="theme-choice">
+            <b>界面外观</b>
+            <div role="group" aria-label="界面外观" className="segmented">
+              {(
+                [
+                  ['light', '浅色', Sun],
+                  ['dark', '深色', Moon],
+                  ['system', '跟随系统', Monitor],
+                ] as const
+              ).map(([key, label, Icon]) => (
+                <button key={key} type="button" aria-pressed={theme === key} onClick={() => choose(key)}>
+                  <Icon size={15} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           <a href="#settings" onClick={close} className="btn">
             查看接入设置
             <ChevronRight size={15} />
@@ -371,82 +288,16 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     )
   }
   const sidebar = (
-    <aside className="side" aria-label="工作区导航">
-      <div className="brand-row">
-        <Logo onSelect={() => setMobile(false)} />
-        <button
-          className="icon-button collapse"
-          aria-label={mini ? '展开导航' : '折叠导航'}
-          onClick={() => {
-            setMini(!mini)
-            localStorage.setItem('bb:mini', String(!mini))
-          }}
-        >
-          {mini ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-        </button>
-        <button className="icon-button mobile-only" aria-label="关闭导航" onClick={() => setMobile(false)}>
-          <X size={18} />
-        </button>
-      </div>
-      <button
-        className="workspace-switch"
-        aria-label={'当前工作区 ' + board.workspace + (me.mode === 'demo' ? ' 演示工作区' : ' 企业工作区')}
-        onClick={() => setModal({ type: 'workspace' })}
-      >
-        <span className="workspace-icon">
-          <Building2 size={18} />
-        </span>
-        <span className="workspace-title">
-          <span className="side-value" title={board.workspace}>
-            {board.workspace}
-          </span>
-          <small>{me.mode === 'demo' ? '演示工作区' : '企业工作区'}</small>
-        </span>
-        <ChevronDown size={15} />
-      </button>
-      <nav aria-label="主导航">
-        {navigation.map((item, i) => (
-          <div key={item.id} className="nav-item">
-            {navigation[i - 1]?.group !== item.group && <small className="nav-group">{item.group}</small>}
-            <a
-              href={'#' + item.id}
-              onClick={() => setMobile(false)}
-              className={current.id === item.id ? 'active' : ''}
-              aria-current={current.id === item.id ? 'page' : undefined}
-              aria-label={
-                item.name + (item.id === 'approvals' && pendingCount ? ' ' + pendingCount + ' 条待审批' : '')
-              }
-              title={item.name}
-            >
-              <item.icon size={18} />
-              <span>{item.name}</span>
-              {item.id === 'approvals' && pendingCount > 0 && <b>{pendingCount}</b>}
-            </a>
-          </div>
-        ))}
-      </nav>
-      <div className="side-tail">
-        <button className="side-help" onClick={() => setModal({ type: 'help' })} title="使用帮助">
-          <CircleHelp size={18} />
-          <span>使用帮助</span>
-          <ArrowUpRight size={15} />
-        </button>
-        <div className="profile">
-          <span className="avatar">{me.mode === 'demo' ? 'AD' : me.subject.slice(0, 2).toUpperCase()}</span>
-          <span>
-            <span className="side-value" title={me.subject}>
-              {me.mode === 'demo' ? '演示管理员' : me.subject}
-            </span>
-            <small>{me.mode === 'demo' ? 'Administrator' : roles[me.role]}</small>
-          </span>
-          {me.mode !== 'demo' && (
-            <button className="icon-button" onClick={logout} title="退出" aria-label="退出">
-              <LogOut size={17} />
-            </button>
-          )}
-        </div>
-      </div>
-    </aside>
+    <Navigation
+      current={current.id}
+      pendingCount={pendingCount}
+      me={me}
+      workspace={board.workspace}
+      close={() => setMobile(false)}
+      showWorkspace={() => setModal({ type: 'workspace' })}
+      help={() => setModal({ type: 'help' })}
+      logout={logout}
+    />
   )
   return (
     <Context.Provider
@@ -483,10 +334,22 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             >
               <Menu size={21} />
             </button>
+            <button
+              className="icon-button collapse"
+              aria-label={mini ? '展开导航' : '折叠导航'}
+              aria-expanded={!mini}
+              title={mini ? '展开导航' : '折叠导航'}
+              onClick={() => {
+                setMini(!mini)
+                localStorage.setItem('bb:mini', String(!mini))
+              }}
+            >
+              {mini ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </button>
             <div className="page-heading">
               <span className="crumb">
                 {current.group}
-                <ChevronRight size={14} />
+                <span aria-hidden>/</span>
               </span>
               <h1 ref={heading} tabIndex={-1}>
                 {current.name}
@@ -504,7 +367,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 className={'live ' + (live ? '' : 'offline')}
                 title={connection === 'live' ? 'SSE 已连接' : '事件流正在重连'}
               >
-                <Radio size={16} />
+                <i aria-hidden />
                 {live
                   ? '实时连接'
                   : connection === 'retry'
@@ -525,11 +388,21 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                   <Command size={11} /> K
                 </kbd>
               </button>
+              <button
+                type="button"
+                className="icon-button theme-trigger"
+                aria-label={dark ? '切换浅色外观' : '切换深色外观'}
+                title={dark ? '切换浅色外观' : '切换深色外观'}
+                onClick={() => choose(dark ? 'light' : 'dark')}
+              >
+                {dark ? <Sun size={17} /> : <Moon size={17} />}
+              </button>
               {canSubmit(me.role) && (
                 <button
                   className="btn primary"
                   onClick={() => (page === 'agents' || page === 'tools' || sessionHome ? launch() : create())}
                   disabled={board.policy.suspended}
+                  aria-label={sessionHome ? '新建会话' : '新建任务'}
                 >
                   <Plus size={17} />
                   <span>{sessionHome ? '新建会话' : '新建任务'}</span>
@@ -537,7 +410,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               )}
             </div>
           </header>
-          <main ref={content} className="content" tabIndex={-1}>
+          <main ref={content} className="content" data-view={current.id} tabIndex={-1}>
             {board.policy.suspended && (
               <a href="#policies" className="alert warn">
                 <TriangleAlert size={17} />

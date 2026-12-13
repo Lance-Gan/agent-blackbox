@@ -1,8 +1,13 @@
+import { TraceGraph } from '../monitoring/TraceGraph'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   Braces,
+  ChevronDown,
+  ChevronUp,
+  Search,
+  X,
   ChevronRight,
   CircleAlert,
   Clock3,
@@ -27,7 +32,7 @@ import { auditUrl, pinQuery } from '../eventPin'
 import { useApi, useRun, useTrace } from '../api'
 import { canSubmit, clock, duration, runTitle } from '../format'
 import { CaseFromRun } from '../SuiteLibrary'
-import { atEvent, snapshotAt, TraceGraph } from '../trace'
+import { atEvent, snapshotAt } from '../trace'
 import {
   Callout,
   CopyButton,
@@ -92,6 +97,16 @@ function Controls({
   const first = trace.findIndex(isFault)
   return (
     <div className="tm-controls">
+      <div className="tm-scale">
+        <span>
+          按事件顺序 <b>#{entry.sequence}</b>
+        </span>
+        <span className="spacer" />
+        <span className="read">执行</span>
+        <span className="review">审核</span>
+        <span className="stop">异常或停止</span>
+        <span className="verified">完成或恢复</span>
+      </div>
       <div className="tm-rail">
         <div className="tm-ticks" aria-hidden>
           {trace.map((event, i) => (
@@ -108,6 +123,7 @@ function Controls({
           min={0}
           max={trace.length - 1}
           value={index}
+          disabled={trace.length === 1}
           onChange={(e) => seek(Number(e.target.value))}
         />
       </div>
@@ -158,11 +174,36 @@ function Timeline({
   trace,
   index,
   seek,
+  pause,
 }: {
   trace: AuditEvent[]
   index: number
   seek: (to: number) => void
+  pause: () => void
 }) {
+  const [text, setText] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  // Search existing event labels only. Payloads and evidence are reconstructed by Player on seek.
+  const query = text.trim().toLowerCase()
+  const matches = trace.flatMap((item, i) => {
+    if (!query) return []
+    const found = /^#?\d+$/.test(query)
+      ? item.sequence === Number(query.replace('#', ''))
+      : (eventTitle(item) + ' ' + item.kind).toLowerCase().includes(query)
+    return found ? [i] : []
+  })
+  const hits = new Set(matches)
+  function move(back: boolean) {
+    if (!matches.length) return
+    const dest = back
+      ? ([...matches].reverse().find((i) => i < index) ?? matches[matches.length - 1])
+      : (matches.find((i) => i > index) ?? matches[0])
+    seek(dest)
+  }
+  function clear() {
+    setText('')
+    field.current?.focus()
+  }
   const items = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const region = items.current
@@ -191,13 +232,71 @@ function Timeline({
         <span className="spacer" />
         {issues > 0 && <small>{issues} 个异常与恢复点</small>}
       </header>
+      <div className="tm-find">
+        <Search size={14} />
+        <input
+          ref={field}
+          aria-label="查找历史事件"
+          placeholder="事件名称、类型或 #序号"
+          value={text}
+          onFocus={pause}
+          onChange={(e) => {
+            pause()
+            setText(e.target.value)
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Escape') {
+              e.stopPropagation()
+              clear()
+            }
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              move(e.shiftKey)
+            }
+          }}
+        />
+        {query && (
+          <>
+            <span role="status">
+              {matches.length
+                ? hits.has(index)
+                  ? matches.indexOf(index) + 1 + ' / ' + matches.length
+                  : matches.length + ' 项'
+                : '无匹配'}
+            </span>
+            <button
+              disabled={!matches.length}
+              onClick={() => move(true)}
+              aria-label="上个匹配事件"
+              title="上个匹配事件 (Shift + Enter)"
+            >
+              <ChevronUp size={15} />
+            </button>
+            <button
+              disabled={!matches.length}
+              onClick={() => move(false)}
+              aria-label="下个匹配事件"
+              title="下个匹配事件 (Enter)"
+            >
+              <ChevronDown size={15} />
+            </button>
+          </>
+        )}
+        {text && (
+          <button aria-label="清空事件查找" title="清空 (Esc)" onClick={clear}>
+            <X size={14} />
+          </button>
+        )}
+      </div>
       <div ref={items} className="timeline" role="group" aria-label="选择历史事件">
         {trace.map((item, i) => (
           <button
             key={item.sequence}
             onClick={() => seek(i)}
             aria-current={index === i ? 'step' : undefined}
-            className={phase(item) + (i === index ? ' current' : '')}
+            className={phase(item) + (i === index ? ' current' : '') + (hits.has(i) ? ' matched' : '')}
+            title={'#' + item.sequence + ' · ' + eventTitle(item)}
           >
             <span className="tm-number">{String(i + 1).padStart(2, '0')}</span>
             <div>
@@ -468,7 +567,7 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
         </header>
         <Controls {...{ trace, index, seek, playing, toggle, speed, setSpeed }} />
         <div className="tm-frame">
-          <Timeline trace={trace} index={index} seek={seek} />
+          <Timeline trace={trace} index={index} seek={seek} pause={paused} />
           <div className="tm-stage">
             <div className="tm-scene" onClickCapture={paused}>
               {canvas}

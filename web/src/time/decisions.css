@@ -21,7 +21,7 @@
   color: var(--ink);
 }
 .dv-top h2 svg {
-  color: var(--primary);
+  color: var(--accent);
 }
 .dv-top > :last-child {
   margin-left: auto;
@@ -41,7 +41,7 @@
   border-radius: 8px;
   padding: 7px 12px;
   color: var(--text);
-  background: #f7f8fb;
+  background: var(--subtle);
   border: 1px solid var(--border);
   font-weight: 550;
 }
@@ -49,14 +49,14 @@
   color: var(--green);
 }
 .dv-turns button.different svg {
-  color: #5b44cf;
+  color: var(--accent);
 }
 .dv-turns button.context svg,
 .dv-turns button.shorter svg {
   color: var(--amber);
 }
 .dv-turns button:hover {
-  border-color: #9990ec;
+  border-color: var(--accent-line);
 }
 .dv-turns button[aria-pressed='true'] {
   color: #fff;
@@ -64,7 +64,7 @@
   border-color: var(--primary-hover);
 }
 .dv-turns button[aria-pressed='true'] svg {
-  color: white;
+  color: #fff;
 }
 .dv-note,
 .dv-proposal p {
@@ -90,15 +90,15 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 14px 16px;
-  background: linear-gradient(160deg, #f8faff, white 60%);
+  background: linear-gradient(160deg, var(--selected), var(--surface) 60%);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .dv-proposal:nth-child(2) {
-  background: linear-gradient(160deg, #f8f6ff, white 60%);
+  background: linear-gradient(160deg, var(--selected), var(--surface) 60%);
 }
 .dv-proposal:nth-child(3) {
-  background: linear-gradient(160deg, #f0fbf8, white 60%);
+  background: linear-gradient(160deg, var(--green-soft), var(--surface) 60%);
 }
 .dv-letter {
   display: grid;
@@ -107,17 +107,17 @@
   width: 23px;
   font-size: 12px;
   font-weight: 650;
-  background: #dee6ff;
-  color: #395ba6;
+  background: var(--accent-soft);
+  color: var(--blue);
   border-radius: 6px;
 }
 .dv-proposal:nth-child(2) .dv-letter {
-  background: #e5e0ff;
-  color: #5b44d1;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .dv-proposal:nth-child(3) .dv-letter {
-  background: #d7f6ec;
-  color: #0c7659;
+  background: var(--green-soft);
+  color: var(--green);
 }
 .dv-row code,
 .dv-pick span {

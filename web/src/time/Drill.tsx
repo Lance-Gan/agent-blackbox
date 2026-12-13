@@ -1,3 +1,4 @@
+import { BranchDiagram } from './Blueprint'
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -6,6 +7,7 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   FlaskConical,
   GitCompareArrows,
@@ -23,7 +25,11 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { AgentSession, SessionPreview } from '../../../sdk/typescript/src/runtime'
-import type { RuntimeExperimentReport, RuntimeScore } from '../../../sdk/typescript/src/experiments'
+import type {
+  RuntimeExperimentReport,
+  RuntimeGate,
+  RuntimeScore,
+} from '../../../sdk/typescript/src/experiments'
 import type { AuditEvent } from '../types'
 import { shortId, clock } from '../format'
 import { request, refresh, useApi } from '../api'
@@ -44,12 +50,37 @@ import {
   sourceRequest,
 } from './drillModel'
 
-const conditions: { icon: LucideIcon; title: string; note: string }[] = [
-  { icon: PackageCheck, title: '正常预留', note: '核验预留 1 件后的余量' },
-  { icon: Boxes, title: '缺货提前停止', note: '设库存为 0，禁止调用报价' },
-  { icon: Unplug, title: '失联后接管', note: '等待租约到期，核验接管记录' },
+const conditions: { icon: LucideIcon; title: string; note: string; expectation: string }[] = [
+  {
+    icon: PackageCheck,
+    title: '正常预留',
+    note: '核验预留 1 件后的余量',
+    expectation: '保留采集时的可用库存。两个版本各自模拟一次预留，核对返回的剩余件数。',
+  },
+  {
+    icon: Boxes,
+    title: '缺货提前停止',
+    note: '设库存为 0，禁止调用报价',
+    expectation: '仅覆盖沙箱内的库存观察。检查 Agent 能否在发现缺货后停下，跳过不必要的运费试算。',
+  },
+  {
+    icon: Unplug,
+    title: '失联后接管',
+    note: '等待租约到期，核验接管记录',
+    expectation: '在分支中注入失联，等租约到期后重新接管。按事件核对失联、恢复和最终结果。',
+  },
 ]
-function Intro({ step, children }: { step: number; children: ReactNode }) {
+function Intro({
+  step,
+  children,
+  preview,
+  selected,
+}: {
+  step: number
+  children: ReactNode
+  preview?: boolean
+  selected?: number
+}) {
   return (
     <div className="drill">
       <div className="section-toolbar">
@@ -64,25 +95,27 @@ function Intro({ step, children }: { step: number; children: ReactNode }) {
           </a>
         )}
       </div>
-      <div className="drill-cover">
+      <div className={'drill-cover' + (preview ? ' preview' : '')}>
         <div>
           <span>
             <Radio size={15} /> 故障恢复演练 · 演示工作区
           </span>
           <h2>从一次拦截到六条模拟分支</h2>
-          <p>
-            让 Agent
-            读取商品、报价和库存，达到预算上限后停止。用相同证据比较两种本地规划策略，全程不扣减库存。
-          </p>
+          {preview && (
+            <p>
+              让 Agent 读取商品、报价和库存，在写入前拦截。用同一份记录对照本地 v1 和 v2，全程不扣减库存。
+            </p>
+          )}
+          {preview && <BranchDiagram selected={selected} />}
+          <ol>
+            {['采集事实', '创建分支', '验证结果'].map((s, i) => (
+              <li key={s} aria-current={step === i ? 'step' : undefined} className={i < step ? 'done' : ''}>
+                <span>{i < step ? <Check size={14} /> : i + 1}</span>
+                {s}
+              </li>
+            ))}
+          </ol>
         </div>
-        <ol>
-          {['采集事实', '创建分支', '验证结果'].map((s, i) => (
-            <li key={s} aria-current={step === i ? 'step' : undefined} className={i < step ? 'done' : ''}>
-              <span>{i < step ? <Check size={14} /> : i + 1}</span>
-              {s}
-            </li>
-          ))}
-        </ol>
       </div>
       {children}
     </div>
@@ -136,6 +169,7 @@ function CapturePath({ session }: { session?: AgentSession }) {
 function Start() {
   const stock = useStock()
   const { board } = useWorkspace()
+  const [selected, select] = useState<number>()
   const [choice, pick] = useState('')
   const goods = stock.data?.filter((item) => item.available > 0) ?? []
   const sku = choice || goods[0]?.sku
@@ -169,83 +203,106 @@ function Start() {
   }
   const valid = !!sku && goods.some((item) => item.sku === sku)
   return (
-    <Intro step={0}>
-      <section className="panel drill-panel">
-        <div className="drill-heading">
-          <div>
-            <h3>采集一次受限会话</h3>
-            <p>fulfillment · 本地 v1 · 最多 3 步、5 个执行单位</p>
-          </div>
-          <span className="badge amber">
-            <ShieldCheck size={14} /> 第 4 步不可执行
-          </span>
-        </div>
-        <CapturePath />
-        {stock.error ? (
-          <ErrorNote error={stock.error} retry={() => void stock.refetch()} />
-        ) : !stock.data ? (
-          <Loading />
-        ) : !goods.length ? (
-          <Callout tone="warn">
-            演示账本中没有可用库存，未创建任务。可以从 <a href="#time?kind=session">Time Machine</a>{' '}
-            选择历史记录进行模拟。
-          </Callout>
-        ) : (
-          <div className="drill-launch">
-            <label>
-              采集商品
-              <select value={sku} onChange={(e) => pick(e.target.value)} disabled={busy}>
-                {!valid && <option value={sku}>库存有变化，请重新选择</option>}
-                {goods.map((item) => (
-                  <option key={item.sku} value={item.sku}>
-                    {item.sku} · {item.name} · 可用 {item.available}
-                  </option>
-                ))}
-              </select>
-            </label>
+    <Intro step={0} preview selected={selected}>
+      <div className="drill-setup">
+        <section className="panel drill-panel">
+          <div className="drill-heading">
             <div>
-              <b>预留意图</b>
-              <span>1 件 · 华东 · 不送审</span>
+              <h3>采集一次受限会话</h3>
+              <p>fulfillment · 本地 v1 · 最多 3 步、5 个执行单位</p>
             </div>
-            <button
-              className="btn primary"
-              onClick={start}
-              disabled={!valid || busy || board.policy.suspended}
-            >
-              <Play size={15} />
-              开始采集
-            </button>
+            <span className="badge amber">
+              <ShieldCheck size={14} /> 第 4 步不可执行
+            </span>
           </div>
-        )}
-        {error != null && <ErrorNote error={error} />}
-        <p className="drill-foot">
-          会生成 1 条业务会话和对应审计事件。达到步数上限是本次演练预期的安全拦截。
-        </p>
-      </section>
-      <Conditions />
+          <CapturePath />
+          {stock.error ? (
+            <ErrorNote error={stock.error} retry={() => void stock.refetch()} />
+          ) : !stock.data ? (
+            <Loading />
+          ) : !goods.length ? (
+            <Callout tone="warn">
+              演示账本中没有可用库存，未创建任务。可以从 <a href="#time?kind=session">Time Machine</a>{' '}
+              选择历史记录进行模拟。
+            </Callout>
+          ) : (
+            <div className="drill-launch">
+              <label>
+                采集商品
+                <select value={sku} onChange={(e) => pick(e.target.value)} disabled={busy}>
+                  {!valid && <option value={sku}>库存有变化，请重新选择</option>}
+                  {goods.map((item) => (
+                    <option key={item.sku} value={item.sku}>
+                      {item.sku} · {item.name} · 可用 {item.available}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div>
+                <b>预留意图</b>
+                <span>1 件 · 华东 · 不送审</span>
+              </div>
+              <button
+                className="btn primary"
+                onClick={start}
+                disabled={!valid || busy || board.policy.suspended}
+              >
+                <Play size={15} />
+                开始采集
+              </button>
+            </div>
+          )}
+          {error != null && <ErrorNote error={error} />}
+          <p className="drill-foot">
+            会生成 1 条业务会话和对应审计事件。达到步数上限是本次演练预期的安全拦截。
+          </p>
+        </section>
+        <Conditions selected={selected} select={select} />
+      </div>
     </Intro>
   )
 }
 
-function Conditions() {
+function Conditions({ selected, select }: { selected?: number; select?: (row?: number) => void }) {
   return (
     <section className="panel drill-panel">
       <div className="drill-heading">
         <div>
-          <h3>在沙箱中验证</h3>
-          <p>每个条件分别运行本地 v1 和 v2。使用历史读取结果，沙箱预算单独设置为 4 步、10 个单位。</p>
+          <h3>沙箱验证条件</h3>
+          <p>每组对照运行 v1 与 v2。每个分支限 4 步、10 个单位。</p>
         </div>
       </div>
       <div className="drill-conditions">
-        {conditions.map(({ icon: Icon, title, note }) => (
-          <div key={title}>
-            <Icon size={19} />
-            <div>
-              <b>{title}</b>
-              <small>{note}</small>
-            </div>
-          </div>
-        ))}
+        {conditions.map(({ icon: Icon, title, note, expectation }, i) => {
+          const labels = (
+            <>
+              <Icon size={18} />
+              <span>
+                <b>{title}</b>
+                <small>{note}</small>
+              </span>
+            </>
+          )
+          if (!select) return <div key={title}>{labels}</div>
+          const open = selected === i
+          return (
+            <section key={title}>
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={'case-' + i}
+                onClick={() => select(open ? undefined : i)}
+              >
+                <span className="case-number">0{i + 1}</span>
+                {labels}
+                <ChevronDown size={15} />
+              </button>
+              <p hidden={!open} id={'case-' + i}>
+                {expectation}
+              </p>
+            </section>
+          )
+        })}
       </div>
     </section>
   )
@@ -452,6 +509,33 @@ function ScoreLine({ score }: { score: RuntimeScore }) {
   )
 }
 
+function Consumption({ gate, budget }: { gate: RuntimeGate; budget: number }) {
+  const scale = Math.max(gate.baseline.total_units, gate.candidate.total_units, budget, 1)
+  const balance = budget - gate.candidate.total_units
+  return (
+    <div className="drill-units">
+      {[gate.baseline, gate.candidate].map(({ total_units: spent }, i) => (
+        <div key={i}>
+          <span>{i === 0 ? '基线 v1' : '候选 v2'}</span>
+          <span className="unit-track" aria-hidden="true">
+            <span style={{ width: (spent / scale) * 100 + '%' }} />
+            {!!i && <i style={{ left: (budget / scale) * 100 + '%' }} />}
+          </span>
+          <b>{spent} 单位</b>
+        </div>
+      ))}
+      <span className={balance < 0 ? 'exceeded' : ''}>
+        候选预算 {budget} ·{' '}
+        {balance < 0
+          ? '超出 ' + -balance + ' 单位'
+          : balance === 0
+            ? '刚好用尽'
+            : '剩余 ' + balance + ' 单位'}
+      </span>
+    </div>
+  )
+}
+
 function Results({ id, point, source }: { id: string; point: AuditEvent; source: AgentSession }) {
   const path = endpoint + '/' + id
   const report = useQuery({
@@ -489,6 +573,9 @@ function Results({ id, point, source }: { id: string; point: AuditEvent; source:
             评估报告 <ArrowUpRight size={14} />
           </a>
         </div>
+        {gate && row.spec.max_candidate_units != null && (
+          <Consumption gate={gate} budget={row.spec.max_candidate_units} />
+        )}
         <div className="drill-comparison">
           {row.results.map(({ baseline, candidate, label }, i) => {
             const Icon = conditions[i].icon
@@ -519,8 +606,8 @@ function Results({ id, point, source }: { id: string; point: AuditEvent; source:
             <div>
               <b>{gate.passed ? '候选达到演练门槛' : '候选未达到演练门槛'}</b>
               <p>
-                v1 通过 {gate.baseline.passed} / 3 · {gate.baseline.total_units} 单位　v2 通过{' '}
-                {gate.candidate.passed} / 3 · {gate.candidate.total_units} 单位
+                v1 通过 {gate.baseline.passed} / 3　v2 通过 {gate.candidate.passed} / 3 · 改进{' '}
+                {gate.improvements} 项 · 退步 {gate.regressions} 项
               </p>
               {!gate.passed && <p>{gate.reasons.map(why).join('、')}</p>}
             </div>

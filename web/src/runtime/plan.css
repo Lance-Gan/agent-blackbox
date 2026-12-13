@@ -19,7 +19,7 @@
   gap: 8px;
 }
 .plan-banner {
-  background: linear-gradient(112deg, #171d34 0%, #272449 80%, #342f60 100%);
+  background: linear-gradient(112deg, #101d30 0%, #272449 80%, #342f60 100%);
   color: #fff;
   padding: 17px 20px;
   gap: 13px;
@@ -58,7 +58,7 @@
   min-width: 0;
 }
 .plan-banner .icon-button:hover {
-  color: white;
+  color: #fff;
   background: #ffffff26;
 }
 .plan-seal {
@@ -83,7 +83,7 @@
 .plan-tabs button:hover,
 .plan-tabs button[aria-pressed='true'] {
   border-color: var(--primary);
-  color: #5142cf;
+  color: var(--accent);
 }
 .plan-tabs button:last-child {
   margin-left: auto;
@@ -167,7 +167,7 @@
 }
 .plan-intent {
   margin-top: 14px;
-  background: #f6f7fa;
+  background: var(--subtle);
   padding: 14px;
   border-radius: 10px;
 }
@@ -179,7 +179,7 @@
 }
 .plan-intent code {
   font-size: 12px;
-  color: #484c78;
+  color: var(--accent);
 }
 .plan-actions {
   flex-wrap: wrap;
@@ -300,7 +300,7 @@
   white-space: nowrap;
 }
 .guide a:not(.btn) {
-  color: #4c40c1;
+  color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }

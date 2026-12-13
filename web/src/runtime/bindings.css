@@ -1,0 +1,98 @@
+.tool-bindings {
+  container-type: inline-size;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--hair);
+}
+.tool-bindings header,
+.binding-map span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 580;
+}
+.tool-bindings header {
+  margin-bottom: 12px;
+}
+.tool-bindings header small {
+  margin-left: auto;
+  font-weight: 450;
+}
+.binding-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(130px, 1fr) 16px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+.binding-map > svg {
+  color: var(--accent);
+}
+.binding-map > .no-edge {
+  visibility: hidden;
+}
+.binding-map .binding-empty {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 450;
+  justify-content: center;
+  border: 1px dashed var(--line);
+  padding: 14px 0;
+  border-radius: var(--control);
+}
+.binding-links {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.binding-links a,
+.binding-self {
+  display: grid;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--subtle);
+  padding: 10px 12px;
+  border-radius: var(--control);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.binding-map span svg {
+  flex: none;
+}
+.binding-links span > svg:last-child {
+  margin-left: auto;
+  color: var(--accent);
+}
+.binding-links a:hover {
+  border-color: var(--focus);
+  background: var(--selected);
+}
+.binding-links code {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.binding-self {
+  border-color: var(--accent-line);
+  color: var(--accent);
+  background: var(--selected);
+}
+@container (max-width:595px) {
+  .binding-map {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .binding-map > svg {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+  .binding-map > .no-edge,
+  .binding-map .binding-empty {
+    display: none;
+  }
+  .binding-self {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+}

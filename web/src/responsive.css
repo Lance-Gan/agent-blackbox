@@ -1,133 +1,17 @@
 @media (min-width: 1600px) {
-  .app {
-    --aside: 240px;
-    --gap: 24px;
-    --bar: 80px;
-  }
-  .graph {
-    min-height: 400px;
-    --node: 62px;
-  }
-  .canvas {
-    min-height: 350px;
-  }
   .inspector {
     padding: 26px;
   }
-  .node-text b {
-    font-size: 14px;
-  }
-  .node-text small {
-    font-size: 12px;
-  }
-}
-@media (min-width: 901px) {
-  .mini {
-    --aside: 74px;
-  }
-  .mini .side {
-    padding: 0 12px;
-  }
-  .mini .brand-row {
-    padding: 0;
-    justify-content: center;
-  }
-  .mini .brand-row .brand {
-    display: none;
-  }
-  .mini .brand-row .collapse {
-    width: 40px;
-    height: 40px;
-  }
-  .mini .workspace-switch {
-    padding: 0;
-    border: none;
-    justify-content: center;
-    height: 40px;
-    box-shadow: none;
-  }
-  .mini .workspace-title,
-  .mini .workspace-switch > svg,
-  .mini .side nav a span,
-  .mini .side-help span,
-  .mini .side-help > svg:last-child,
-  .mini .profile > span + span,
-  .mini .profile button {
-    display: none;
-  }
-  .mini .nav-group {
-    font-size: 0;
-    height: 1px;
-    margin: 17px 8px;
-    background: var(--hair);
-  }
-  .mini .side nav a,
-  .mini .side-help,
-  .mini .profile {
-    justify-content: center;
-    position: relative;
-  }
-  .mini .side nav a b {
-    position: absolute;
-    right: 3px;
-    top: 4px;
-    min-width: 0;
-    width: 7px;
-    height: 7px;
-    background: #eda126;
-    font-size: 0;
-    padding: 0;
-  }
 }
 @media (max-width: 1250px) {
-  .app:not(.mini) {
-    --aside: 203px;
-  }
-  .app {
-    --gutter: 21px;
-    --gap: 17px;
-  }
-  .side {
-    padding: 0 12px;
-  }
-  .brand-row {
-    padding-left: 5px;
-  }
   .watch-grid {
     grid-template-columns: minmax(0, 1fr) 274px;
-  }
-  .graph {
-    --node: 48px;
-  }
-  .node-text b {
-    font-size: 12.5px;
-  }
-  .node-icon,
-  .node {
-    border-radius: 13px;
-  }
-  .node-text small {
-    font-size: 10.5px;
-  }
-  .node-icon > svg {
-    width: 22px;
-    height: 22px;
   }
   .inspector {
     padding: 19px;
   }
-  .inspector-data {
-    padding: 13px 12px;
-  }
   .big-money strong {
     font-size: 19px;
-  }
-  .inspector-data .fields,
-  .inspector-data .fields code {
-    font-size: 12px;
-  }
-  .top-actions {
-    gap: 11px;
   }
   .lab-controls {
     gap: 10px;
@@ -147,26 +31,10 @@
   .inspector {
     padding: 16px;
   }
-  .graph {
-    --node: 43px;
-  }
-  .inspector-data {
-    padding: 12px 10px;
-  }
   .big-money strong {
     font-size: 17px;
   }
   .big-money span {
-    font-size: 12px;
-  }
-  .graph-legend {
-    gap: 10px;
-    padding-inline: 11px;
-  }
-  .node-text small {
-    font-size: 10px;
-  }
-  .node-text b {
     font-size: 12px;
   }
   th,
@@ -191,9 +59,6 @@
   .compare-metric strong {
     font-size: 15px;
   }
-  .nav-item {
-    margin-bottom: 3px;
-  }
   .btn {
     padding-inline: 12px;
   }
@@ -202,60 +67,8 @@
   }
 }
 @media (max-width: 900px) {
-  .app {
-    --gutter: 16px;
-    --gap: 15px;
-    --bar: 64px;
-  }
-  .side {
-    display: none;
-  }
-  .nav-drawer {
-    margin: 0;
-    border: none;
-    padding: 0;
-    width: min(275px, 90vw);
-    height: 100dvh;
-    max-height: none;
-    max-width: none;
-    color: inherit;
-  }
-  .nav-drawer::backdrop {
-    background: #1b21394f;
-  }
-  .nav-drawer .side {
-    position: static;
-    display: flex;
-    width: 100%;
-    height: 100%;
-    overscroll-behavior: contain;
-  }
-  .mobile-only {
-    display: inline-flex;
-  }
-  .collapse {
-    display: none;
-  }
-  .workspace {
-    margin-left: 0;
-  }
-  .topbar {
-    gap: 9px;
-  }
-  .topbar .mobile-only {
-    margin-left: -7px;
-  }
-  h1 {
-    font-size: 20px;
-  }
   .content {
     padding-top: 17px;
-  }
-  .graph {
-    --node: 45px;
-  }
-  .command {
-    min-width: 120px;
   }
   .button-row {
     flex-wrap: wrap;
@@ -275,33 +88,8 @@
   }
 }
 @media (max-width: 760px) {
-  .app {
-    --gutter: 13px;
-    --gap: 13px;
-    --bar: 59px;
-  }
-  h1 {
-    font-size: 18px;
-  }
   h2 {
     font-size: 15px;
-  }
-  .top-actions {
-    gap: 8px;
-  }
-  .command {
-    padding: 0;
-    justify-content: center;
-    min-width: 0;
-    width: 34px;
-    height: 34px;
-    background: #fff;
-  }
-  .command span,
-  .command kbd,
-  .page-heading > code,
-  .page-heading > svg {
-    display: none;
   }
   .watch-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -333,9 +121,6 @@
   .inspector > p {
     grid-area: 2/1/3/2;
   }
-  .inspector-data {
-    grid-area: 1/2/4/3;
-  }
   .inspector-bottom {
     margin: 0;
   }
@@ -344,12 +129,6 @@
   }
   .inspector .fields div {
     gap: 8px;
-  }
-  .graph {
-    min-height: 320px;
-  }
-  .canvas {
-    min-height: 275px;
   }
   .event-detail .json pre {
     max-height: 220px;
@@ -378,87 +157,8 @@
   }
 }
 @media (max-width: 540px) {
-  .app {
-    --radius: 12px;
-  }
-  .live {
-    font-size: 0;
-    gap: 0;
-  }
-  .live svg {
-    width: 18px;
-    height: 18px;
-  }
-  .top-actions .btn {
-    font-size: 12px;
-    height: 34px;
-    gap: 4px;
-    padding: 0 10px;
-  }
-  .topbar {
-    gap: 5px;
-  }
-  .page-heading {
-    flex: 1;
-    min-width: 0;
-  }
   .content {
     padding-top: 13px;
-  }
-  .node-text {
-    top: calc(100% + 8px);
-  }
-  .node-text b {
-    font-size: 11px;
-    max-width: 68px;
-  }
-  .node-text small {
-    display: none;
-  }
-  .node-icon,
-  .node {
-    border-radius: 11px;
-  }
-  .node-icon > svg {
-    width: 19px;
-    height: 19px;
-  }
-  .node.agent .node-icon > svg {
-    width: 22px;
-    height: 22px;
-  }
-  .node-icon i {
-    width: 15px;
-    height: 15px;
-  }
-  .node-icon i svg {
-    width: 9px;
-    height: 9px;
-  }
-  .graph {
-    min-height: 253px;
-    --node: 38px;
-  }
-  .canvas {
-    min-height: 212px;
-    margin: 1px 5px 0;
-  }
-  .graph-legend {
-    min-height: 34px;
-    padding: 1px 10px 8px;
-    gap: 10px;
-    font-size: 10px;
-  }
-  .graph-legend > span {
-    gap: 4px;
-  }
-  .graph.expanded {
-    --node: 41px;
-    min-height: 300px;
-    height: 55dvh;
-  }
-  .graph.expanded .node-text b {
-    font-size: 11px;
   }
   .modal.fullscreen {
     width: calc(100% - 16px);
@@ -478,22 +178,6 @@
   }
   .inspector > p {
     font-size: 12px;
-  }
-  .inspector-data {
-    padding: 10px 12px;
-  }
-  .inspector-data .fields {
-    gap: 7px;
-  }
-  .inspector-data .fields > div:nth-child(n + 3) {
-    display: none;
-  }
-  .inspector-data .big-money {
-    padding-bottom: 8px;
-    margin-bottom: 8px;
-  }
-  .inspector-data .big-money strong {
-    font-size: 19px;
   }
   .pulse-line {
     min-height: 39px;
@@ -542,21 +226,6 @@
     white-space: nowrap;
     padding-inline: 9px;
     font-size: 12px;
-  }
-  .approval-cards {
-    padding: 12px;
-  }
-  .approval-card {
-    padding: 14px;
-  }
-  .approval-summary {
-    gap: 7px;
-  }
-  .approval-summary .icon-tile {
-    display: none;
-  }
-  .approval-summary strong {
-    font-size: 15px;
   }
   .chain {
     flex-wrap: wrap;
@@ -611,21 +280,8 @@
   }
 }
 @media (max-width: 365px) {
-  .top-actions .live {
-    display: none;
-  }
-  .graph {
-    --node: 34px;
-  }
-  .node-text b {
-    font-size: 10px;
-    max-width: 61px;
-  }
   .watch .panel-head h2 > svg {
     display: none;
-  }
-  .graph-legend {
-    gap: 7px;
   }
   .panel-head .badge.violet {
     display: none;
@@ -638,9 +294,6 @@
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
-  }
-  .packet {
-    display: none;
   }
 }
 @media (max-width: 620px) {
@@ -657,7 +310,7 @@
   .runs-table tr {
     display: grid;
     align-items: center;
-    grid-template-columns: minmax(0, 1fr) auto 22px;
+    grid-template-columns: minmax(0, 1fr) auto 32px;
     gap: 8px 9px;
     padding: 13px 14px;
     border-top: 1px solid var(--hair);
@@ -675,7 +328,7 @@
     box-shadow: none;
   }
   .runs-table tr.selected {
-    box-shadow: inset 3px 0 #8174f0;
+    box-shadow: inset 3px 0 var(--series-blue);
   }
   .runs-table td:first-child {
     grid-column: 1;
@@ -709,8 +362,15 @@
     grid-column: 3;
     grid-row: 1/3;
   }
+  .runs-table td:last-child:has(.icon-button) {
+    display: flex;
+    flex-direction: column;
+    width: 32px;
+    gap: 4px;
+  }
   .runs-table .icon-button {
-    width: 21px;
+    width: 32px;
+    height: 32px;
   }
   .runs-table .badge {
     padding: 4px 6px;

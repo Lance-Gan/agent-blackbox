@@ -54,7 +54,8 @@ export function StatusPill({ status }: { status: Status }) {
 export function Logo({ onSelect }: { onSelect?: () => void }) {
   return (
     <a className="brand" onClick={onSelect} href="#overview" aria-label="Blackbox 运行总览">
-      <img width="34" height="34" src={onSelect ? darkMark : mark} alt="" />
+      <img width="34" height="34" className="brand-light" src={mark} alt="" />
+      <img width="34" height="34" className="brand-dark" src={darkMark} alt="" />
       <span>Blackbox</span>
     </a>
   )
@@ -114,12 +115,16 @@ export function Modal({
   title: string
   children: ReactNode
   onClose: () => void
-  size?: 'normal' | 'wide' | 'search' | 'fullscreen'
+  size?: 'normal' | 'wide' | 'search' | 'fullscreen' | 'inspector'
   subtitle?: string
 }) {
   const id = useId()
   return (
-    <DialogSurface id={id} className={'modal ' + size} onClose={onClose}>
+    <DialogSurface
+      id={id}
+      className={'modal ' + (size === 'inspector' ? 'evidence-sheet' : size)}
+      onClose={onClose}
+    >
       <header className="modal-head">
         <div>
           <h2 id={id}>{title}</h2>
@@ -292,4 +297,19 @@ export function useAction() {
     }
   }
   return { busy, error, act }
+}
+
+const reviewLabels: Record<string, string> = {
+  pending: '待审批',
+  approved: '已通过',
+  rejected: '已拒绝',
+  expired: '已过期',
+  invalidated: '已失效',
+  cancelled: '已取消',
+}
+
+export function ApprovalState({ state }: { state: string }) {
+  const tone =
+    state === 'pending' ? 'amber' : state === 'approved' ? 'green' : state === 'rejected' ? 'red' : 'gray'
+  return <span className={'badge ' + tone}>{reviewLabels[state] ?? state}</span>
 }

@@ -13,7 +13,17 @@ import {
 import { BudgetHint } from './Budgets'
 import { refresh, request, useApi, useRun } from './api'
 import { canReview, cents, clock, explain, faults, limitsFor, money, shortId, tools } from './format'
-import { Callout, CopyButton, ErrorNote, Fields, Loading, Modal, useAction, useWorkspace } from './ui'
+import {
+  ApprovalState,
+  Callout,
+  CopyButton,
+  ErrorNote,
+  Fields,
+  Loading,
+  Modal,
+  useAction,
+  useWorkspace,
+} from './ui'
 import type { Approval, Fault, Observation, Order, ReleaseStatus, Run, Simulation, Tool } from './types'
 
 export function CreateTask({ close }: { close: () => void }) {
@@ -367,7 +377,7 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
                 <small>拟退款金额</small>
                 <strong>{money(evidence.intent.amount_cents)}</strong>
               </span>
-              <span className="badge amber">需审批</span>
+              <ApprovalState state={data.state} />
             </div>
             <Fields
               rows={[

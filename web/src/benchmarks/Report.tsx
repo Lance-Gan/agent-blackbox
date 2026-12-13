@@ -1,3 +1,4 @@
+import { OutcomeMap } from '../experiments/OutcomeMap'
 import { useState } from 'react'
 import {
   ArrowLeft,
@@ -213,6 +214,15 @@ function Results({ row }: { row: BenchmarkReport }) {
           ))}
         </div>
       </header>
+      <OutcomeMap
+        open={open}
+        pairs={items.map(({ i, left, right, point, label }) => ({
+          index: i,
+          label: '#' + point.event.sequence + ' · 预期 ' + pickName(label.expected),
+          baseline: left?.error ? 'error' : left?.passed,
+          candidate: right?.error ? 'error' : right?.passed,
+        }))}
+      />
       <div className="dc-result dc-heading">
         <span>历史节点</span>
         <span>预期</span>

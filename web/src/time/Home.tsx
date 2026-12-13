@@ -1,3 +1,4 @@
+import { Trajectory } from './Blueprint'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -197,73 +198,6 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
   )
 }
 
-export function Trajectory({ fork = false }: { fork?: boolean }) {
-  // Decorative cover only. Actual timelines below always come from the selected recording.
-  return (
-    <svg className="tm-motif" viewBox="0 0 268 190" fill="none" aria-hidden="true">
-      {fork ? (
-        <>
-          {[46, 95, 144].map((y, i) => (
-            <g key={y} stroke={['#9ef3de', '#aaa8fc', '#ffc39d'][i]}>
-              <path
-                d={`M0 95H93C144 95 140 ${y} 190 ${y}H270`}
-                strokeWidth={1.6}
-                strokeDasharray={i === 2 ? '5 5' : undefined}
-              />
-              <circle cx="206" cy={y} r="12" opacity=".35" />
-              <circle cx="206" cy={y} r="5.5" fill="currentColor" />
-            </g>
-          ))}
-          <path d="M93 25v142" stroke="#b5bdf6" strokeDasharray="3 5" />
-          <rect
-            x="82"
-            y="84"
-            width="22"
-            height="22"
-            rx="5"
-            fill="#6059d6"
-            stroke="#e3e3ff"
-            transform="rotate(45 93 95)"
-          />
-          <circle cx="93" cy="95" r="4" fill="white" />
-        </>
-      ) : (
-        <>
-          <g transform="rotate(-22 149 90)" stroke="#969cfe">
-            {[106, 83, 63, 51].map((r, i) => (
-              <circle
-                key={r}
-                cx="149"
-                cy="90"
-                r={r}
-                strokeWidth={i === 1 ? 6 : 1}
-                opacity={i === 1 ? 0.7 : 0.44}
-                strokeDasharray={i === 1 ? '1.5 6.5' : undefined}
-              />
-            ))}
-            <path d="M96 27A83 83 0 0 1 224 55" strokeWidth={2.4} stroke="#d8c6ff" />
-            <path d="M186 25H80" strokeWidth={1} strokeDasharray="2 4" />
-            <circle cx="224" cy="55" r="5" fill="#e6e1ff" />
-          </g>
-          <path d="M30 91H262" stroke="#bfc7ff" strokeWidth={1.6} />
-          {[66, 98, 149, 200, 232].map((x, i) => (
-            <circle
-              key={x}
-              cx={x}
-              cy="91"
-              r={i === 2 ? 8 : 4.5}
-              stroke="#e5e8ff"
-              fill={i === 2 ? '#6655ea' : '#313455'}
-              strokeWidth="2"
-            />
-          ))}
-          <path d="M149 38V79M149 103v38" stroke="#bfc7ff" strokeDasharray="3 4" />
-          <path d="M143 35H155L149 43Z" fill="#e4ddff" />
-        </>
-      )}
-    </svg>
-  )
-}
 export function TimeHome() {
   const recent = useApi<Branch[]>(simulations + '?limit=1')
   const branch = recent.data?.[0]

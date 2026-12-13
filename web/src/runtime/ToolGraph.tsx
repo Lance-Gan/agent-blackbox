@@ -1,5 +1,5 @@
 import { useRef, useLayoutEffect, useState } from 'react'
-import { CheckCircle2, Clock3, Dot, Loader2, OctagonAlert, Radio, LockKeyhole } from 'lucide-react'
+import { CheckCircle2, Clock3, CircleDashed, Loader2, OctagonAlert, Radio, LockKeyhole } from 'lucide-react'
 import { symbol, title, activeSession, formatValue } from './model'
 import type { AgentSession, Manifest, Observation, Values } from '../../../sdk/typescript/src/runtime'
 
@@ -80,6 +80,11 @@ export function ToolGraph({
     if (x < 10 || x + node.clientWidth > el.clientWidth - 10)
       el.scrollLeft += x + (node.clientWidth - el.clientWidth) / 2
   }, [selected, space])
+  const [pointed, setPointed] = useState('')
+  const focus = pointed || selected
+  const adjacent = new Set(
+    edges.flatMap(({ from, to }) => (from === focus ? [to] : to === focus ? [from] : [])),
+  )
   const complete = new Set(row.history.map((item) => item.tool))
   const available = new Set(row.candidates.map((item) => item.tool))
   return (
@@ -99,6 +104,7 @@ export function ToolGraph({
               return (
                 <path
                   key={key}
+                  data-connected={from === focus || to === focus || undefined}
                   className={
                     complete.has(to)
                       ? 'complete'
@@ -144,7 +150,7 @@ export function ToolGraph({
                     ? Loader2
                     : available.has(name)
                       ? Radio
-                      : Dot
+                      : CircleDashed
             const label = {
               done: '已完成',
               failed: '已停止',
@@ -159,6 +165,12 @@ export function ToolGraph({
                 style={{ left: pos.x, top: pos.y, width: card }}
                 className={'rt-node ' + state}
                 aria-pressed={name === selected}
+                title={title(name) + ' · ' + name + ' · ' + label}
+                data-connected={adjacent.has(name) || undefined}
+                onMouseEnter={() => setPointed(name)}
+                onMouseLeave={() => setPointed('')}
+                onFocus={() => setPointed(name)}
+                onBlur={() => setPointed('')}
                 onClick={() => onSelect(name)}
               >
                 <span>

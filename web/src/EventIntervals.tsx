@@ -1,3 +1,4 @@
+import { atUrl } from './time/model'
 import { useState } from 'react'
 import { ChartGantt, ChevronRight } from 'lucide-react'
 import type { AuditEvent, Run } from './types'
@@ -63,6 +64,7 @@ export function EventIntervals({ run, trace }: { run: Run; trace: AuditEvent[] }
       <p>从上一事件到当前事件的间隔，包含排队、重试与人工等待。</p>
       {selected && (
         <Modal
+          size="inspector"
           title={events[selected.kind] ?? selected.kind}
           subtitle={selected.kind}
           onClose={() => setSequence(undefined)}
@@ -76,6 +78,10 @@ export function EventIntervals({ run, trace }: { run: Run; trace: AuditEvent[] }
               ]}
             />
             <Json label="事件数据" value={selected.data} />
+            <a className="btn" href={atUrl('order', run.id, selected)}>
+              在时间机查看此事件
+              <ChevronRight size={15} />
+            </a>
           </div>
         </Modal>
       )}

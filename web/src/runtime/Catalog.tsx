@@ -16,6 +16,7 @@ import {
 import { canSubmit } from '../format'
 import { Callout, CopyButton, Empty, ErrorNote, Json, Loading, exportJson, useWorkspace } from '../ui'
 import { Profiles } from './Profiles'
+import { Bindings } from './Bindings'
 import { fields, graph, symbol, title, tone, useCatalog, useStock } from './model'
 import type { CatalogItem, Port, RuntimeCatalog } from '../../../sdk/typescript/src/runtime'
 
@@ -27,7 +28,15 @@ function constraints(port: Port) {
   return port.kind === 'string' ? '1 – 240 字符' : '必填'
 }
 
-function ContractPanel({ item, catalog }: { item: CatalogItem; catalog: RuntimeCatalog }) {
+function ContractPanel({
+  item,
+  catalog,
+  follow,
+}: {
+  item: CatalogItem
+  catalog: RuntimeCatalog
+  follow: () => void
+}) {
   const [tab, change] = useState<'inputs' | 'outputs' | 'json'>('inputs')
   const { launch, me } = useWorkspace()
   const { manifest } = item
@@ -97,6 +106,7 @@ function ContractPanel({ item, catalog }: { item: CatalogItem; catalog: RuntimeC
           <b>{plan.valid ? plan.units + ' 单位' : '依赖缺失'}</b>
         </div>
       </div>
+      <Bindings tool={manifest} tools={catalog.tools.map((t) => t.manifest)} follow={follow} />
       <div className="tool-contract">
         <div className="tool-tabs" role="group" aria-label="查看工具字段">
           {(['inputs', 'outputs', 'json'] as const).map((key) => (
@@ -120,7 +130,7 @@ function ContractPanel({ item, catalog }: { item: CatalogItem; catalog: RuntimeC
                   <small>{constraints(port)}</small>
                 </span>
                 {port.source ? (
-                  <a href={'#tools/' + port.source}>
+                  <a href={'#tools/' + port.source} onClick={follow}>
                     <span>
                       {title(port.source)}
                       <small>{port.field ?? key}</small>
@@ -169,6 +179,10 @@ function ToolList({ catalog, id }: { catalog: RuntimeCatalog; id?: string }) {
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   )
+  function resetFilters() {
+    setSearch('')
+    setFilter('all')
+  }
   const selected = options.find((item) => item.manifest.name === id) ?? options[0]
   return (
     <>
@@ -205,10 +219,7 @@ function ToolList({ catalog, id }: { catalog: RuntimeCatalog; id?: string }) {
                 className="tool-row"
                 href={'#tools/' + m.name}
                 aria-current={m.name === selected?.manifest.name ? 'true' : undefined}
-                onClick={() => {
-                  setSearch('')
-                  setFilter('all')
-                }}
+                onClick={resetFilters}
               >
                 <span className={'icon-tile ' + tone(m.name)}>
                   <Icon size={19} />
@@ -231,7 +242,12 @@ function ToolList({ catalog, id }: { catalog: RuntimeCatalog; id?: string }) {
           </footer>
         </section>
         {selected ? (
-          <ContractPanel item={selected} key={selected.manifest.name} catalog={catalog} />
+          <ContractPanel
+            follow={resetFilters}
+            item={selected}
+            key={selected.manifest.name}
+            catalog={catalog}
+          />
         ) : (
           <section className="panel">
             <Empty title="调整筛选条件以查看工具契约" />

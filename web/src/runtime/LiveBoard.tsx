@@ -4,23 +4,19 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bot,
-  ChartNoAxesCombined,
   CheckCircle2,
   ChevronRight,
   Clock3,
   FileClock,
   Gauge,
   History,
-  Inbox,
   Layers3,
   Link2,
   ListChecks,
   Play,
   RefreshCcw,
-  ShieldX,
   Terminal,
   Workflow,
-  Zap,
 } from 'lucide-react'
 import type { AgentSession, SessionSummary } from '../../../sdk/typescript/src/runtime'
 import type { SessionOperations } from '../../../sdk/typescript/src/insights'
@@ -30,7 +26,7 @@ import { canSubmit, clock, shortId, timeLabel } from '../format'
 import { Callout, ErrorNote, Loading, useWorkspace } from '../ui'
 import { atUrl, eventTitle, forkUrl, labError, phase } from '../time/model'
 import { useSessionSearch } from '../time/search'
-import { cohort, Sparkbars } from '../Operations'
+import { cohort, currentWindow, inWindow } from '../Operations'
 import { activeSession, controllers, sessions, symbol, title, useCatalog, useSessionEvents } from './model'
 import { SessionBadge } from './Inbox'
 import { ToolGraph } from './ToolGraph'
@@ -39,56 +35,7 @@ import { SessionControls } from './SessionControls'
 import { DispatchStatus } from './RecordChange'
 import './live.css'
 
-const here = (id: string) => '#overview/sessions?focus=' + id
-
-function Measures({ data }: { data: SessionOperations }) {
-  const count = Object.values(data.counts).reduce((sum, n) => sum + n, 0)
-  return (
-    <section className="ops-strip panel live-numbers" aria-label="业务会话统计">
-      <a href={cohort(false, data)} className="ops-main">
-        <span>
-          <ChartNoAxesCombined size={16} />
-          业务会话 <small>24h</small>
-        </span>
-        <strong>{count.toLocaleString()}</strong>
-        <Sparkbars buckets={data.buckets} />
-        <ArrowUpRight size={15} />
-      </a>
-      <a href={cohort(false, data, { status: 'succeeded' })}>
-        <span>
-          <CheckCircle2 size={16} />
-          执行成功 <small>24h</small>
-        </span>
-        <strong>{(data.counts.succeeded ?? 0).toLocaleString()}</strong>
-        <ArrowUpRight size={15} />
-      </a>
-      <a href={cohort(false, data, { status: 'blocked' })}>
-        <span>
-          <ShieldX size={16} />
-          策略拦截 <small>24h</small>
-        </span>
-        <strong>{(data.counts.blocked ?? 0).toLocaleString()}</strong>
-        <ArrowUpRight size={15} />
-      </a>
-      <a href="#operations/sessions">
-        <span>
-          <Zap size={16} />
-          执行单位 <small>24h</small>
-        </span>
-        <strong>{data.spent.toLocaleString()}</strong>
-        <ArrowUpRight size={15} />
-      </a>
-      <a href="#operations/sessions">
-        <span>
-          <Inbox size={16} />
-          待处理 <small>当前</small>
-        </span>
-        <strong>{data.open_count.toLocaleString()}</strong>
-        <ArrowUpRight size={15} />
-      </a>
-    </section>
-  )
-}
+const here = (id: string) => inWindow('#overview/sessions?focus=' + id, currentWindow())
 
 function NoSessions() {
   const { me, launch, board } = useWorkspace()
@@ -414,7 +361,6 @@ function Workplace({
   const current = focus ?? initial ?? rows[0]?.id
   return (
     <>
-      <Measures data={data} />
       {current ? <Monitor id={current} key={current} /> : <NoSessions />}
       {rows.length > 0 && (
         <div className="live-bottom">
@@ -423,7 +369,7 @@ function Workplace({
         </div>
       )}
       <p className="ops-scope">
-        <Clock3 size={13} /> 仅统计业务会话，按近 24 小时提交时间归组。待处理包含全部时间。
+        <Clock3 size={13} /> 仅统计业务会话，按提交时间归组。待处理包含全部时间。
         <a className="text-button" href="#operations/sandbox">
           查看沙箱会话
         </a>

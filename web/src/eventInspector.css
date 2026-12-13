@@ -72,9 +72,9 @@
 }
 .ei-check {
   border-radius: 10px;
-  background: #f4f6ff;
+  background: var(--selected);
   padding: 16px;
-  color: #38377a;
+  color: var(--accent-hover);
   display: grid;
   gap: 9px;
 }

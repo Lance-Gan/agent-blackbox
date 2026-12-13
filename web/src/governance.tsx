@@ -1,3 +1,4 @@
+import { atUrl } from './time/model'
 import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
@@ -5,6 +6,7 @@ import {
   BookCheck,
   CheckCircle2,
   ChevronRight,
+  History,
   Download,
   Pause,
   Play,
@@ -17,6 +19,7 @@ import {
 import { refresh, request, useApi } from './api'
 import { BudgetDialog, cap, filterBudget } from './Budgets'
 import { GrantEditor, loadGrants, serializeGrants, validGrant } from './grants'
+import { PolicyLimits } from './PolicyLimits'
 import { PolicyPreview } from './PolicyPreview'
 import {
   agentLabel,
@@ -31,6 +34,7 @@ import {
   timeLabel,
 } from './format'
 import {
+  ApprovalState,
   Callout,
   CopyButton,
   Empty,
@@ -50,29 +54,118 @@ import { auditUrl, eventQuery } from './eventPin'
 import { EventInspector, related } from './EventInspector'
 import { SessionInbox } from './runtime/Inbox'
 
-const reviewLabels: Record<string, string> = {
-  pending: '待审批',
-  approved: '已通过',
-  rejected: '已拒绝',
-  expired: '已过期',
-  invalidated: '已失效',
-  cancelled: '已取消',
+function ApprovalRow({
+  item,
+  expanded,
+  onToggle,
+}: {
+  item: Approval
+  expanded: boolean
+  onToggle: () => void
+}) {
+  const { review, me, board } = useWorkspace()
+  const { intent, policy, snapshot, decision, submitter } = item.evidence
+  const pending = item.state === 'pending'
+  const limit = limitsFor(policy, intent.agent).auto
+  const excess = snapshot.refunded_cents + intent.amount_cents - limit
+  const reviewable = pending && canReview(me.role) && me.subject !== submitter && !board.policy.suspended
+  return (
+    <article className="approval-card">
+      <div className="approval-line">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={'facts-' + item.id}
+          className="approval-summary"
+          onClick={onToggle}
+        >
+          <ChevronRight size={15} />
+          <span>
+            <b>{intent.order_id}</b>
+            <small>
+              {agentLabel(intent.agent)} · {submitter}
+            </small>
+          </span>
+        </button>
+        <div className="queue-value">
+          <b>{money(intent.amount_cents)}</b>
+          <small>自动额度 {money(limit, true)}</small>
+        </div>
+        <div className="queue-rule">
+          <span>
+            <ShieldAlert size={14} /> {explain(decision.rule)}
+          </span>
+          <small>{excess > 0 ? '累计超额 ' + money(excess, true) : '策略 v' + decision.version}</small>
+        </div>
+        <div className="queue-state">
+          <ApprovalState state={item.state} />
+          <small title={clock(pending ? item.expires_at : item.created_at, true)}>
+            {pending ? timeLabel(item.expires_at) + ' 到期' : timeLabel(item.created_at) + ' 申请'}
+          </small>
+        </div>
+        <div className="queue-actions">
+          <a
+            href={'#runs/' + item.run_id}
+            title="运行详情"
+            aria-label={'运行详情 ' + intent.order_id}
+            className="icon-button"
+          >
+            <ArrowUpRight size={16} />
+          </a>
+          <button className={'btn compact ' + (reviewable ? 'primary' : '')} onClick={() => review(item.id)}>
+            {reviewable ? '审核操作' : '查看依据'}
+            <ChevronRight size={14} />
+          </button>
+        </div>
+      </div>
+      <div id={'facts-' + item.id} hidden={!expanded}>
+        {expanded && (
+          <div className="approval-facts">
+            <div>
+              <span className="eyebrow">申请理由</span>
+              <p>{intent.reason}</p>
+              {item.comment && <p className="review-notes">审批意见 · {item.comment}</p>}
+              <div className="button-row">
+                <a href={'#runs/' + item.run_id} className="text-button">
+                  运行详情
+                  <ArrowUpRight size={13} />
+                </a>
+                <a href={atUrl('order', item.run_id)} className="text-button">
+                  时间回放
+                  <History size={13} />
+                </a>
+              </div>
+            </div>
+            <Fields
+              rows={[
+                ['申请时间', clock(item.created_at, true)],
+                ['已退金额', money(snapshot.refunded_cents, true)],
+                ['策略版本', 'v' + decision.version],
+                pending ? ['过期时间', clock(item.expires_at, true)] : ['审批人', item.reviewer ?? '—'],
+              ]}
+            />
+          </div>
+        )}
+      </div>
+    </article>
+  )
 }
 
 export function Approvals() {
-  const { review, me } = useWorkspace()
+  const [expanded, expand] = useState<string>()
   const [state, setState] = useState('pending'),
     [offset, setOffset] = useState(0)
   const page = useApi<Approval[]>('/v1/approvals?state=' + state + '&limit=25&offset=' + offset)
   return (
     <>
       {state === 'pending' && <SessionInbox />}
-      <section className="panel">
+      <section className="panel approval-queue">
         <div className="panel-head wrap">
           <h2>
             <ShieldCheck size={18} />
             审批队列
           </h2>
+          {page.data && <small>本页 {page.data.length} 笔</small>}
           <span className="spacer" />
           <div className="segmented">
             {[
@@ -106,63 +199,20 @@ export function Approvals() {
           </Empty>
         ) : (
           <div className="approval-cards">
+            <div className="approval-line approval-labels" aria-hidden="true">
+              <span>订单 / 申请人</span>
+              <span>退款金额</span>
+              <span>命中策略</span>
+              <span>审批状态</span>
+              <span>操作</span>
+            </div>
             {page.data.map((item) => (
-              <article className="approval-card" key={item.id}>
-                <div className="approval-summary">
-                  <span className={'icon-tile ' + (item.state === 'pending' ? 'amber' : 'gray')}>
-                    <ShieldAlert size={20} />
-                  </span>
-                  <div>
-                    <h3>
-                      {item.evidence.intent.order_id}{' '}
-                      <span
-                        className={
-                          'badge ' +
-                          (item.state === 'pending' ? 'amber' : item.state === 'approved' ? 'green' : 'gray')
-                        }
-                      >
-                        {reviewLabels[item.state]}
-                      </span>
-                    </h3>
-                    <small>
-                      {agentLabel(item.evidence.intent.agent)} · {timeLabel(item.created_at)}
-                    </small>
-                  </div>
-                  <span className="spacer" />
-                  <strong>{money(item.evidence.intent.amount_cents)}</strong>
-                </div>
-                <p>{item.evidence.intent.reason}</p>
-                <Fields
-                  rows={[
-                    ['命中策略', explain(item.evidence.decision.rule)],
-                    [
-                      '策略上限',
-                      money(limitsFor(item.evidence.policy, item.evidence.intent.agent).auto, true),
-                    ],
-                    ['申请人', item.evidence.submitter],
-                    item.state === 'pending'
-                      ? ['过期时间', clock(item.expires_at, true)]
-                      : ['审批人', item.reviewer ?? '—'],
-                  ]}
-                />
-                {item.comment && <p className="review-notes">审批意见 · {item.comment}</p>}
-                <div className="button-row">
-                  <a href={'#runs/' + item.run_id} className="text-button">
-                    运行详情
-                    <ArrowUpRight size={14} />
-                  </a>
-                  <span className="spacer" />
-                  <button
-                    className={'btn compact ' + (item.state === 'pending' ? 'primary' : '')}
-                    onClick={() => review(item.id)}
-                  >
-                    {item.state === 'pending' && canReview(me.role) && me.subject !== item.evidence.submitter
-                      ? '审核操作'
-                      : '查看依据'}
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              </article>
+              <ApprovalRow
+                key={item.id}
+                item={item}
+                expanded={expanded === item.id}
+                onToggle={() => expand(expanded === item.id ? undefined : item.id)}
+              />
             ))}
           </div>
         )}
@@ -294,6 +344,7 @@ export function Policies() {
           </button>
         </div>
       )}
+      <PolicyLimits current={initial} draft={valid ? proposed : undefined} />
       <div className="governance-grid">
         <section className="panel pad form-panel">
           <h2>退款授权范围</h2>
@@ -491,7 +542,7 @@ function AuditList() {
   const verify = () => void act(async () => setIntegrity(await request<Integrity>('/v1/audit/verify')))
   return (
     <>
-      <section className="panel">
+      <section className="panel audit-panel">
         <header className="panel-head wrap">
           <h2>
             <BookCheck size={18} />
@@ -523,6 +574,27 @@ function AuditList() {
           </button>
         </header>
         {error != null && <ErrorNote error={error} />}
+        <div className="filter-rail" role="group" aria-label="审计快捷搜索">
+          <Search size={14} />
+          <span>常用搜索</span>
+          {['审批', '策略', '拦截', '恢复', '模型'].map((word) => (
+            <button
+              key={word}
+              className="quick-term"
+              aria-pressed={query === word}
+              onClick={() => setQuery(word === query ? '' : word)}
+            >
+              {word}
+            </button>
+          ))}
+          {query && (
+            <button className="text-button" onClick={() => setQuery('')}>
+              清除搜索
+            </button>
+          )}
+          <span className="spacer" />
+          {list.length > 0 && !searching && <small>本页 {list.length} 条 · 倒序</small>}
+        </div>
         {integrity && (
           <div className={'chain ' + (integrity.valid ? 'good' : 'bad')}>
             {integrity.valid ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
@@ -566,7 +638,7 @@ function AuditList() {
           <Empty title="没有匹配的事件" />
         ) : (
           <div className="scroll-table">
-            <table>
+            <table className="audit-table">
               <thead>
                 <tr>
                   <th>序号</th>
@@ -575,7 +647,7 @@ function AuditList() {
                   <th>关联对象</th>
                   <th>记录时间</th>
                   <th>摘要</th>
-                  <th />
+                  <th aria-label="事件详情" />
                 </tr>
               </thead>
               <tbody>
@@ -584,7 +656,7 @@ function AuditList() {
                   return (
                     <tr key={event.sequence} onClick={() => setSelected(event)}>
                       <td>
-                        <code>#{event.sequence}</code>
+                        <code className="audit-position">#{event.sequence}</code>
                       </td>
                       <td>
                         <button className="table-title" onClick={() => setSelected(event)}>
@@ -594,16 +666,47 @@ function AuditList() {
                           </span>
                         </button>
                       </td>
-                      <td>{event.actor}</td>
+                      <td className="audit-actor">{event.actor}</td>
                       <td>
-                        <code>{entity ? shortId(entity.id) : '—'}</code>
+                        {entity ? (
+                          <a
+                            className="audit-object"
+                            href={entity.url}
+                            onClick={(e) => e.stopPropagation()}
+                            title={entity.name + ' · ' + entity.id}
+                          >
+                            <code>{shortId(entity.id)}</code>
+                            <ArrowUpRight size={13} />
+                          </a>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="numeric">{timeLabel(event.at)}</td>
                       <td>
                         <code>{event.hash.slice(0, 10)}…</code>
                       </td>
                       <td>
-                        <ChevronRight size={15} />
+                        {entity?.replay && (
+                          <a
+                            className="icon-button"
+                            href={entity.replay}
+                            onClick={(e) => e.stopPropagation()}
+                            title="在此刻回放"
+                            aria-label={'在事件 #' + event.sequence + ' 回放'}
+                          >
+                            <History size={15} />
+                          </a>
+                        )}
+                        <a
+                          className="icon-button"
+                          href={auditUrl(event)}
+                          title="核对此事件"
+                          aria-label={'核对事件 #' + event.sequence}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <ChevronRight size={15} />
+                        </a>
                       </td>
                     </tr>
                   )
@@ -624,6 +727,7 @@ function AuditList() {
       </section>
       {selected && (
         <Modal
+          size="inspector"
           title={'#' + selected.sequence + ' · ' + (events[selected.kind] ?? selected.kind)}
           onClose={() => setSelected(null)}
           subtitle={clock(selected.at, true)}

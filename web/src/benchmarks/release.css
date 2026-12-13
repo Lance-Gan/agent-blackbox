@@ -44,10 +44,10 @@
   overflow-wrap: anywhere;
 }
 .pr-route {
-  background: linear-gradient(108deg, #eeebff, #f6f7ff);
+  background: linear-gradient(108deg, var(--accent-soft), var(--selected));
   padding: 20px;
   border-radius: 12px;
-  color: #5141bc;
+  color: var(--accent);
 }
 .pr-route div {
   display: grid;
@@ -60,7 +60,7 @@
 }
 .pr-route span {
   font-size: 12px;
-  color: #5b5f77;
+  color: var(--accent);
 }
 .pr-route b {
   font-size: 15px;

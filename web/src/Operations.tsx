@@ -1,19 +1,18 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import {
   ArrowRight,
   Cpu,
   ArrowUpRight,
   Bot,
-  ChartNoAxesCombined,
   ChevronRight,
   CircleCheck,
   Clock3,
   Inbox,
-  ShieldX,
   Layers3,
   FlaskConical,
   Boxes,
   Network,
+  ChartPie,
   Activity,
   TimerReset,
   X,
@@ -21,13 +20,13 @@ import {
 import { useApi } from './api'
 import { agentLabel, clock, duration, explain, statuses, timeLabel, tones } from './format'
 import { Empty, ErrorNote, Loading, StatusPill, useWorkspace } from './ui'
-import type { Counts, Operations, OpsWindow, Period, Status, Traffic } from './types'
+import type { Counts, Operations, OpsWindow, Period, Status } from './types'
 import type { SessionOperations } from '../../sdk/typescript/src/insights'
 import type { SessionStatus } from '../../sdk/typescript/src/runtime'
 import { controllers, title } from './runtime/model'
 import { SessionBadge } from './runtime/Inbox'
 
-const windows: Record<OpsWindow, string> = { '1h': '近 1 小时', '24h': '近 24 小时', '7d': '近 7 天' }
+export const windows: Record<OpsWindow, string> = { '1h': '近 1 小时', '24h': '近 24 小时', '7d': '近 7 天' }
 
 export function useOperations(window: OpsWindow = '24h') {
   return useApi<Operations>('/v1/operations?window=' + window, true, 30_000)
@@ -41,7 +40,7 @@ export function periodFrom(query: URLSearchParams): Period | undefined {
     return { start, end }
 }
 
-function records({ start, end }: Period, status?: Status) {
+export function records({ start, end }: Period, status?: Status) {
   return '#runs?from=' + start + '&before=' + end + '&sandbox=false' + (status ? '&status=' + status : '')
 }
 
@@ -67,69 +66,6 @@ function total(counts: Counts | DisplayCounts) {
   return Object.values(counts).reduce((sum, n) => sum + n, 0)
 }
 const order = Object.keys(names) as Label[]
-export function Sparkbars({ buckets }: { buckets: Traffic[] }) {
-  const amounts = buckets.map((b) => total(b.counts))
-  const max = Math.max(1, ...amounts)
-  return (
-    <span className="sparkbars" aria-hidden>
-      {amounts.map((v, i) => (
-        <i key={i} style={{ height: Math.max(2, (v / max) * 32) + 'px' }} className={v ? 'filled' : ''} />
-      ))}
-    </span>
-  )
-}
-
-export function OperationsStrip({ data }: { data?: Operations }) {
-  const { board } = useWorkspace()
-  const counts = data?.counts ?? board.stats
-  const range = data ?? { start: board.now - 86400000, end: board.now + 1 }
-  return (
-    <section className="ops-strip panel" aria-label="运行统计">
-      <a className="ops-main" href="#operations">
-        <span>
-          <ChartNoAxesCombined size={16} />
-          订单任务 <small>24h</small>
-        </span>
-        <strong>{total(counts).toLocaleString()}</strong>
-        {data && <Sparkbars buckets={data.buckets} />}
-        <ArrowUpRight size={15} />
-      </a>
-      <a href={records(range, 'succeeded')}>
-        <span>
-          <CircleCheck size={16} />
-          执行成功 <small>24h</small>
-        </span>
-        <strong>{(counts.succeeded ?? 0).toLocaleString()}</strong>
-        <ArrowUpRight size={15} />
-      </a>
-      <a href={records(range, 'blocked')}>
-        <span>
-          <ShieldX size={16} />
-          策略拦截 <small>24h</small>
-        </span>
-        <strong>{(counts.blocked ?? 0).toLocaleString()}</strong>
-        <ArrowUpRight size={15} />
-      </a>
-      <a className="ops-agents" href="#operations/sessions">
-        <span>
-          <Cpu size={16} />
-          Agent 会话 <small>24h</small>
-        </span>
-        <strong>{board.session_count.toLocaleString()}</strong>
-        <ArrowUpRight size={15} />
-      </a>
-      <a href="#approvals">
-        <span>
-          <Clock3 size={16} />
-          等待审批 <small>当前</small>
-        </span>
-        <strong>{(board.pending_count + board.session_pending).toLocaleString()}</strong>
-        <ArrowUpRight size={15} />
-      </a>
-    </section>
-  )
-}
-
 export function AttentionQueue({ data, compact = false }: { data: Operations; compact?: boolean }) {
   const { board } = useWorkspace()
   return (
@@ -209,11 +145,87 @@ export function cohort(sandbox: boolean, period?: Period, fields: Record<string,
   }
   return '#agents?' + params
 }
-function TrafficChart({ data }: { data: Operations | SessionOperations }) {
-  function toRows(period: Period, status?: Label) {
-    if ('sandbox' in data) return cohort(data.sandbox, period, status ? { status } : {})
-    return records(period, status === 'awaiting_input' ? undefined : status)
-  }
+type ActivityReport = Operations | SessionOperations
+function detailUrl(data: ActivityReport, period: Period, status?: Label) {
+  if ('sandbox' in data) return cohort(data.sandbox, period, status ? { status } : {})
+  return records(period, status === 'awaiting_input' ? undefined : status)
+}
+
+function Distribution({ data }: { data: ActivityReport }) {
+  const counts: DisplayCounts = data.counts
+  const n = total(counts)
+  const [selected, select] = useState<Label>()
+  let offset = 0
+  const arcs = order.flatMap((key) => {
+    const count = counts[key] ?? 0
+    if (!count) return []
+    const start = offset
+    const percent = (count / n) * 100
+    offset += percent
+    return [{ key, count, start, percent }]
+  })
+  const active = arcs.find((arc) => arc.key === selected)
+  if (!n) return null
+  return (
+    <section className="panel distribution">
+      <header className="panel-head wrap">
+        <h2>
+          <ChartPie size={17} />
+          状态构成
+        </h2>
+        <span className="spacer" />
+        <small>{windows[data.window]}</small>
+      </header>
+      <div className="distribution-body">
+        <div className="distribution-ring" aria-hidden="true">
+          <svg viewBox="0 0 100 100">
+            {arcs.map(({ key, percent, start }) => (
+              <circle
+                key={key}
+                cx="50"
+                cy="50"
+                r="42"
+                pathLength="100"
+                transform="rotate(-90 50 50)"
+                strokeDasharray={percent + ' 100'}
+                strokeDashoffset={-start}
+                className={'color-' + palette[key]}
+                data-muted={(!!active && active.key !== key) || undefined}
+              />
+            ))}
+          </svg>
+          <div>
+            <b>{(active?.count ?? n).toLocaleString()}</b>
+            <small>{active ? names[active.key] : '全部提交'}</small>
+          </div>
+        </div>
+        <div className="distribution-legend">
+          {arcs.map(({ key, count, percent }) => (
+            <a
+              key={key}
+              onMouseEnter={() => select(key)}
+              onMouseLeave={() => select(undefined)}
+              onFocus={() => select(key)}
+              onBlur={() => select(undefined)}
+              href={detailUrl(data, data, key)}
+            >
+              <i className={'color-' + palette[key]} />
+              <span>{names[key]}</span>
+              <b>{count.toLocaleString()}</b>
+              <span>
+                {percent < 0.1 ? '<0.1' : percent > 99.9 && count < n ? '>99.9' : Number(percent.toFixed(1))}%
+              </span>
+              <ChevronRight size={13} />
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function TrafficChart({ data }: { data: ActivityReport }) {
+  const toRows = (period: Period, status?: Label) => detailUrl(data, period, status)
   const series: { counts: DisplayCounts; buckets: (Period & { counts: DisplayCounts })[] } & Period = data
   const noun = 'sandbox' in data ? '次会话' : '次运行'
   const [selected, select] = useState<number>()
@@ -254,6 +266,10 @@ function TrafficChart({ data }: { data: Operations | SessionOperations }) {
             {timeLabel(active.start)} – {timeLabel(active.end)}
           </span>
         </div>
+        <div className="traffic-interval">
+          每格 {data.window === '1h' ? '2 分 30 秒' : data.window === '7d' ? '7 小时' : '1 小时'} ·
+          按提交量显示
+        </div>
         <div className="traffic-columns" onMouseLeave={() => select(undefined)}>
           <span className="high-mark">{peak}</span>
           <span className="low-mark">0</span>
@@ -265,6 +281,10 @@ function TrafficChart({ data }: { data: Operations | SessionOperations }) {
               onBlur={() => select(undefined)}
               onMouseEnter={() => select(i)}
               title={describe(b)}
+              data-amount={total(b.counts).toLocaleString('zh-CN', {
+                notation: 'compact',
+                maximumFractionDigits: 1,
+              })}
               aria-label={describe(b) + '，查看区间明细'}
               className={selected === i ? 'selected' : ''}
             >
@@ -273,7 +293,12 @@ function TrafficChart({ data }: { data: Operations | SessionOperations }) {
                   <i
                     key={s}
                     className={'histogram-part color-' + palette[s]}
-                    style={{ height: ((b.counts[s] ?? 0) / peak) * 100 + '%' }}
+                    style={
+                      {
+                        '--height': ((b.counts[s] ?? 0) / peak) * 100 + '%',
+                        '--share': ((b.counts[s] ?? 0) / total(b.counts)) * 100 + '%',
+                      } as CSSProperties
+                    }
                   />
                 ) : null,
               )}
@@ -288,6 +313,7 @@ function TrafficChart({ data }: { data: Operations | SessionOperations }) {
                 {data.window === '7d'
                   ? new Date(t).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
                   : clock(t).slice(0, 5)}
+                {data.window === '7d' && <span className="traffic-hour">{clock(t).slice(0, 5)}</span>}
               </span>
             )
           })}
@@ -309,8 +335,21 @@ function TrafficChart({ data }: { data: Operations | SessionOperations }) {
   )
 }
 
+export function currentWindow(): OpsWindow {
+  const value = new URLSearchParams(location.hash.split('?')[1]).get('window')
+  return value === '1h' || value === '7d' ? value : '24h'
+}
+
+export function inWindow(link: string, period: OpsWindow) {
+  const [page, query] = link.split('?')
+  const params = new URLSearchParams(query)
+  if (period === '24h') params.delete('window')
+  else params.set('window', period)
+  return page + (params.size ? '?' + params : '')
+}
+
 export function OperationsPage({ scope }: { scope?: string }) {
-  const [window, change] = useState<OpsWindow>('24h')
+  const window = currentWindow()
   const kind = scope === 'sessions' || scope === 'sandbox' ? scope : 'orders'
   const options = [
     { key: 'orders', label: '订单任务', Icon: Boxes, href: '#operations' },
@@ -322,7 +361,7 @@ export function OperationsPage({ scope }: { scope?: string }) {
       <div className="section-toolbar ops-toolbar">
         <div className="ops-switch" role="group" aria-label="洞察对象">
           {options.map(({ key, label, Icon, href }) => (
-            <a key={key} href={href} aria-current={kind === key ? 'page' : undefined}>
+            <a key={key} href={inWindow(href, window)} aria-current={kind === key ? 'page' : undefined}>
               <Icon size={16} />
               {label}
             </a>
@@ -331,7 +370,13 @@ export function OperationsPage({ scope }: { scope?: string }) {
         <span className="spacer" />
         <div className="segmented" role="group" aria-label="洞察时间范围">
           {(Object.keys(windows) as OpsWindow[]).map((key) => (
-            <button key={key} aria-pressed={window === key} onClick={() => change(key)}>
+            <button
+              key={key}
+              aria-pressed={window === key}
+              onClick={() => {
+                location.hash = inWindow(location.hash, key)
+              }}
+            >
               {windows[key]}
             </button>
           ))}
@@ -422,7 +467,10 @@ function OrderView({ window }: { window: OpsWindow }) {
             )}
           </section>
         </div>
-        <AttentionQueue data={data} />
+        <div className="ops-stack">
+          <Distribution data={data} />
+          <AttentionQueue data={data} />
+        </div>
       </div>
       <p className="ops-scope">趋势按非沙箱订单的提交时间统计。待处理队列包含所有时间的订单与会话审批。</p>
     </>
@@ -564,6 +612,7 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
           </section>
         </div>
         <div className="ops-stack">
+          <Distribution data={data} />
           <section className="panel ops-queue">
             <header className="panel-head">
               <h2>

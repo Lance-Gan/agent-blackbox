@@ -1,3 +1,5 @@
+import { atUrl } from './time/model'
+import { TraceGraph } from './monitoring/TraceGraph'
 import { useState } from 'react'
 import {
   Activity,
@@ -13,6 +15,7 @@ import {
   FlaskConical,
   History,
   ListFilter,
+  X,
   Network,
   ChartGantt,
   Search,
@@ -46,11 +49,11 @@ import {
   useWorkspace,
 } from './ui'
 import { EventIntervals } from './EventIntervals'
-import { Inspector, RunActions, TraceGraph, snapshotAt } from './trace'
+import { Inspector, RunActions, snapshotAt } from './trace'
 import { CaseFromRun } from './SuiteLibrary'
 import type { Case, Run, RunCursor } from './types'
 
-import { OperationsStrip, AttentionQueue, useOperations, periodFrom, PeriodFilter } from './Operations'
+import { AttentionQueue, useOperations, periodFrom, PeriodFilter } from './Operations'
 
 function RunTable({
   rows,
@@ -136,6 +139,17 @@ function RunTable({
               )}
               <td className="muted numeric">{timeLabel(run.created_at)}</td>
               <td>
+                {!compact && (
+                  <a
+                    href={atUrl('order', run.id)}
+                    className="icon-button table-replay"
+                    aria-label={run.intent.order_id + ' 时间回放'}
+                    title="时间回放"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <History size={15} />
+                  </a>
+                )}
                 <a
                   className="icon-button"
                   aria-label={'查看 ' + run.intent.order_id + ' 详情'}
@@ -199,6 +213,7 @@ function Watch({
             onClick={() => showIntervals(false)}
           >
             <Network size={16} />
+            <span>拓扑</span>
           </button>
           <button
             aria-label="事件耗时"
@@ -207,6 +222,7 @@ function Watch({
             onClick={() => showIntervals(true)}
           >
             <ChartGantt size={16} />
+            <span>耗时</span>
           </button>
         </div>
         <button className="btn compact" onClick={onReplay}>
@@ -241,38 +257,6 @@ function Watch({
   )
 }
 
-export function OverviewSwitch({ sessions }: { sessions: boolean }) {
-  const { me } = useWorkspace()
-  return (
-    <div className="overview-choose">
-      <nav aria-label="总览范围">
-        <a href="#overview" aria-current={!sessions ? 'page' : undefined}>
-          <ClipboardList size={16} />
-          订单任务
-        </a>
-        <a href="#overview/sessions" aria-current={sessions ? 'page' : undefined}>
-          <Bot size={17} />
-          Agent 会话
-        </a>
-      </nav>
-      <span className="spacer" />
-      {me.mode === 'demo' ? (
-        <a className="text-button" href="#simulation/drill">
-          <FlaskConical size={15} />
-          <span>恢复演练</span>
-          <ArrowRight size={14} />
-        </a>
-      ) : (
-        <a className="text-button" href={sessions ? '#operations/sessions' : '#operations'}>
-          <ChartGantt size={15} />
-          <span>运行洞察</span>
-          <ArrowRight size={14} />
-        </a>
-      )}
-    </div>
-  )
-}
-
 export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned: (id: string) => void }) {
   const { board, create, me } = useWorkspace()
   const ops = useOperations()
@@ -289,7 +273,6 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
   }
   return (
     <>
-      <OperationsStrip data={ops.data} />
       {pinned && !newest && byId.error ? (
         <ErrorNote error={byId.error} retry={() => void byId.refetch()} />
       ) : pinned && !current ? (
@@ -369,6 +352,7 @@ export function RunsPage() {
     <section className="panel">
       <header className="panel-head wrap">
         <h2>全部运行</h2>
+        {rows.length > 0 && <small>本页 {rows.length} 条</small>}
         <span className="spacer" />
         <div className="search-field">
           <Search size={15} />
@@ -418,6 +402,62 @@ export function RunsPage() {
           导出本页
         </button>
       </header>
+      {(status || env || filter.trim()) && (
+        <div className="filter-rail">
+          <ListFilter size={15} />
+          <span>当前筛选</span>
+          {filter.trim() && (
+            <button
+              className="filter-token"
+              onClick={() => {
+                setFilter('')
+                setHistory([])
+              }}
+              aria-label={'清除搜索 ' + filter.trim()}
+            >
+              <span>{filter.trim()}</span>
+              <X size={13} />
+            </button>
+          )}
+          {status && (
+            <button
+              className="filter-token"
+              onClick={() => {
+                setStatus('')
+                setHistory([])
+              }}
+              aria-label={'清除状态 ' + statuses[status as keyof typeof statuses]}
+            >
+              {statuses[status as keyof typeof statuses]}
+              <X size={13} />
+            </button>
+          )}
+          {env && (
+            <button
+              className="filter-token"
+              onClick={() => {
+                setEnv('')
+                setHistory([])
+              }}
+            >
+              {env === 'true' ? '沙箱' : '业务执行'}
+              <X size={13} />
+            </button>
+          )}
+          <button
+            className="text-button"
+            onClick={() => {
+              setPeriod(undefined)
+              setStatus('')
+              setEnv('')
+              setFilter('')
+              setHistory([])
+            }}
+          >
+            清除全部筛选
+          </button>
+        </div>
+      )}
       {period && (
         <PeriodFilter
           period={period}
