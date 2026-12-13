@@ -9,6 +9,7 @@ from sqlalchemy.engine import make_url
 
 from .domain import Contract, Hash, Slug, digest
 from .model_contract import PLANNING_REQUEST
+from .runtime.contracts import ToolManifest
 
 
 class ReleasePolicy(Contract):
@@ -58,6 +59,10 @@ class Settings(BaseSettings):
     connector: Literal["ledger", "http", "mcp"] = "ledger"
     connector_url: str | None = None
     connector_token: SecretStr | None = None
+    runtime_tools: list[ToolManifest] = Field(default_factory=list, max_length=32)
+    runtime_tools_url: str | None = None
+    runtime_tools_key: SecretStr | None = None
+    runtime_model_enabled: bool = False
     webhook_url: str | None = None
     webhook_secret: SecretStr | None = None
     model_url: str | None = None
@@ -136,7 +141,12 @@ class Settings(BaseSettings):
             or self.mode != "self-hosted"
         ):
             raise ValueError("Configure OIDC issuer, HTTPS, client, tenant and allowed groups")
-        for endpoint in (self.connector_url, self.webhook_url, self.model_url):
+        for endpoint in (
+            self.connector_url,
+            self.webhook_url,
+            self.model_url,
+            self.runtime_tools_url,
+        ):
             if not endpoint:
                 continue
             parsed = urlsplit(endpoint)
@@ -151,6 +161,25 @@ class Settings(BaseSettings):
                 raise ValueError("Use HTTPS endpoints without credentials, query or fragment")
             if not self.integration_tenant or self.mode == "demo":
                 raise ValueError("External connectors require a dedicated self-hosted tenant")
+        if self.runtime_tools or self.runtime_tools_url or self.runtime_tools_key:
+            if not (
+                self.runtime_tools
+                and self.runtime_tools_url
+                and (self.managed_api or self.runtime_tools_key)
+            ):
+                raise ValueError("Configure separate runtime HTTPS tools, URL and worker key")
+            if len({tool.name for tool in self.runtime_tools}) != len(self.runtime_tools):
+                raise ValueError("Each runtime HTTPS tool must have a distinct name")
+            if any(
+                tool.name.split(".")[0]
+                in {"catalog", "inventory", "delivery", "orders", "payments", "records", "data"}
+                for tool in self.runtime_tools
+            ):
+                raise ValueError("Runtime HTTPS tools require a separate namespace")
+        if self.runtime_model_enabled and (not self.model_url or self.model_release_required):
+            raise ValueError(
+                "Runtime remote planning needs an explicit model independent of refund release gates"
+            )
         if self.connector != "ledger" and not (
             self.connector_url and (self.managed_api or self.connector_token)
         ):

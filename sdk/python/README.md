@@ -1,5 +1,7 @@
 # Agent Blackbox Python SDK & CLI
 
+[通用 Agent 会话](../../docs/agent-runtime.md)支持 `runtime_catalog`、`start_session`、`wait_session`、`propose` 和 `review_session`。参见[逐轮控制示例](../../examples/runtime/controller.py)。
+
 Python 3.10+，核心 SDK 与 CLI 在运行时只依赖标准库。可选 [MCP stdio 入口](../../docs/mcp.md)使用官方 MCP SDK。从仓库根目录运行 `python -m pip install ./sdk/python`。也可用 `uv pip install ./sdk/python`。
 
 ```python

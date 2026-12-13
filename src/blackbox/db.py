@@ -7,8 +7,8 @@ from typing import Any
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from .domain import Policy, Problem, now_ms
-from .schema import AuditHead, Base, Deployment, Order, Run, Tenant
+from .domain import FINAL, Policy, Problem, now_ms
+from .schema import AgentSession, AuditHead, Base, Deployment, Order, Run, Tenant
 
 
 class Database:
@@ -56,6 +56,25 @@ class Database:
         self.engine.dispose()
 
 
+def check_capacity(session: Session, tenant: str, maximum: int) -> None:
+    """Serialize under the tenant lock. A new execution lane must not double the quota."""
+    workflows = (
+        sa.select(sa.func.count())
+        .select_from(Run)
+        .where(Run.tenant == tenant, Run.status.not_in(FINAL))
+        .scalar_subquery()
+    )
+    sessions = (
+        sa.select(sa.func.count())
+        .select_from(AgentSession)
+        .where(AgentSession.tenant == tenant, AgentSession.finished_at.is_(None))
+        .scalar_subquery()
+    )
+    count = session.scalar(sa.select(workflows + sessions))
+    if count and count >= maximum:
+        raise Problem("too_many_runs", "Active workflow quota reached", 429)
+
+
 def check_mode(db: Database, mode: str, *, initialize: bool = False) -> None:
     """Only migrations may bind an empty/legacy database to a deployment mode."""
     mismatch = "Deployment mode mismatch. Use an independent database for each mode."
@@ -95,6 +114,9 @@ def provision(session: Session, tenant: str, name: str, *, demo_orders: bool = F
     session.flush()
     session.add(AuditHead(tenant=tenant))
     if demo_orders:
+        from .runtime.catalog import seed_inventory
+
+        seed_inventory(session, tenant)
         for order_id, paid, state in [
             ("ORD-7829", 850_000, "paid"),
             ("ORD-9042", 2_000_000, "paid"),

@@ -1,0 +1,17 @@
+[
+  {
+    "name": "crm.lookup",
+    "version": 1,
+    "description": "读取客户会员等级。",
+    "inputs": { "customer": { "kind": "string" } },
+    "outputs": { "tier": { "kind": "string", "choices": ["silver", "gold"] } }
+  },
+  {
+    "name": "pricing.discount",
+    "version": 1,
+    "description": "查询会员等级对应的折扣百分比。",
+    "units": 3,
+    "inputs": { "level": { "kind": "string", "source": "crm.lookup", "field": "tier" } },
+    "outputs": { "percent": { "kind": "integer", "minimum": 0, "maximum": 100 } }
+  }
+]

@@ -22,6 +22,10 @@ TENANT_TABLES = (
     "deliveries",
     "evaluations",
     "suite_revisions",
+    "agent_profiles",
+    "agent_sessions",
+    "inventory",
+    "reservations",
 )
 
 
@@ -91,6 +95,15 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
         "ON evaluations TO blackbox_app"
     )
     conn.execute("GRANT SELECT, INSERT ON suite_revisions TO blackbox_app")
+    conn.execute(
+        'GRANT SELECT, INSERT, UPDATE (revision, "grant") ON agent_profiles TO blackbox_app'
+    )
+    conn.execute("GRANT SELECT ON inventory, reservations TO blackbox_app")
+    conn.execute(
+        "GRANT SELECT, INSERT, UPDATE (status, step, attempt, due_at, updated_at, finished_at, "
+        "error, lease, lease_until, event_ids, pending, review, reviewer_credential) "
+        "ON agent_sessions TO blackbox_app"
+    )
     conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON login_attempts TO blackbox_app")
 
     # PostgreSQL requires some UPDATE privilege to acquire row locks for revalidation.
@@ -109,6 +122,14 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
     conn.execute("GRANT SELECT, INSERT, UPDATE (state) ON approvals TO blackbox_worker")
     conn.execute("GRANT SELECT, UPDATE (version, refunded_cents) ON orders TO blackbox_worker")
     conn.execute("GRANT SELECT, INSERT ON ledger_entries TO blackbox_worker")
+    conn.execute("GRANT SELECT ON agent_profiles TO blackbox_worker")
+    conn.execute("GRANT SELECT, UPDATE (available, version) ON inventory TO blackbox_worker")
+    conn.execute("GRANT SELECT, INSERT ON reservations TO blackbox_worker")
+    conn.execute(
+        "GRANT SELECT, UPDATE (status, step, attempt, retries, recoveries, model_calls, spent, "
+        "error, history, event_ids, pending, review, result, lease, lease_until, due_at, "
+        "updated_at, finished_at) ON agent_sessions TO blackbox_worker"
+    )
     conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON worker_heartbeats TO blackbox_worker")
 
 

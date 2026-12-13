@@ -44,6 +44,8 @@ docker compose up -d --build --wait
 
 ## 接入一个 Agent
 
+[通用工具与 Agent 会话](docs/agent-runtime.md)支持已声明依赖的多步工具调用、外部控制器、人工复核和库存预留。可先运行[只读控制器示例](examples/runtime/controller.py)，再按下文验证退款边界。
+
 在独立 Python 环境运行 `python -m pip install ./sdk/python`。以下示例使用本地演示环境。控制台首个自动任务使用单独生成的订单 ID，互不影响。
 
 ```python

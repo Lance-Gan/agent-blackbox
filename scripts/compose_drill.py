@@ -45,6 +45,109 @@ os._exit(72)
 """
 
 
+AGENT_CRASH = """
+import os,time
+from blackbox.config import Settings
+from blackbox.db import Database
+from blackbox.runtime.worker import Executor
+from blackbox.schema import AgentSession, Reservation
+
+settings=Settings()
+assert settings.mode=="demo"
+db=Database(settings.database_url)
+worker=Executor(db,settings)
+item=worker.claim()
+assert item and item.lease and item.id==os.environ["DRILL_SESSION"]
+if item.step=="plan":
+    print("Stopped agent after lease commit",item.id,flush=True)
+    os._exit(73)
+assert item.step=="apply"
+worker.process(item)
+with db.transaction() as session:
+    assert session.get(AgentSession,item.id).step=="verify"
+    assert session.get(Reservation,item.id).quantity==2
+print("Stopped agent after stock commit",item.id,flush=True)
+os._exit(74)
+"""
+
+
+def agent_drill(client: httpx.Client) -> None:
+    """Exercise the managed API/worker roles and a real process exit on each side of a write."""
+    path = "/v1/runtime/sessions"
+
+    def stock() -> int:
+        items = client.get("/v1/runtime/inventory").raise_for_status().json()
+        return next(int(row["available"]) for row in items if row["sku"] == "SKU-1001")
+
+    before = stock()
+    assert before >= 2
+    compose("stop", "worker")
+    try:
+        key = {"Idempotency-Key": uuid.uuid4().hex}
+        request = {
+            "agent": "fulfillment",
+            "target": "inventory.reserve",
+            "objective": "Check recoverable reservation",
+            "inputs": {"sku": "SKU-1001", "quantity": 2, "region": "east"},
+        }
+        item = client.post(path, headers=key, json=request).raise_for_status().json()
+        sid = item["id"]
+        assert client.post(path, headers=key, json=request).raise_for_status().json()["id"] == sid
+        endpoint = path + "/" + sid
+
+        def crash(code: int) -> None:
+            compose(
+                "run",
+                "--rm",
+                "--no-deps",
+                "-T",
+                "-e",
+                "DRILL_SESSION=" + sid,
+                "--entrypoint",
+                "python",
+                "worker",
+                "-",
+                script=AGENT_CRASH,
+                expected=code,
+            )
+
+        crash(73)
+        compose("start", "worker")
+        review = wait_for(client, endpoint, "status", "awaiting_approval", timeout=110)
+        assert review["recoveries"] == 1 and stock() == before
+        compose("stop", "worker")
+        client.post(
+            endpoint + "/decision",
+            json={"decision": "approve", "fingerprint": review["review"]["fingerprint"]},
+        ).raise_for_status()
+        crash(74)
+        assert stock() == before - 2
+        assert client.get(endpoint).raise_for_status().json()["step"] == "verify"
+    finally:
+        compose("start", "worker")
+    result = wait_for(client, endpoint, "status", "succeeded")
+    assert result["result"]["remaining"] == before - 2 and stock() == before - 2
+    names = [e["kind"] for e in client.get(endpoint + "/events").raise_for_status().json()]
+    assert (
+        names.count("runtime.recovered")
+        == names.count("runtime.committed")
+        == names.count("runtime.succeeded")
+        == 1
+    )
+    assert client.get("/v1/audit/verify").raise_for_status().json()["valid"]
+    print(
+        json.dumps(
+            {
+                "result": "PASS",
+                "agent_session": sid,
+                "stock_before": before,
+                "stock_after": stock(),
+                "events": names,
+            }
+        )
+    )
+
+
 def main() -> None:
     project = os.environ.get("COMPOSE_PROJECT_NAME", "")
     if not project.startswith("blackbox-verif") or os.environ.get("BB_MODE") != "demo":
@@ -128,6 +231,7 @@ def main() -> None:
             == 1
         )
         assert client.get("/v1/audit/verify").raise_for_status().json()["valid"]
+        agent_drill(client)
         print(
             json.dumps(
                 {

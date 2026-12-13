@@ -24,6 +24,7 @@ from .domain import Actor, Data, Problem, uid
 from .identity import COOKIE, authenticate, hosts, revoke, set_session
 from .oidc import OIDC
 from .routes import router
+from .runtime.api import runtime_router
 from .schema import Tenant
 from .service import serve_worker
 from .telemetry import prometheus
@@ -179,6 +180,7 @@ def create_app(
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts(cfg))
     app.add_middleware(HttpBoundary)
     app.include_router(router)
+    app.include_router(runtime_router)
     app.add_api_route("/metrics", prometheus, methods=["GET"], include_in_schema=False)
 
     @app.exception_handler(Problem)

@@ -269,3 +269,95 @@ class SuiteRevision(Base):
     cases: Mapped[list[Data]] = mapped_column(JSON)
     content_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class AgentProfile(Base):
+    """Each agent has a versioned grant, independent of the refund product's identity list."""
+
+    __tablename__ = "agent_profiles"
+    __table_args__ = (CheckConstraint("revision > 0"),)
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    agent: Mapped[str] = mapped_column(primary_key=True)
+    revision: Mapped[int]
+    grant: Mapped[Data] = mapped_column(JSON)
+
+
+class AgentSession(Base):
+    """A small finite graph of typed observations, with one durable checkpoint per lease."""
+
+    __tablename__ = "agent_sessions"
+    __table_args__ = (
+        UniqueConstraint("tenant", "submitter", "request_key"),
+        UniqueConstraint("tenant", "id"),
+        ForeignKeyConstraint(["tenant", "source"], ["agent_sessions.tenant", "agent_sessions.id"]),
+        Index("ix_agent_sessions_claim", "status", "due_at", "lease_until"),
+        Index("ix_agent_sessions_history", "tenant", "created_at", "id"),
+        Index("ix_agent_sessions_source", "tenant", "source"),
+        CheckConstraint("spent >= 0 AND retries >= 0 AND recoveries >= 0 AND model_calls >= 0"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    agent: Mapped[str]
+    submitter: Mapped[str]
+    credential: Mapped[str | None]
+    request_key: Mapped[str]
+    request_hash: Mapped[str] = mapped_column(String(64))
+    request: Mapped[Data] = mapped_column(JSON)
+    binding: Mapped[Data] = mapped_column(JSON)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    source: Mapped[str | None]
+    replay: Mapped[Data | None] = mapped_column(JSON)
+    status: Mapped[str]
+    step: Mapped[str]
+    attempt: Mapped[int] = mapped_column(default=0)
+    retries: Mapped[int] = mapped_column(default=0)
+    recoveries: Mapped[int] = mapped_column(default=0)
+    model_calls: Mapped[int] = mapped_column(default=0)
+    spent: Mapped[int] = mapped_column(default=0)
+    error: Mapped[str | None]
+    history: Mapped[list[Data]] = mapped_column(JSON, default=list)
+    event_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
+    pending: Mapped[Data | None] = mapped_column(JSON)
+    review: Mapped[Data | None] = mapped_column(JSON)
+    reviewer_credential: Mapped[str | None]
+    result: Mapped[Data | None] = mapped_column(JSON)
+    lease: Mapped[str | None]
+    lease_until: Mapped[int] = mapped_column(BigInteger, default=0)
+    due_at: Mapped[int] = mapped_column(BigInteger)
+    deadline: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[int] = mapped_column(BigInteger)
+    finished_at: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class Inventory(Base):
+    __tablename__ = "inventory"
+    __table_args__ = (CheckConstraint("version >= 1 AND available >= 0 AND weight_grams > 0"),)
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    sku: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    warehouse: Mapped[str]
+    weight_grams: Mapped[int]
+    available: Mapped[int]
+    version: Mapped[int] = mapped_column(default=1)
+
+
+class Reservation(Base):
+    """An append-only business receipt. The API has no write grant on this table."""
+
+    __tablename__ = "reservations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant", "session_id"], ["agent_sessions.tenant", "agent_sessions.id"]
+        ),
+        ForeignKeyConstraint(["tenant", "sku"], ["inventory.tenant", "inventory.sku"]),
+        UniqueConstraint("tenant", "sku", "version"),
+        CheckConstraint("quantity > 0 AND remaining >= 0"),
+    )
+    session_id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str]
+    sku: Mapped[str]
+    version: Mapped[int]
+    quantity: Mapped[int]
+    remaining: Mapped[int]
+    created_at: Mapped[int] = mapped_column(BigInteger)

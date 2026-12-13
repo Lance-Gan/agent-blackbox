@@ -1,0 +1,7 @@
+{
+  "tools": ["crm.lookup", "pricing.discount"],
+  "max_steps": 3,
+  "max_units": 4,
+  "timeout_seconds": 300,
+  "allow_remote": false
+}

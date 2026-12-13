@@ -1,3 +1,6 @@
+import type { AgentSession, RuntimeCatalog, RuntimeProfile, RuntimeGrant, SessionSummary, SessionRequest, SessionStatus, Stock, ProposalInput } from './runtime.js'
+export type * from './runtime.js'
+
 export { verifyWebhook, WebhookError, type VerifiedWebhook, type WebhookOptions } from './webhook.js'
 
 export type Tool = 'payments.refund' | 'orders.lookup' | 'records.delete' | 'data.export'
@@ -365,6 +368,21 @@ function requestKey(value: string) {
   return value
 }
 
+function pause(intervalMs: number, combined: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    function abort() {
+      clearTimeout(timer)
+      reject(combined.reason)
+    }
+    const timer = setTimeout(() => {
+      combined.removeEventListener('abort', abort)
+      resolve()
+    }, intervalMs)
+    combined.addEventListener('abort', abort, { once: true })
+    if (combined.aborted) abort()
+  })
+}
+
 export class Blackbox {
   readonly #url: string
   readonly #headers: Record<string, string>
@@ -450,6 +468,53 @@ export class Blackbox {
       mode: string
     }>('/me')
   }
+  runtimeCatalog() {
+    return this.#request<RuntimeCatalog>('/runtime/catalog')
+  }
+  setRuntimeGrant(agent: string, revision: number, grant: Pick<RuntimeGrant,'tools'> & Partial<RuntimeGrant>) {
+    return this.#request<RuntimeProfile>('/runtime/agents/' + resource(agent), 'PUT', {revision, grant})
+  }
+  inventory() {
+    return this.#request<Stock[]>('/runtime/inventory')
+  }
+  startSession(request: SessionRequest, { key }: { key: string }) {
+    return this.#request<AgentSession>('/runtime/sessions', 'POST', request, requestKey(key))
+  }
+  getSession(id: string, signal?: AbortSignal) {
+    return this.#request<AgentSession>('/runtime/sessions/' + resource(id), 'GET', undefined, undefined, signal)
+  }
+  sessions(filters: { status?: SessionStatus; agent?: string; source?: string; limit?: number; offset?: number } = {}) {
+    const params = new URLSearchParams()
+    for (const [name,value] of Object.entries(filters)) {
+      if (value !== undefined) params.set(name, String(value))
+    }
+    return this.#request<SessionSummary[]>('/runtime/sessions?' + params)
+  }
+  sessionEvents(id: string) {
+    return this.#request<AuditEvent[]>('/runtime/sessions/' + resource(id) + '/events')
+  }
+  propose(id: string, proposal: ProposalInput) {
+    if (!/^[0-9a-f]{64}$/.test(proposal.turn)) throw new TypeError('A current turn is required')
+    return this.#request<AgentSession>('/runtime/sessions/' + resource(id) + '/proposals', 'POST', proposal)
+  }
+  cancelSession(id: string) {
+    return this.#request<AgentSession>('/runtime/sessions/' + resource(id) + '/cancel', 'POST')
+  }
+  reviewSession(id: string, decision: 'approve' | 'reject', fingerprint: string, comment = '') {
+    if (!/^[0-9a-f]{64}$/.test(fingerprint)) throw new TypeError('A reviewed fingerprint is required')
+    return this.#request<AgentSession>('/runtime/sessions/' + resource(id) + '/decision', 'POST', {decision, fingerprint, comment})
+  }
+  async waitSession(id: string, {timeoutMs = 60_000, intervalMs = 400, signal}: {timeoutMs?: number; intervalMs?: number; signal?: AbortSignal} = {}) {
+    if (timeoutMs <= 0 || intervalMs <= 0) throw new RangeError('Positive timeout and interval required')
+    const timeout = AbortSignal.timeout(timeoutMs)
+    const combined = signal ? AbortSignal.any([timeout, signal]) : timeout
+    while (true) {
+      combined.throwIfAborted()
+      const state = await this.getSession(id, combined)
+      if (!['queued','running','retrying'].includes(state.status)) return state
+      await pause(intervalMs, combined)
+    }
+  }
   submit(tool: Tool, orderId: string, amountCents: number, options: SubmitOptions) {
     if (
       !Number.isSafeInteger(amountCents) ||
@@ -528,18 +593,7 @@ export class Blackbox {
       combined.throwIfAborted()
       const run = await this.getRun(id, combined)
       if (!['running', 'queued', 'retrying'].includes(run.status)) return run
-      await new Promise<void>((resolve, reject) => {
-        function abort() {
-          clearTimeout(timer)
-          reject(combined.reason)
-        }
-        const timer = setTimeout(() => {
-          combined.removeEventListener('abort', abort)
-          resolve()
-        }, intervalMs)
-        combined.addEventListener('abort', abort, { once: true })
-        if (combined.aborted) abort()
-      })
+      await pause(intervalMs, combined)
     }
   }
   cancel(id: string) {

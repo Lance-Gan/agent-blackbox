@@ -13,6 +13,8 @@ from .connectors import HttpConnector, McpConnector, ResponsesPlanner
 from .db import Database
 from .evaluations import Lab
 from .ports import Planner
+from .runtime.adapters import HttpsReader, ResponsesSelector
+from .runtime.worker import Executor
 from .webhooks import Dispatcher
 from .worker import Worker
 
@@ -66,13 +68,41 @@ def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:
                     config, stack.enter_context(client(config)), candidate=True
                 )
         lab = Lab(db, config, versions)
+        selector = None
+        reader = None
+        if (
+            config.runtime_model_enabled
+            and config.model_name
+            and config.model_key
+            and config.model_url
+        ):
+            selector = ResponsesSelector(
+                config.model_url,
+                config.model_key.get_secret_value(),
+                stack.enter_context(client(config)),
+                config.model_name,
+                (config.input_price_per_million, config.output_price_per_million),
+            )
+        if config.runtime_tools_url and config.runtime_tools_key:
+            reader = HttpsReader(
+                config.runtime_tools_url,
+                config.runtime_tools_key.get_secret_value(),
+                stack.enter_context(client(config)),
+            )
+        executor = Executor(db, config, planner=selector, reader=reader)
         threads = [
+            threading.Thread(
+                target=auxiliary,
+                args=(stop, executor.tick, max(config.tick_ms, 100)),
+                daemon=True,
+                name="agent-sessions",
+            ),
             threading.Thread(
                 target=auxiliary,
                 args=(stop, lab.tick, max(config.tick_ms, 400)),
                 daemon=True,
                 name="evaluations",
-            )
+            ),
         ]
         if config.webhook_url:
             dispatcher = Dispatcher(db, config, stack.enter_context(client(config)))

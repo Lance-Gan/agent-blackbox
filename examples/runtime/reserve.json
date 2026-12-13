@@ -1,0 +1,9 @@
+{
+  "agent": "fulfillment",
+  "objective": "为华东订单预留 3 件便携扩展坞，先检查可用数量和运费。",
+  "target": "inventory.reserve",
+  "inputs": { "sku": "SKU-1001", "quantity": 3, "region": "east" },
+  "model": "local-v2",
+  "max_units": 10,
+  "max_steps": 4
+}

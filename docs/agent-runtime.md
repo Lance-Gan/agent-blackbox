@@ -1,0 +1,76 @@
+# Agent Runtime · 从目标到可核验的工具结果
+
+一次会话有一个明确的完成目标。举例来说，申请预留三件商品，需要知道发货仓、库存版本、可用数量和报价。平台从工具清单解析依赖，生成当前可调用的候选，让内置策略、远程模型或你自己的控制器逐轮选择，最后用持久化回执核对结果。
+
+## 五分钟验证
+
+先按[启动说明](../README.md#快速启动)运行本地演示，再安装 `python -m pip install ./sdk/python`。在仓库根目录运行以下命令。
+
+```sh
+blackbox --demo tools
+blackbox --demo inventory
+blackbox --demo session-start examples/runtime/reserve.json --key picking-42 --wait
+```
+
+检查 `history` 中的三次读取和 `pending.arguments` 中的仓库、件数、运费、可用量和版本。`review.fingerprint` 是这一次审批的依据。审批前再次查询库存，数量应未变。使用真实环境时，审批需要独立的审核人身份。
+
+```sh
+blackbox --demo session-review "$SESSION" approve --fingerprint "$REVIEWED_FINGERPRINT"
+blackbox --demo session-wait "$SESSION"
+blackbox --demo session-events "$SESSION"
+blackbox --demo inventory
+```
+
+把 `SESSION` 和 `REVIEWED_FINGERPRINT` 换成已检查的值。示例库存初始为 120 时，首个申请成功后应为 117。重复提交同一请求和键只返回原会话。用 `SKU-1002` 请求 10 件可验证库存不足。`SKU-1003` 初始缺货。每次新实验使用独立幂等键。
+
+## 三种控制方式
+
+| 请求中的 model | 谁选择下一步 | 适用场景 |
+| --- | --- | --- |
+| `local-v1` 和 `local-v2` | 确定性调度策略，v1 优先报价，v2 优先库存检查并在库存不足时提前停止 | 离线演练、成本对比、故障验证 |
+| `sdk` | 业务侧 Agent 选择可执行工具。服务端校验回合、身份和绑定参数 | 自己的模型、框架或受控编排器 |
+| `remote` | 获准的 Responses 兼容模型每轮选择一个工具或停止 | 已配置远程模型的自托管工作区 |
+
+本地模式无需密钥，目标工具和原始输入决定任务范围。自由文本用于解释业务目的，不会追加执行权限。可以运行[两轮 Python 外部控制器](../examples/runtime/controller.py)，或在安装 SDK 的 Node 项目使用[对应 JS 示例](../examples/runtime/controller.mjs)。控制器只提交简短业务理由，不需要上传模型内部推理过程。
+
+SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候选的 `tool`、原样 `arguments`、`turn` 和简短 `rationale`。同一回合重复相同内容可安全重试。新内容使用过期回合会得到 409。越权选择或篡改业务参数会终止会话并留下拦截事件。
+
+## 接口与权限
+
+所有路径均在 `/v1/runtime` 下。除演示模式外需要有效访问令牌或浏览器会话。租户由认证决定。
+
+| 请求 | 授权与语义 |
+| --- | --- |
+| `GET /catalog` | 列出工具、输入输出 JSON Schema、指纹及授权。绑定 Agent 的令牌仅见自己的范围 |
+| `PUT /agents/{agent}` | 管理员提交 `revision` 与完整 `grant`。新授权从 0 开始，旧版本不能覆盖并发修改 |
+| `GET /inventory` | 人员查看本地示例库存。默认最多 100 条 |
+| `POST /sessions` | 操作员或管理员提交目标，必需 `Idempotency-Key`，首次 201，重复 200 |
+| `GET /sessions` | 支持 `status`、`agent`、`source`、`limit` 和 `offset`。机器令牌仅可见同一 Agent 且由其主体发起的会话 |
+| `GET /sessions/{id}` | 绑定清单、预算、历史观察、待执行提议、审批、回合、输出与恢复次数 |
+| `GET /sessions/{id}/events` | 人员查看此会话的有序审计事件。全局序号可能不连续 |
+| `POST /sessions/{id}/proposals` | 限原始 SDK 控制器，包含回合标识和精确候选 |
+| `POST /sessions/{id}/decision` | 审核人或管理员提交 `decision`、`fingerprint` 和可选 `comment`。提交人与审核人必须不同 |
+| `POST /sessions/{id}/cancel` | 写入前取消。提交成功后只允许继续核验 |
+
+演示环境预置 `fulfillment` 和 `stock-reader`。自托管租户默认不开放通用运行权限。使用管理员授权时可用 `blackbox agent-grant crm-agent examples/runtime/agent-grant.json --revision 0` 设置[示例授权](../examples/runtime/agent-grant.json)。`tools` 应包含目标的所有依赖。库存预留需要非零的 `max_reservation`。策略变更、暂停、凭证撤销、到期、路由或库存版本漂移均会阻止旧授权写入。
+
+## 部署外部工具
+
+1. 将[两个只读工具清单](../examples/runtime/tools.json)压缩为单行 JSON，作为 `BB_RUNTIME_TOOLS` 注入 API 和执行器。指定一致的 `BB_INTEGRATION_TENANT` 和 `BB_RUNTIME_TOOLS_URL`。只允许固定 HTTPS 目标，禁用重定向，工具地址不由客户端提交。
+2. 仅对执行器配置 `BB_RUNTIME_TOOLS_KEY`。Kubernetes 使用 `blackbox-worker-auth` 的 `runtime-tools-key`，并按需开放到网关的出口。部署方必须保证该凭证和上游只允许声明的读取操作。平台无法证明上游内部是否偷偷写入。
+3. 工具网关接收带 Bearer 认证的 POST，字段为 `session_id`、`tool`、`version`、`arguments`、`call_id`。最后一个字段也是 `Idempotency-Key`。返回精确的 `{"call_id":"原值","output":{"tier":"gold"}}`。平台检查调用绑定、类型、额外字段和范围，错误输出不会交给下一步。
+4. 配置 `crm-agent` 授权后，启动 `{"agent":"crm-agent","objective":"查询会员折扣","target":"pricing.discount","inputs":{"customer":"customer-42"}}`。服务端自动把 `crm.lookup` 的 `tier` 绑定到 `pricing.discount` 的 `level`。客户端无权传入 `tier` 覆盖读取结果。
+
+工具字段采用扁平标量结构，可声明取值范围或枚举。每个图最多 16 个工具，每个工具最多一次成功观察。任务可通过 `observations` 授权额外的只读上下文。写目标必须明确指定。退款使用[专用交易网关](api.md)及其预算、审批、业务号和待核对机制。新增写工具需要实现独立的服务端处理器和验证逻辑。
+
+## 远程选择器
+
+设置 `BB_MODEL_URL`、`BB_MODEL_NAME`、仅执行器可见的 `BB_MODEL_KEY`、`BB_INTEGRATION_TENANT` 和 `BB_RUNTIME_MODEL_ENABLED=true`，再为特定 Agent 启用 `allow_remote`。会话必须显式选择 `remote`。此通道不会继承专用于退款的模型发布凭证。启用 `BB_MODEL_RELEASE_REQUIRED` 时通用远程通道保持关闭。不要为了试用它关闭现有生产发布门禁。
+
+选择器调用 [Responses 函数工具](https://developers.openai.com/api/docs/guides/function-calling/)，使用严格结构、单个 `select_tool` 提议和 `store: false`。输入包含任务目标、本轮候选参数与已经完成的工具输出，最多 16 KiB。任何对外传送前都需确认该工作区的数据处理安排。平台仅做有限的常见敏感文本过滤。
+
+## 恢复和计量
+
+每轮的模型提议与工具结果分别持久化。超时重试只适用于规划与读取，次数受限。外部调用有独立的调用标识。原生库存变更、预留回执、审计事件与核验待办同事务提交，崩溃恢复后不重复扣减。主机启动不会重置耗用的库存。
+
+`spent` 是已经成功执行的工具单位。`model_calls` 是远程规划轮次预留，可能包含中断。已完成轮次有可用 token 统计且设置单价时才返回估算金额。不明费用不按零处理。可查看[架构决策](adr/003-tool-sessions.md)和[双数据库测试](../tests/test_agent_runtime.py)。

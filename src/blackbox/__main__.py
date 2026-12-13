@@ -41,6 +41,9 @@ def initialize(settings: Settings) -> None:
             return
         with db.transaction(write=True) as session:
             if session.get(Tenant, "demo"):
+                from .runtime.catalog import seed_inventory
+
+                seed_inventory(session, "demo")
                 return
             workspace = provision(session, "demo", "Blackbox Labs", demo_orders=True)
             workspace.policy = Policy(

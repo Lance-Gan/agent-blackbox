@@ -25,7 +25,12 @@ def verify() -> None:
     other = "worker" if is_api else "runtime"
     assert not Path(f"/run/blackbox/{other}/password").exists()
     if is_api:
-        assert not (settings.connector_token or settings.webhook_secret or settings.model_key)
+        assert not (
+            settings.connector_token
+            or settings.webhook_secret
+            or settings.model_key
+            or settings.runtime_tools_key
+        )
     else:
         assert not (settings.metrics_token or settings.oidc_client_secret)
     db = Database(settings.database_url, managed_api=settings.managed_api)
@@ -71,6 +76,40 @@ def verify() -> None:
                 )
             )
             assert set(TENANT_TABLES) <= set(protected)
+            for name in (
+                "binding",
+                "request",
+                "fingerprint",
+                "source",
+                "replay",
+                "tenant",
+                "deadline",
+            ):
+                assert not session.scalar(
+                    text("SELECT has_column_privilege('agent_sessions',:name,'UPDATE')"),
+                    {"name": name},
+                )
+            assert session.scalar(text("SELECT has_table_privilege('reservations','INSERT')")) is (
+                not is_api
+            )
+            assert session.scalar(
+                text("SELECT has_column_privilege('inventory','available','UPDATE')")
+            ) is (not is_api)
+            assert session.scalar(
+                text("SELECT has_column_privilege('agent_sessions','history','UPDATE')")
+            ) is (not is_api)
+            assert (
+                session.scalar(
+                    text(
+                        "SELECT has_column_privilege('agent_sessions','reviewer_credential','UPDATE')"
+                    )
+                )
+                is is_api
+            )
+            assert (
+                session.scalar(text("SELECT has_table_privilege('agent_profiles','INSERT')"))
+                is is_api
+            )
             if is_api:
                 assert not session.scalar(select(Tenant.id))
                 assert not session.scalar(
@@ -116,6 +155,8 @@ def verify() -> None:
                     )
                 )
         for stmt in (
+            "UPDATE reservations SET quantity=quantity WHERE false",
+            "DELETE FROM reservations WHERE false",
             "UPDATE suite_revisions SET name=name WHERE false",
             "DELETE FROM suite_revisions WHERE false",
             "UPDATE events SET actor=actor WHERE false",

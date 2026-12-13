@@ -1,11 +1,11 @@
 """The control plane mutates durable state exclusively through these commands."""
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .audit import record
 from .config import Settings
-from .db import Database, run_for, tenant_for
+from .db import Database, check_capacity, run_for, tenant_for
 from .domain import (
     FINAL,
     Actor,
@@ -149,13 +149,7 @@ class Commands:
                 ):
                     # Never disclose the other submitter, request, or execution result.
                     raise Problem("refund_reference_taken", "Refund reference is already reserved")
-            active = session.scalar(
-                select(func.count())
-                .select_from(Run)
-                .where(Run.tenant == actor.tenant, Run.status.not_in(FINAL))
-            )
-            if active and active >= self.config.max_active_runs:
-                raise Problem("too_many_runs", "Active workflow quota reached", 429)
+            check_capacity(session, actor.tenant, self.config.max_active_runs)
             target = "sandbox" if sandbox else self.config.target(actor.tenant)
             snapshot = None
             if source_run:

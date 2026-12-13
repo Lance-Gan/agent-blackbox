@@ -202,7 +202,7 @@ def test_migration_preserves_only_known_ids_and_refuses_to_drop_reservations(pla
     config.attributes["database_url"] = p.db.engine.url.render_as_string(hide_password=False)
     command.stamp(config, "0012")
     command.downgrade(config, "0011")
-    command.upgrade(config, "head")
+    command.upgrade(config, "0012")
     assert p.get(old).refund_reference_hash is None
     assert p.drain(p.approve(old)).status == "succeeded"
     newer = p.submit(100, key="new", refund_reference=REF)

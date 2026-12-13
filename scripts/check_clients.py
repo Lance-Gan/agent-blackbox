@@ -51,6 +51,29 @@ def check(directory: Path, python: Path, node: Path) -> None:
         with httpx.Client(base_url=url) as client:
             wait_for(client, "/readyz", "status", "ready")
         env["BB_URL"] = url
+        tools = cli("tools")
+        assert tools == js("console.log(JSON.stringify(await bb.runtimeCatalog()))")
+        assert tools == py("print(json.dumps(bb.runtime_catalog()))")
+        row = py(
+            "print(json.dumps(bb.start_session({'agent':'fulfillment','target':'inventory.reserve','objective':'Review reservation','inputs':{'sku':'SKU-1001','quantity':3,'region':'east'}},key='reserve-sdk')))"
+        )
+        env["BB_SESSION"] = row["id"]
+        review = js("console.log(JSON.stringify(await bb.waitSession(process.env.BB_SESSION)))")
+        assert (
+            review["status"] == "awaiting_approval"
+            and review["pending"]["arguments"]["quantity"] == 3
+        )
+        assert cli("session", row["id"]) == review
+        cli(
+            "session-review", row["id"], "approve", "--fingerprint", review["review"]["fingerprint"]
+        )
+        verified = py("print(json.dumps(bb.wait_session(os.environ['BB_SESSION'])))")
+        assert verified["status"] == "succeeded" and verified["result"]["remaining"] == 117
+        assert cli("inventory")[0]["available"] == 117
+        assert cli("session-events", row["id"]) == js(
+            "console.log(JSON.stringify(await bb.sessionEvents(process.env.BB_SESSION)))"
+        )
+        print("PASS · typed tools, session, approval, receipt and events across both SDKs and CLI")
         admission = cli("model-release")
         assert admission["state"] == "unconfigured" and not admission["allowed"]
         assert js("console.log(JSON.stringify(await bb.modelRelease()))") == admission

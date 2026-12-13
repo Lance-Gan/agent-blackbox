@@ -225,6 +225,94 @@ class Blackbox:
             params["status"] = status
         return cast(list[Data], self._request("/runs?" + urlencode(params)))
 
+    def runtime_catalog(self) -> Data:
+        return cast(Data, self._request("/runtime/catalog"))
+
+    def set_runtime_grant(self, agent: str, grant: Data, *, revision: int) -> Data:
+        return cast(
+            Data,
+            self._request(
+                "/runtime/agents/" + _id(agent), "PUT", {"grant": grant, "revision": revision}
+            ),
+        )
+
+    def inventory(self) -> list[Data]:
+        return cast(list[Data], self._request("/runtime/inventory"))
+
+    def start_session(self, request: Data, *, key: str) -> Data:
+        """Start a bounded tool graph. Identity, inputs and graph stay pinned across retries."""
+        return cast(Data, self._request("/runtime/sessions", "POST", request, key))
+
+    def get_session(self, session_id: str) -> Data:
+        return cast(Data, self._request("/runtime/sessions/" + _id(session_id)))
+
+    def sessions(
+        self,
+        *,
+        status: str | None = None,
+        agent: str | None = None,
+        source: str | None = None,
+        limit: int = 40,
+        offset: int = 0,
+    ) -> list[Data]:
+        params: Data = {"limit": limit, "offset": offset}
+        if status:
+            params["status"] = status
+        if source:
+            params["source"] = _id(source)
+        if agent:
+            params["agent"] = _id(agent)
+        return cast(list[Data], self._request("/runtime/sessions?" + urlencode(params)))
+
+    def session_events(self, session_id: str) -> list[Data]:
+        return cast(list[Data], self._request("/runtime/sessions/" + _id(session_id) + "/events"))
+
+    def propose(
+        self, session_id: str, *, turn: str, tool: str, arguments: Data, rationale: str
+    ) -> Data:
+        """Send the selected candidate unchanged. Never send private model reasoning."""
+        if not re.fullmatch("[a-f0-9]{64}", turn):
+            raise ValueError("A current turn is required")
+        return cast(
+            Data,
+            self._request(
+                "/runtime/sessions/" + _id(session_id) + "/proposals",
+                "POST",
+                {"turn": turn, "tool": tool, "arguments": arguments, "rationale": rationale},
+            ),
+        )
+
+    def review_session(
+        self, session_id: str, decision: Action, *, fingerprint: str, comment: str = ""
+    ) -> Data:
+        if not re.fullmatch("[a-f0-9]{64}", fingerprint):
+            raise ValueError("A reviewed fingerprint is required")
+        return cast(
+            Data,
+            self._request(
+                "/runtime/sessions/" + _id(session_id) + "/decision",
+                "POST",
+                {"decision": decision, "fingerprint": fingerprint, "comment": comment},
+            ),
+        )
+
+    def cancel_session(self, session_id: str) -> Data:
+        return cast(Data, self._request("/runtime/sessions/" + _id(session_id) + "/cancel", "POST"))
+
+    def wait_session(self, session_id: str, *, timeout: float = 60, interval: float = 0.4) -> Data:
+        """Return at the next SDK turn, approval, or final state."""
+        if timeout <= 0 or interval <= 0:
+            raise ValueError("Expected positive timeout and interval")
+        deadline = time.monotonic() + timeout
+        while True:
+            state = self.get_session(session_id)
+            if state["status"] not in ("running", "queued", "retrying"):
+                return state
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Agent session is still active")
+            time.sleep(min(remaining, interval))
+
     def operations(self, window: Literal["1h", "24h", "7d"] = "24h") -> Data:
         """Business run cohorts and the workspace-wide open attention queue."""
         return cast(Data, self._request("/operations?" + urlencode({"window": window})))

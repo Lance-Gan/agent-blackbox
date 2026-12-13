@@ -1,5 +1,7 @@
 # @agent-blackbox/sdk
 
+[通用 Agent 会话](../../docs/agent-runtime.md)支持 `runtimeCatalog`、`startSession`、`waitSession`、`propose` 和 `reviewSession`。参见[逐轮控制示例](../../examples/runtime/controller.mjs)。
+
 Node.js 22+ 或支持 Fetch、AbortSignal.timeout 和 Web Streams 的浏览器。无运行时依赖。仓库私有期间使用本地 npm 包。
 
 ```sh

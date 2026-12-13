@@ -69,6 +69,40 @@ def arguments() -> argparse.ArgumentParser:
     root.add_argument("--compact", action="store_true", help="Print compact JSON")
     commands = root.add_subparsers(dest="action", required=True)
     commands.add_parser("whoami")
+    commands.add_parser("tools", help="Inspect authorized tools, schemas and runtime policy")
+    commands.add_parser("inventory", help="Inspect workspace stock")
+    operations = commands.add_parser("operations", help="Business cohorts and attention queue")
+    operations.add_argument("--window", choices=["1h", "24h", "7d"], default="24h")
+    grant = commands.add_parser("agent-grant", help="Apply a reviewed JSON grant")
+    grant.add_argument("agent")
+    grant.add_argument("file", type=Path)
+    grant.add_argument("--revision", type=int, required=True)
+    start = commands.add_parser("session-start", help="Start a typed tool graph from JSON")
+    start.add_argument("file", type=Path)
+    start.add_argument("--key", required=True)
+    start.add_argument("--wait", action="store_true")
+    sessions = commands.add_parser("sessions")
+    sessions.add_argument("--agent")
+    sessions.add_argument("--status")
+    sessions.add_argument("--source")
+    sessions.add_argument("--limit", type=int, default=40)
+    sessions.add_argument("--offset", type=int, default=0)
+    for verb in (
+        "session",
+        "session-wait",
+        "session-cancel",
+        "session-events",
+        "session-review",
+        "session-propose",
+    ):
+        action = commands.add_parser(verb)
+        action.add_argument("session_id")
+        if verb == "session-review":
+            action.add_argument("decision", choices=["approve", "reject"])
+            action.add_argument("--fingerprint", required=True)
+            action.add_argument("--comment", default="")
+        if verb == "session-propose":
+            action.add_argument("file", type=Path)
     commands.add_parser("verify", help="Verify the tenant audit chain")
     export = commands.add_parser(
         "audit-export", help="Export an entire verified workspace prefix to NDJSON"
@@ -111,6 +145,8 @@ def arguments() -> argparse.ArgumentParser:
     )
     search.add_argument("--sandbox", action=argparse.BooleanOptionalAction, default=None)
     search.add_argument("--limit", type=int, default=50)
+    search.add_argument("--created-from", type=int)
+    search.add_argument("--created-before", type=int)
     search.add_argument("--before", type=json.loads, help="The previous next_cursor JSON object")
     commands.add_parser(
         "resolve-refund", help="Look up a refund by its workspace business ID"
@@ -264,6 +300,44 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
     verb = args.action
     if verb == "whoami":
         return client.me()
+    if verb == "operations":
+        return client.operations(args.window)
+    if verb == "tools":
+        return client.runtime_catalog()
+    if verb == "inventory":
+        return client.inventory()
+    if verb in ("session-start", "session-propose", "agent-grant"):
+        body = load_document(args.file)
+        if not isinstance(body, dict):
+            raise ValueError("Expected a JSON object")
+        if verb == "agent-grant":
+            return client.set_runtime_grant(args.agent, body, revision=args.revision)
+        if verb == "session-propose":
+            if set(body) != {"turn", "tool", "arguments", "rationale"}:
+                raise ValueError("Expected turn, tool, arguments and rationale")
+            return client.propose(args.session_id, **body)
+        row = client.start_session(body, key=args.key)
+        return client.wait_session(row["id"]) if args.wait else row
+    if verb == "sessions":
+        return client.sessions(
+            agent=args.agent,
+            status=args.status,
+            source=args.source,
+            limit=args.limit,
+            offset=args.offset,
+        )
+    if verb == "session":
+        return client.get_session(args.session_id)
+    if verb == "session-wait":
+        return client.wait_session(args.session_id)
+    if verb == "session-events":
+        return client.session_events(args.session_id)
+    if verb == "session-cancel":
+        return client.cancel_session(args.session_id)
+    if verb == "session-review":
+        return client.review_session(
+            args.session_id, args.decision, fingerprint=args.fingerprint, comment=args.comment
+        )
     if verb == "verify":
         return client.verify_audit()
     if verb == "audit-export":
@@ -277,6 +351,8 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
             status=args.status,
             sandbox=args.sandbox,
             tool=args.tool,
+            created_from=args.created_from,
+            created_before=args.created_before,
             limit=args.limit,
             before=args.before,
         )
