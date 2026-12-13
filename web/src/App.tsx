@@ -59,6 +59,7 @@ import { useSessionSearch } from './time/search'
 import { title as toolTitle } from './runtime/model'
 import { SessionBadge } from './runtime/Inbox'
 const Experiments = lazy(() => import('./experiments/Experiments'))
+const Benchmarks = lazy(() => import('./benchmarks/Benchmarks'))
 const Machine = lazy(() => import('./time/Machine'))
 const Simulation = lazy(() => import('./time/Lab'))
 
@@ -583,7 +584,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             ) : page === 'lab' ? (
               <>
                 <div className="ev-navigation" role="group" aria-label="评估类型">
-                  <a href="#lab" aria-current={id !== 'sessions' ? 'page' : undefined}>
+                  <a href="#lab" aria-current={id !== 'sessions' && id !== 'decisions' ? 'page' : undefined}>
                     <FlaskConical size={16} />
                     订单模型
                   </a>
@@ -591,8 +592,16 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                     <Layers size={16} />
                     会话回归
                   </a>
+                  <a href="#lab/decisions" aria-current={id === 'decisions' ? 'page' : undefined}>
+                    <GitFork size={16} />
+                    模型对照
+                  </a>
                 </div>
-                {id === 'sessions' ? (
+                {id === 'decisions' ? (
+                  <Suspense fallback={<Loading />}>
+                    <Benchmarks key={hash} />
+                  </Suspense>
+                ) : id === 'sessions' ? (
                   <Suspense fallback={<Loading />}>
                     <Experiments key={hash} />
                   </Suspense>

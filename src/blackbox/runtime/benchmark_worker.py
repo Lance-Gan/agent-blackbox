@@ -181,7 +181,9 @@ class BenchmarkWorker:
         except Exception as exc:
             log.warning("model benchmark failed class=%s", type(exc).__name__)
             error = "benchmark.model_error"
-        elapsed = max(0, (time.perf_counter_ns() - started) // 1_000_000)
+        # Report milliseconds to microsecond precision, rounding up so an
+        # observation just over the configured boundary cannot slip through.
+        elapsed = max(0, (time.perf_counter_ns() - started + 999) // 1000) / 1000
         return grade(
             preview, claim.cursor, choice=selection, elapsed_ms=elapsed, error=error, usage=usage
         )

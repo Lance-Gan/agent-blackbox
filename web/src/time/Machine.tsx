@@ -433,6 +433,15 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
               沙箱复测
             </button>
           )}
+          {source.kind === 'session' && mayCreate && event.kind === 'runtime.proposed' && (
+            <a
+              className="btn compact"
+              href={'#lab/decisions/new/' + row.id + '?at=' + event.sequence + '&hash=' + event.hash}
+            >
+              <GitBranch size={15} />
+              对比这次选择
+            </a>
+          )}
           {source.kind === 'session' && mayCreate && (
             <button
               className="btn compact"

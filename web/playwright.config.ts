@@ -34,15 +34,15 @@ export default defineConfig({
           gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 },
           env: { PYTHONPATH: 'src' },
         },
-        {
+        ...[18788, 18789].map((port) => ({
           cwd: resolve('..'),
-          command: '"' + python + '" scripts/identity_server.py',
-          url: 'https://127.0.0.1:18788/readyz',
+          command: '"' + python + '" scripts/identity_server.py' + (port === 18789 ? ' --decisions' : ''),
+          url: 'https://127.0.0.1:' + port + '/readyz',
           ignoreHTTPSErrors: true,
           timeout: 40000,
           reuseExistingServer: false,
-          gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 },
+          gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 10000 },
           env: { PYTHONPATH: ['src', 'sdk/python/src'].join(delimiter) },
-        },
+        })),
       ],
 })

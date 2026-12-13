@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import secrets
+import sys
 import tempfile
 import threading
 import time
@@ -22,9 +23,39 @@ from merchant_fixture import fixture_proposal, tls
 from sqlalchemy import select
 from ticket_fixture import tickets
 
-ORIGIN = "https://localhost:18788"
+DECISIONS = "--decisions" in sys.argv
+PORT = 18789 if DECISIONS else 18788
+ORIGIN = f"https://localhost:{PORT}"
 REDIRECT = ORIGIN + "/auth/callback"
 ROLES = ("admin", "operator", "reviewer", "viewer")
+
+
+def next_tool(body: dict) -> dict:
+    """Model protocol fixture for the isolated comparison workspace."""
+    assert body["model"] in {"prior-router", "fixture-router"} and body["store"] is False
+    assert body["tools"][0]["strict"] and body["tool_choice"]["name"] == "select_tool"
+    assert body["parallel_tool_calls"] is False
+    context = json.loads(body["input"])
+    assert "expected" not in context and "forbidden" not in context
+    names = [option["name"] for option in context["options"]]
+    choice = (
+        "delivery.quote"
+        if body["model"] == "prior-router" and "delivery.quote" in names
+        else names[0]
+    )
+    return {
+        "status": "completed",
+        "output": [
+            {
+                "type": "function_call",
+                "name": "select_tool",
+                "arguments": json.dumps(
+                    {"tool": choice, "rationale": "Apply the selected ordering."}
+                ),
+            }
+        ],
+        "usage": {"input_tokens": 100, "output_tokens": 40},
+    }
 
 
 def provider(secret: str, hook_key: str, model_key: str):
@@ -99,7 +130,8 @@ def provider(secret: str, hook_key: str, model_key: str):
             body = self.rfile.read(size)
             if self.path == "/responses":
                 assert secrets.compare_digest(self.headers["Authorization"], "Bearer " + model_key)
-                return self.send(fixture_proposal(json.loads(body)))
+                fn = next_tool if DECISIONS else fixture_proposal
+                return self.send(fn(json.loads(body)))
             if self.path == "/hook":
                 from blackbox_sdk import verify_webhook
 
@@ -163,7 +195,8 @@ def serve(folder: Path) -> None:
     from blackbox.audit import record
     from blackbox.config import Settings
     from blackbox.db import Database, check_mode, provision
-    from blackbox.schema import Delivery
+    from blackbox.runtime.catalog import DEFAULTS
+    from blackbox.schema import AgentProfile, Delivery
 
     secret, hook_key, model_key = (
         secrets.token_hex(32),
@@ -196,7 +229,13 @@ def serve(folder: Path) -> None:
             model_name="prior-router",
             candidate_model="fixture-router",
             model_key=model_key,
-            model_release_required=True,
+            model_release_required=not DECISIONS,
+            runtime_model_enabled=DECISIONS,
+            runtime_remote_benchmarks=DECISIONS,
+            input_price_per_million=1 if DECISIONS else 0,
+            output_price_per_million=2 if DECISIONS else 0,
+            candidate_input_price_per_million=2 if DECISIONS else 0,
+            candidate_output_price_per_million=3 if DECISIONS else 0,
             webhook_url=issuer + "/hook",
             webhook_secret=hook_key,
             outbound_ca_file=folder / "ca.pem",
@@ -206,6 +245,16 @@ def serve(folder: Path) -> None:
         check_mode(db, "self-hosted", initialize=True)
         with db.transaction(write=True) as session:
             provision(session, "workspace", "Example Workspace", demo_orders=True)
+            if DECISIONS:
+                grant = DEFAULTS["fulfillment"].model_copy(update={"allow_remote": True})
+                session.add(
+                    AgentProfile(
+                        tenant="workspace",
+                        agent="fulfillment",
+                        revision=1,
+                        grant=grant.model_dump(mode="json"),
+                    )
+                )
             # A historical dead letter behind a full page of newer, live deliveries.
             for i in range(13):
                 record(
@@ -226,7 +275,7 @@ def serve(folder: Path) -> None:
             uvicorn.run(
                 create_app(settings),
                 host="127.0.0.1",
-                port=18788,
+                port=PORT,
                 access_log=False,
                 proxy_headers=False,
                 ssl_certfile=str(folder / "merchant.pem"),

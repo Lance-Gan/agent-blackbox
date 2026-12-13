@@ -38,7 +38,7 @@ npx playwright install chromium
 npm test
 ```
 
-可用 `BB_BROWSER=chrome npm test` 选择已安装的 Chrome。每个浏览器测试使用新上下文。本地默认启动两个隔离服务，18787 运行演示，18788 使用回环 HTTPS 和临时身份源演练 SSO。同一套测试共享各自的临时工作区，身份测试不保存追踪或失败截图。指定外部演示地址时不运行身份用例。不要把 `BB_E2E_URL` 指向长期保存数据的服务。浏览器测试会提交退款、变更策略和写入样例数据。
+可用 `BB_BROWSER=chrome npm test` 选择已安装的 Chrome。每个浏览器测试使用新上下文。本地默认启动三个隔离服务。18787 运行演示，18788 使用回环 HTTPS 和临时身份源演练 SSO 与退款模型发布，18789 用独立的临时身份源和本地模型协议服务演练工具选择对照。两个身份环境的模型权限彼此独立，均不调用付费服务。同一套测试共享各自的临时工作区，身份测试不保存追踪或失败截图。指定外部演示地址时不运行身份用例。不要把 `BB_E2E_URL` 指向长期保存数据的服务。浏览器测试会提交退款、变更策略和写入样例数据。
 
 后端更改需同时跑 SQLite 与 PostgreSQL。设置 `BB_TEST_DATABASE_URL` 时，pytest 在各自的临时 schema 中创建表并于结束时清理。使用独立测试数据库。迁移验证还需将 `BB_DATABASE_URL` 指向该测试库，运行 `uv run alembic upgrade head` 和 `uv run alembic check`。数据库行策略、角色授权与真实崩溃恢复使用 [Compose 验收](docs/deployment.md#可复现实验)。
 

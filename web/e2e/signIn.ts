@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 export const baseURL = 'https://localhost:18788'
-export async function login(page: Page, role: string) {
-  await page.goto(baseURL)
+export async function login(page: Page, role: string, origin = baseURL) {
+  await page.goto(origin)
   await page.getByRole('link', { name: '使用单点登录' }).click()
   await page.getByRole('button', { name: role, exact: true }).click()
   await expect(page.getByRole('heading', { name: '运行总览' })).toBeVisible()

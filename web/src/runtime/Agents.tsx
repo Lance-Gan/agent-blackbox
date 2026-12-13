@@ -670,6 +670,12 @@ function SessionView({ id }: { id: string }) {
         </span>
         <span className="spacer" />
         <CancelSession row={row} />
+        {canSubmit(me.role) && synced && trail.data?.some((e) => e.kind === 'runtime.proposed') && (
+          <a className="btn compact" href={'#lab/decisions/new/' + row.id}>
+            <Bot size={15} />
+            模型对照
+          </a>
+        )}
         <a className="btn compact" href={atUrl('session', row.id)}>
           <History size={15} />
           时间回放

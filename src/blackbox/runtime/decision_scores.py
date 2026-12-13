@@ -14,7 +14,7 @@ class Prediction(Contract):
     error: str | None
     violation: str | None
     passed: bool
-    elapsed_ms: int
+    elapsed_ms: float
     input_tokens: int | None
     output_tokens: int | None
     estimated_cost_usd: float | None
@@ -27,7 +27,7 @@ class Performance(Contract):
     errors: int
     violations: int
     stopped: int
-    p95_ms: int
+    p95_ms: float
     total_tokens: int | None
     estimated_cost_usd: float | None
 
@@ -47,7 +47,7 @@ def grade(
     cursor: int,
     *,
     choice: str | None,
-    elapsed_ms: int,
+    elapsed_ms: float,
     error: str | None = None,
     usage: Data | None = None,
 ) -> Prediction:

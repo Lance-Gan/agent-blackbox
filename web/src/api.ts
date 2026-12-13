@@ -13,6 +13,14 @@ export class ApiError extends Error {
   }
 }
 const errors: Record<string, string> = {
+  'benchmark.stale': '模型、价格、输入或授权已变化。请返回编辑并重新预览。',
+  'benchmark.invalid_point': '无法核对所选工具提议。请回到原始会话确认事件。',
+  'benchmark.remote_disabled': '当前工作区未配置远程模型对照。',
+  'benchmark.egress_denied': '沙箱记录与未授权的工具上下文不能发送到远程模型。',
+  'benchmark.source_changed': '原会话的工具或授权已变化。请使用当前配置下的新会话。',
+  'benchmark.invalid_label': '预期与禁用项必须符合该节点可选的工具。',
+  'benchmark.not_found': '未找到模型对照，或当前身份无权查看。',
+  'benchmark.integrity': '对照记录与审计证据不一致，已停止展示。',
   'experiment.integrity': '报告与固定清单或执行证据不一致，请核对原始审计记录。',
   'experiment.missing': '没有找到该评估，或无权访问。',
   'experiment.repeated': '存在相同的输入和执行条件。请合并重复测试，或修改故障条件、步数或库存假设。',

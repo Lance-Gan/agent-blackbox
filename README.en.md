@@ -2,7 +2,7 @@
 
 [中文文档](README.md) · [API guide](docs/api.md) · [Deployment](docs/deployment.md) · [Verification](docs/verification.md)
 
-A self-hosted control plane and durable runtime for business operations proposed by AI agents. The platform supports typed multi-step agent sessions as well as order lookup and CNY refunds. Inspect a plan and pin its fingerprint before launch. Select a local strategy, bring a controller through an SDK, or enable a configured Responses-compatible model. Worker-side HTTPS and MCP integrations support explicitly registered read-only tools. Each proposed operation passes through authorization, simulation, optional independent review, conditional execution and receipt verification.
+A self-hosted control plane and durable runtime for business operations proposed by AI agents. The platform supports typed multi-step agent sessions as well as order lookup and CNY refunds. Inspect a plan and pin its fingerprint before launch. Select a local strategy, bring a controller through an SDK, or enable a configured Responses-compatible model. Worker-side HTTPS and MCP integrations support explicitly registered read-only tools. A [separate, opt-in HTTPS adapter](docs/record-changes.md) supports independently approved, version-checked updates to nonfinancial records and a separate receipt lookup. Each proposed operation passes through authorization, simulation, optional independent review, conditional execution and receipt verification.
 
 ![A refund awaiting independent review in the Chinese-language console](docs/images/overview.png)
 
@@ -29,6 +29,8 @@ Open [Agent Runtime](http://127.0.0.1:8787/#agents) and run `fulfillment`. The r
 [![Paired results including the early stop on insufficient inventory](docs/images/trial.png)](docs/session-experiments.md)
 
 The [runtime guide](docs/agent-runtime.md) covers manifests, grants, remote planning and SDK-driven proposals. The [simulation lab](docs/simulation-lab.md) uses isolated historical observations. The [paired report](docs/session-experiments.md) links each finding to a sandbox session and its audit event. This comparison measures two local strategies. It does not change the live model or authorize any real write.
+
+To isolate one decision, open a `runtime.proposed` event in Time Machine and launch a [next-tool comparison](docs/model-benchmarks.md). Check the expected and forbidden choices, inspect the exact context available before the proposal, then compare both versions. [Review disagreements](docs/images/decisions-diff.png), token usage and estimated cost. The benchmark only asks for predictions. Remote comparisons require an authorized self-hosted workspace and explicit administrator consent. The fee check is applied after prediction.
 
 ## Integrate
 

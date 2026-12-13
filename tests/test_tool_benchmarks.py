@@ -399,7 +399,7 @@ def test_gate_fails_closed_and_reports_comparable_usage(env, variant, monkeypatc
     h.answer = select
     trial = job(h)
     if variant == "latency":
-        times = iter([0, 2000000, 3000000, 15000000])
+        times = iter([0, 2_000_000, 3_000_000, 13_000_001])
         monkeypatch.setattr(
             benchmark_worker,
             "time",
@@ -424,6 +424,7 @@ def test_gate_fails_closed_and_reports_comparable_usage(env, variant, monkeypatc
         assert gate["reasons"] == ["token_limit", "cost_limit"]
     elif variant == "latency":
         assert gate["reasons"] == ["latency"]
+        assert gate["candidate"]["p95_ms"] == 10.001
     else:
         assert gate["candidate"]["stopped"] == 1 and gate["improvements"] == 1
         assert gate["candidate"]["total_tokens"] == 140

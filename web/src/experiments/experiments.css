@@ -1038,3 +1038,9 @@
     padding-inline: 8px;
   }
 }
+@media (max-width: 390px) {
+  .ev-navigation a {
+    font-size: 13px;
+    gap: 5px;
+  }
+}

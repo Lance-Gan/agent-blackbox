@@ -14,7 +14,7 @@ import { expected, presets, single, summarize } from './model'
 
 type Selection = { remaining: number; add: (cases: RuntimeCase[]) => void }
 
-function SelectSession({ pick, close }: { pick: (id: string) => void; close: () => void }) {
+export function SelectSession({ pick, close }: { pick: (id: string) => void; close: () => void }) {
   const [q, set] = useState('')
   const [history, page] = useState<RunCursor[]>([])
   const size = 6
