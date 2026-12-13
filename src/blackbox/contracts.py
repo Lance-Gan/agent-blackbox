@@ -18,6 +18,7 @@ from .domain import (
     Role,
     Slug,
     Snapshot,
+    SnapshotEvent,
     Status,
     Step,
     Tool,
@@ -210,6 +211,7 @@ class AuditEvent(Contract):
 
 
 class AuditCheck(Contract):
+    matched_event: SnapshotEvent | None = None
     valid: bool
     checked: int
     hash: Hash | None = None

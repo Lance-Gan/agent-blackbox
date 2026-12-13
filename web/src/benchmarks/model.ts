@@ -7,6 +7,7 @@ import type {
   Prediction,
   ModelRoute,
 } from '../../../sdk/typescript/src/benchmarks'
+import { readPin, matchesPin } from '../eventPin'
 import { title } from '../runtime/model'
 import { labError } from '../time/model'
 
@@ -25,13 +26,10 @@ export function draft(source: DecisionSource, point: DecisionPoint, label?: Deci
   }
 }
 export function initial(source: DecisionSource, query: string) {
-  const params = new URLSearchParams(query)
-  const at = params.get('at'),
-    hash = params.get('hash')
   if (!query) return source.points.slice(0, 8).map((p) => draft(source, p))
-  if (params.size !== 2 || query.includes('?')) return null
-  if (params.getAll('at').length !== 1 || params.getAll('hash').length !== 1) return null
-  const p = source.points.find((p) => String(p.event.sequence) === at && p.event.hash === hash)
+  const pin = readPin(query)
+  if (!pin) return null
+  const p = source.points.find((p) => matchesPin(p.event, pin))
   return p ? [draft(source, p)] : null
 }
 export function restore(loaded: DecisionSource[], spec: BenchmarkSpec) {

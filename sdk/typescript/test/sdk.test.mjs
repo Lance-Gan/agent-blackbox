@@ -274,3 +274,15 @@ test('tool decisions require a reviewed pin and separate egress consent', async 
   await client.cancelBenchmark(job.id)
   assert.match(calls.at(-1)[0], /\/runtime\/benchmarks\/bench_1\/cancel$/)
 })
+
+test('a positive chain check without the requested event is not a confirmed match', async () => {
+  const point = { sequence: 2, hash: 'a'.repeat(64) }
+  for (const matched_event of [undefined, { ...point, sequence: 3 }, { ...point, hash: 'b'.repeat(64) }]) {
+    const client = new Blackbox({
+      baseUrl, demo: true,
+      fetch: async () => Response.json({ valid: true, matched_event }),
+    })
+    await assert.rejects(client.verifyAudit(point), { code: 'audit.event_unverified' })
+    assert.equal((await client.verifyAudit()).valid, true)
+  }
+})

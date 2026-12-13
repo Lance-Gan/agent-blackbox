@@ -710,8 +710,25 @@ class Blackbox:
                 if text.startswith("data: ") and kind == "audit":
                     yield json.loads(text[6:])
 
-    def verify_audit(self) -> Data:
-        return cast(Data, self._request("/audit/verify"))
+    def verify_audit(self, *, event: Data | None = None) -> Data:
+        """Check the full tenant chain, optionally binding a recorded event to the same scan."""
+        path = "/audit/verify"
+        pin = None
+        if event is not None:
+            pin = _point(event)["snapshot_event"]
+            path += "?" + urlencode({"sequence": pin["sequence"], "event_hash": pin["hash"]})
+        result = cast(Data, self._request(path))
+        if pin is not None and result.get("valid") is True:
+            matched = result.get("matched_event")
+            if (
+                not isinstance(matched, dict)
+                or type(matched.get("sequence")) is not int
+                or matched != pin
+            ):
+                raise BlackboxError(
+                    "audit.event_unverified", "The server did not confirm this event"
+                )
+        return result
 
     def refund_budget(self) -> Data:
         """Read confirmed and still-reserved CNY refund amounts across orders."""

@@ -1,5 +1,7 @@
 """Tenant-scoped reads and stable, explicitly selected API fields."""
 
+import re
+
 from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.orm import Session
 
@@ -157,6 +159,17 @@ def fetch_events(
             number = term.removeprefix("#")
             if number.isascii() and number.isdigit() and int(number) <= 2**63 - 1:
                 filters.append(Event.sequence == int(number))
+            # Session and evaluation identities are stored in structured event metadata.
+            # Only search these explicit IDs, never payloads, free text or hidden agent fields.
+            if not actor.agent and (
+                match := re.fullmatch(r"(ses|trial|bench)_[a-f0-9]{4,32}", term.lower())
+            ):
+                field = {"ses": "session_id", "trial": "experiment_id", "bench": "benchmark_id"}[
+                    match[1]
+                ]
+                filters.append(
+                    Event.data[field].as_string().startswith(term.lower(), autoescape=True)
+                )
             # Match the displayed actor. Searching a private reviewer ID must
             # never disclose their involvement through the presence of a row.
             principal = (

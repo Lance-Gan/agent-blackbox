@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .domain import Data, digest, now_ms, uid
+from .domain import Data, Problem, SnapshotEvent, digest, now_ms, uid
 from .schema import AuditHead, Delivery, Event, Run
 
 
@@ -78,7 +78,7 @@ def record(
     return event
 
 
-def verify_chain(session: Session, tenant: str) -> Data:
+def verify_chain(session: Session, tenant: str, *, expected: SnapshotEvent | None = None) -> Data:
     head = session.get(AuditHead, tenant)
     if not head:
         raise RuntimeError("Missing audit head")
@@ -90,6 +90,7 @@ def verify_chain(session: Session, tenant: str) -> Data:
         .execution_options(yield_per=256)
     )
     previous = "0" * 64
+    matched = False
     count = 0
     for event in events:
         if (
@@ -98,10 +99,21 @@ def verify_chain(session: Session, tenant: str) -> Data:
             or digest(event_body(event)) != event.hash
         ):
             return {"valid": False, "checked": count, "first_invalid": count + 1}
+        # Check the selected row in this same scan, never in a separate
+        # transaction that might observe a different revision of the history.
+        if expected is not None and event.sequence == expected.sequence:
+            matched = event.hash == expected.hash
         previous = event.hash
         count += 1
     valid = count == head.sequence and previous == head.hash
+    if valid and expected is not None and not matched:
+        raise Problem("audit.event_mismatch", "The selected event is not in the verified history")
     return {
+        **(
+            {"matched_event": expected.model_dump()}
+            if valid and matched and expected is not None
+            else {}
+        ),
         "valid": valid,
         "checked": count,
         "hash": previous,

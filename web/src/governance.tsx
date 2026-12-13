@@ -46,6 +46,8 @@ import {
 } from './ui'
 import type { Approval, AuditEvent, Policy, RefundBudget } from './types'
 
+import { auditUrl, eventQuery } from './eventPin'
+import { EventInspector, related } from './EventInspector'
 import { SessionInbox } from './runtime/Inbox'
 
 const reviewLabels: Record<string, string> = {
@@ -449,8 +451,14 @@ export function Policies() {
 
 type Integrity = { valid: boolean; checked: number; hash?: string; first_invalid: number | null }
 export function Audit() {
+  const query = eventQuery()
+  return query ? <EventInspector key={query} query={query} /> : <AuditList />
+}
+
+function AuditList() {
   const { me } = useWorkspace()
   const [selected, setSelected] = useState<AuditEvent | null>(null)
+  const origin = selected ? related(selected) : undefined
   const [query, setQuery] = useState('')
   const [term, setTerm] = useState('')
   const [cursors, setCursors] = useState<number[]>([])
@@ -496,7 +504,7 @@ export function Audit() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="事件、主体、序号或运行 ID"
+              placeholder="事件、主体、序号或对象 ID"
               aria-label="搜索全部审计事件"
               maxLength={128}
             />
@@ -564,45 +572,42 @@ export function Audit() {
                   <th>序号</th>
                   <th>事件</th>
                   <th>操作主体</th>
-                  <th>运行 ID</th>
+                  <th>关联对象</th>
                   <th>记录时间</th>
                   <th>摘要</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {list.map((event) => (
-                  <tr key={event.sequence} onClick={() => setSelected(event)}>
-                    <td>
-                      <code>#{event.sequence}</code>
-                    </td>
-                    <td>
-                      <button className="table-title" onClick={() => setSelected(event)}>
-                        <span>
-                          <b>{events[event.kind] ?? event.kind}</b>
-                          <code>{event.kind}</code>
-                        </span>
-                      </button>
-                    </td>
-                    <td>{event.actor}</td>
-                    <td>
-                      <code>
-                        {event.run_id
-                          ? shortId(event.run_id)
-                          : typeof event.data.session_id === 'string'
-                            ? shortId(event.data.session_id)
-                            : '—'}
-                      </code>
-                    </td>
-                    <td className="numeric">{timeLabel(event.at)}</td>
-                    <td>
-                      <code>{event.hash.slice(0, 10)}…</code>
-                    </td>
-                    <td>
-                      <ChevronRight size={15} />
-                    </td>
-                  </tr>
-                ))}
+                {list.map((event) => {
+                  const entity = related(event)
+                  return (
+                    <tr key={event.sequence} onClick={() => setSelected(event)}>
+                      <td>
+                        <code>#{event.sequence}</code>
+                      </td>
+                      <td>
+                        <button className="table-title" onClick={() => setSelected(event)}>
+                          <span>
+                            <b>{events[event.kind] ?? event.kind}</b>
+                            <code>{event.kind}</code>
+                          </span>
+                        </button>
+                      </td>
+                      <td>{event.actor}</td>
+                      <td>
+                        <code>{entity ? shortId(entity.id) : '—'}</code>
+                      </td>
+                      <td className="numeric">{timeLabel(event.at)}</td>
+                      <td>
+                        <code>{event.hash.slice(0, 10)}…</code>
+                      </td>
+                      <td>
+                        <ChevronRight size={15} />
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -629,15 +634,10 @@ export function Audit() {
                 ['操作主体', selected.actor],
                 ['事件类型', selected.kind],
                 [
-                  '关联运行',
-                  selected.run_id ? (
-                    <a className="text-button" href={'#runs/' + selected.run_id}>
-                      {shortId(selected.run_id)}
-                      <ArrowUpRight size={14} />
-                    </a>
-                  ) : typeof selected.data.session_id === 'string' ? (
-                    <a className="text-button" href={'#agents/' + selected.data.session_id}>
-                      {shortId(selected.data.session_id)}
+                  '关联对象',
+                  origin ? (
+                    <a className="text-button" href={origin.url}>
+                      {origin.name} · {shortId(origin.id)}
                       <ArrowUpRight size={14} />
                     </a>
                   ) : (
@@ -650,6 +650,18 @@ export function Audit() {
             />
             <Json label="审计内容" value={selected.data} />
           </div>
+          <footer className="modal-actions">
+            <a className="btn compact" href={auditUrl(selected)}>
+              <BookCheck size={15} />
+              核对此事件
+            </a>
+            {origin?.replay && (
+              <a className="btn compact primary" href={origin.replay}>
+                <ArrowUpRight size={15} />
+                在此刻回放
+              </a>
+            )}
+          </footer>
         </Modal>
       )}
     </>

@@ -884,10 +884,15 @@ export class Blackbox {
       await reader.cancel().catch(() => undefined)
     }
   }
-  verifyAudit() {
-    return this.#request<{ valid: boolean; checked: number; hash?: string; first_invalid: number | null }>(
-      '/audit/verify',
+  async verifyAudit(event?: SnapshotEvent) {
+    const pin = observation(event).snapshot_event
+    const query = pin ? '?'+new URLSearchParams({ sequence: String(pin.sequence), event_hash: pin.hash }) : ''
+    const result = await this.#request<{ valid: boolean; checked: number; hash?: string; first_invalid: number | null; matched_event?: SnapshotEvent }>(
+      '/audit/verify'+query,
     )
+    if (pin && result.valid && (result.matched_event?.sequence !== pin.sequence || result.matched_event.hash !== pin.hash))
+      throw new BlackboxError('audit.event_unverified', 'The server did not confirm this event')
+    return result
   }
   caseFromRun(
     runId: string,

@@ -89,6 +89,8 @@ curl --fail-with-body -sS "$base/v1/runs" \
 
 `GET /v1/audit/verify` 以调用时捕获的工作区链头验证序号、前序哈希和逐条事件哈希。外部保存锚点时记录租户、`checked`、`hash` 与获取时间。请通过单独权限域保管。详见[离线校验与外部摘要](audit.md)。
 
+若需确认某条事件属于本次校验的历史，同时传入 `sequence` 和 `event_hash`。仅当全链有效且事件匹配时才返回 `matched_event: {sequence, hash}`。缺少其中之一、重复或格式错误会返回 422。全链有效但事件不存在或哈希不符时返回 `409 audit.event_mismatch`。全链损坏时读取 `valid=false` 和 `first_invalid`，不能将 HTTP 200 视为校验通过。该接口要求未绑定 Agent 的工作区身份。
+
 ## 异常与重试
 
 错误体提供 `code`、`message` 和 `request_id`。字段校验错误通常会附带字段位置和问题类型。响应还带 `X-Request-Id`，用于故障定位。请求体限制为 64 KiB。

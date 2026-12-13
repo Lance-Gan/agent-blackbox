@@ -42,6 +42,7 @@ import {
   useAction,
   useWorkspace,
 } from '../ui'
+import { auditUrl } from '../eventPin'
 import { Verification } from './Verification'
 import { endpoint, expected, home, percent, summarize, why } from './model'
 
@@ -399,7 +400,7 @@ export default function Report({ row }: { row: RuntimeExperimentReport }) {
           </h2>
           <span className="spacer" />
           <Verification row={row} />
-          <a className="text-button" href="#audit">
+          <a className="text-button" href={auditUrl(row.event)}>
             审计链 · #{row.event.sequence}
             <SquareArrowOutUpRight size={13} />
           </a>

@@ -144,7 +144,9 @@ def arguments() -> argparse.ArgumentParser:
             action.add_argument("--comment", default="")
         if verb == "session-propose":
             action.add_argument("file", type=Path)
-    commands.add_parser("verify", help="Verify the tenant audit chain")
+    verify = commands.add_parser("verify", help="Verify the tenant audit chain")
+    verify.add_argument("--sequence", type=int, help="Sequence to match during the full scan")
+    verify.add_argument("--event-hash", help="Expected event hash at --sequence")
     export = commands.add_parser(
         "audit-export", help="Export an entire verified workspace prefix to NDJSON"
     )
@@ -542,7 +544,9 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
             args.session_id, args.decision, fingerprint=args.fingerprint, comment=args.comment
         )
     if verb == "verify":
-        return client.verify_audit()
+        if args.sequence is None and args.event_hash is None:
+            return client.verify_audit()
+        return client.verify_audit(event={"sequence": args.sequence, "hash": args.event_hash})
     if verb == "audit-export":
         return export_audit(client, args.file, checkpoint=args.checkpoint)
     if verb == "runs":

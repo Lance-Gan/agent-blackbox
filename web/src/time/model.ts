@@ -1,3 +1,4 @@
+import { eventQuery, matchesPin, pinQuery, readPin } from '../eventPin'
 import type {
   AgentSession,
   Observation,
@@ -14,9 +15,9 @@ import { activeSession, explainRuntime, fields, formatValue, title } from '../ru
 export const simulations = '/v1/simulations'
 export const sourceUrl = (kind: BranchKind, id: string) => (kind === 'order' ? '#runs/' : '#agents/') + id
 export const atUrl = (kind: BranchKind, id: string, event?: Pick<AuditEvent, 'sequence' | 'hash'>) =>
-  '#time/' + kind + '/' + id + (event ? '?at=' + event.sequence + '&hash=' + event.hash : '')
+  '#time/' + kind + '/' + id + (event ? pinQuery(event) : '')
 export const forkUrl = (kind: BranchKind, id: string, event?: Pick<AuditEvent, 'sequence' | 'hash'>) =>
-  '#simulation/' + kind + '/' + id + (event ? '?at=' + event.sequence + '&hash=' + event.hash : '')
+  '#simulation/' + kind + '/' + id + (event ? pinQuery(event) : '')
 export const branchUrl = (id: string) => '#simulation/result/' + id
 export const compareUrl = (ids: string[]) => '#simulation/compare/' + ids.join('/')
 export const validId = (id: string | undefined): id is string =>
@@ -79,12 +80,10 @@ export function branchFrom(trace: AuditEvent[] | undefined) {
   return trace?.[0]?.data.branch as BranchInfo | undefined
 }
 export function requestedIndex(trace: AuditEvent[], fallback: number) {
-  const query = new URLSearchParams(location.hash.split('?')[1])
-  const seq = query.get('at')
-  const hash = query.get('hash')
-  if (seq === null && hash === null) return fallback
-  if (!seq || (hash !== null && !/^[a-f0-9]{64}$/.test(hash))) return -1
-  return trace.findIndex((e) => String(e.sequence) === seq && (!hash || e.hash === hash))
+  const query = eventQuery()
+  if (!query) return fallback
+  const pin = readPin(query)
+  return pin ? trace.findIndex((e) => matchesPin(e, pin)) : -1
 }
 
 // Replay uses the original immutable task envelope, never the materialized outcome.

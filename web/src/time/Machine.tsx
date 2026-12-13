@@ -23,6 +23,7 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react'
+import { auditUrl, pinQuery } from '../eventPin'
 import { useApi, useRun, useTrace } from '../api'
 import { canSubmit, clock, duration, runTitle } from '../format'
 import { CaseFromRun } from '../SuiteLibrary'
@@ -262,8 +263,8 @@ function Detail({
           </div>
           <small>
             事件按租户全局编号，同一次任务的序号可以不连续。
-            <a className="text-button" href="#audit">
-              核对完整审计链
+            <a className="text-button" href={auditUrl(event)}>
+              在审计日志核对
               <ArrowRight size={13} />
             </a>
           </small>
@@ -434,10 +435,7 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
             </button>
           )}
           {source.kind === 'session' && mayCreate && event.kind === 'runtime.proposed' && (
-            <a
-              className="btn compact"
-              href={'#lab/decisions/new/' + row.id + '?at=' + event.sequence + '&hash=' + event.hash}
-            >
+            <a className="btn compact" href={'#lab/decisions/new/' + row.id + pinQuery(event)}>
               <GitBranch size={15} />
               对比这次选择
             </a>
@@ -447,9 +445,7 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
               className="btn compact"
               disabled={!anchor}
               onClick={() => {
-                if (anchor)
-                  location.hash =
-                    '#lab/sessions/new/' + row.id + '?at=' + anchor.sequence + '&hash=' + anchor.hash
+                if (anchor) location.hash = '#lab/sessions/new/' + row.id + pinQuery(anchor)
               }}
             >
               <FlaskConical size={15} />

@@ -184,3 +184,18 @@ def test_benchmark_clients_do_not_infer_egress_consent_or_transmit_nested_eviden
     assert client.wait_benchmark(job["id"], interval=0.001)["status"] == "completed"
     client.cancel_benchmark(job["id"])
     assert sent[-1] == ("/runtime/benchmarks/bench_1/cancel", "POST")
+
+
+def test_audit_pin_requires_a_positive_server_match(monkeypatch):
+    client = Blackbox(demo=True)
+    point = {"sequence": 1, "hash": "5" * 64}
+    for result in [
+        {"valid": True},
+        {"valid": True, "matched_event": dict(point, sequence=True)},
+        {"valid": True, "matched_event": dict(point, hash="3" * 64)},
+    ]:
+        monkeypatch.setattr(client, "_request", lambda path, result=result: result)
+        with pytest.raises(BlackboxError) as err:
+            client.verify_audit(event=point)
+        assert err.value.code == "audit.event_unverified"
+        assert client.verify_audit() == result

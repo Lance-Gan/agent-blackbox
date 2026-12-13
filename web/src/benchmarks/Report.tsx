@@ -20,6 +20,7 @@ import {
 import type { BenchmarkReport, DecisionPerformance, Prediction } from '../../../sdk/typescript/src/benchmarks'
 import { refresh, request } from '../api'
 import { canSubmit, clock, shortId } from '../format'
+import { auditUrl } from '../eventPin'
 import { Verification } from '../experiments/Verification'
 import { atUrl } from '../time/model'
 import {
@@ -375,7 +376,7 @@ export function Report({ row }: { row: BenchmarkReport }) {
             对照依据
           </h2>
           <span className="spacer" />
-          <a className="text-button" href="#audit">
+          <a className="text-button" href={auditUrl(row.event)}>
             <FileClock size={15} />
             审计事件 #{row.event.sequence}
           </a>

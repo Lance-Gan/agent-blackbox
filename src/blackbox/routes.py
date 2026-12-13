@@ -582,10 +582,27 @@ async def stream(
     response_model=views.AuditCheck,
     response_model_exclude_unset=True,
 )
-def audit_verify(request: Request, actor: Principal) -> Data:
+def audit_verify(
+    request: Request,
+    actor: Principal,
+    sequence: int | None = Query(None, ge=1, le=2**63 - 1),
+    event_hash: Hash | None = None,
+) -> Data:
+    """Verify the full chain. An optional (sequence, event_hash) must match the same scan."""
     human(actor)
+    if (sequence is None) != (event_hash is None) or any(
+        len(request.query_params.getlist(k)) > 1 for k in ("sequence", "event_hash")
+    ):
+        raise Problem(
+            "audit.invalid_reference", "Supply one sequence and one event hash together", 422
+        )
+    expected = (
+        SnapshotEvent(sequence=sequence, hash=event_hash)
+        if sequence is not None and event_hash is not None
+        else None
+    )
     with db_for(request).transaction(tenant=actor.tenant) as session:
-        return verify_chain(session, actor.tenant)
+        return verify_chain(session, actor.tenant, expected=expected)
 
 
 @router.get(

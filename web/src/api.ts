@@ -13,6 +13,7 @@ export class ApiError extends Error {
   }
 }
 const errors: Record<string, string> = {
+  'audit.event_mismatch': '本次校验中没有找到与链接一致的事件，请与独立保管的归档核对。',
   'benchmark.stale': '模型、价格、输入或授权已变化。请返回编辑并重新预览。',
   'benchmark.invalid_point': '无法核对所选工具提议。请回到原始会话确认事件。',
   'benchmark.remote_disabled': '当前工作区未配置远程模型对照。',

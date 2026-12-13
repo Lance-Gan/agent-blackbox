@@ -284,6 +284,25 @@ def check(directory: Path, python: Path, node: Path) -> None:
         trace = cli("trace", submitted["id"])
         assert sum(event["kind"] == "gateway.executed" for event in trace) == 1
         assert cli("verify")["valid"]
+        event_pin = {k: trace[0][k] for k in ("sequence", "hash")}
+        env["BB_AUDIT_EVENT"] = json.dumps(event_pin)
+        for checked_pin in [
+            cli(
+                "verify",
+                "--sequence",
+                str(event_pin["sequence"]),
+                "--event-hash",
+                event_pin["hash"],
+            ),
+            py(
+                "print(json.dumps(bb.verify_audit(event=json.loads(os.environ['BB_AUDIT_EVENT']))))"
+            ),
+            js(
+                "console.log(JSON.stringify(await bb.verifyAudit(JSON.parse(process.env.BB_AUDIT_EVENT))))"
+            ),
+        ]:
+            assert checked_pin["valid"] and checked_pin["matched_event"] == event_pin
+        print("PASS · both clients and CLI bind one chosen event to a full-chain verification")
         spend = cli("refund-budget")["workspace"]
         assert spend["confirmed_cents"] >= 500000 and spend["reserved_cents"] == 0
         assert js("console.log(JSON.stringify((await bb.refundBudget()).workspace))") == spend
