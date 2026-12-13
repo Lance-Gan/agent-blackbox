@@ -171,6 +171,8 @@ class Overview(PolicyVersion):
     cursor: int
     stats: dict[Status, int]
     pending_count: int
+    session_count: int
+    session_pending: int
     runs: list[RunView]
     approvals: list[ApprovalView]
     worker_seen: int | None

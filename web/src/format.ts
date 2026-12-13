@@ -47,6 +47,22 @@ export const faults: Record<Fault, string> = {
 }
 export const verdicts: Record<Verdict, string> = { allow: '允许', deny: '拒绝', approval: '需审批' }
 export const events: Record<string, string> = {
+  'runtime.started': '创建 Agent 会话',
+  'runtime.profile_changed': '变更 Agent 授权',
+  'runtime.proposed': '选择工具与绑定参数',
+  'runtime.observed': '获取工具观察结果',
+  'runtime.approval_requested': '请求库存预留审批',
+  'runtime.approved': '通过工具审批',
+  'runtime.rejected': '拒绝工具审批',
+  'runtime.succeeded': '会话目标已验证',
+  'runtime.blocked': '工具调用被拦截',
+  'runtime.failed': '会话执行失败',
+  'runtime.cancelled': '取消会话',
+  'runtime.expired': '会话超时',
+  'runtime.retrying': '准备重试只读调用',
+  'runtime.recovered': '恢复 Agent 会话',
+  'runtime.committed': '库存预留已提交',
+  'runtime.model_requested': '请求模型提议',
   'run.queued': '接收任务',
   'order.read': '读取订单与支付记录',
   'plan.created': '生成工具调用提议',

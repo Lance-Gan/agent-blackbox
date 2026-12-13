@@ -84,10 +84,14 @@
   }
 }
 /* Interactive, comparable cohorts. No sample activity or synthesized sparklines. */
-.ops-strip,
 .ops-measures {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  font-variant-numeric: tabular-nums;
+}
+.ops-strip {
+  display: grid;
+  grid-template-columns: 1.2fr repeat(4, minmax(0, 1fr));
   font-variant-numeric: tabular-nums;
 }
 .ops-strip > a,
@@ -126,7 +130,7 @@
 .ops-strip > a:nth-child(3) > span:first-child svg {
   color: #d64d64;
 }
-.ops-strip > a:nth-child(4) > span:first-child svg {
+.ops-strip > a:nth-child(5) > span:first-child svg {
   color: #b57609;
 }
 .ops-strip small {
@@ -435,7 +439,15 @@
   }
 }
 @media (max-width: 760px) {
-  .ops-strip,
+  .ops-strip {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .ops-strip > a {
+    grid-column: span 2;
+  }
+  .ops-strip > a:nth-child(n + 4) {
+    grid-column: span 3;
+  }
   .ops-measures {
     grid-template-columns: 1fr 1fr;
   }
@@ -458,11 +470,11 @@
   .ops-measures > * + *::before {
     inset-block: 12px;
   }
-  .ops-strip > a:nth-child(3)::before,
+  .ops-strip > a:nth-child(4)::before,
   .ops-measures > *:nth-child(3)::before {
     display: none;
   }
-  .ops-strip > a:nth-child(n + 3),
+  .ops-strip > a:nth-child(n + 4),
   .ops-measures > *:nth-child(n + 3) {
     border-top: 1px solid var(--hair);
   }
@@ -490,6 +502,17 @@
   .recent .compact-table tr > td:nth-child(2),
   .recent .compact-table tr > td:nth-last-child(2) {
     display: block;
+  }
+}
+@media (max-width: 516px) {
+  .ops-strip > a {
+    padding: 10px 12px;
+  }
+  .ops-strip > a > span:first-child {
+    gap: 5px;
+  }
+  .ops-strip > a:nth-child(-n + 3) small {
+    display: none;
   }
 }
 @media (max-width: 365px) {

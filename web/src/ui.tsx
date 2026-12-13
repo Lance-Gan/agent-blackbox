@@ -33,6 +33,7 @@ export type Workspace = {
   notify: (text: string, error?: boolean) => void
   select: (runId: string) => void
   create: () => void
+  launch: (agent?: string, tool?: string) => void
   review: (id: string) => void
   replay: (id: string, point: Observation) => void
 }

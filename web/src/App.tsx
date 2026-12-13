@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity,
+  Cpu,
+  Boxes,
   ChartNoAxesCombined,
   ArrowUpRight,
   BookOpen,
@@ -52,10 +54,16 @@ import { Settings } from './Settings'
 import { Lab } from './lab'
 import { OperationsPage } from './Operations'
 
+const Agents = lazy(() => import('./runtime/Agents'))
+const Catalog = lazy(() => import('./runtime/Catalog'))
+const Launch = lazy(() => import('./runtime/Launch'))
+
 const navigation = [
   { id: 'overview', name: '运行总览', icon: LayoutDashboard, group: '运行监控' },
   { id: 'runs', name: '运行记录', icon: History, group: '运行监控' },
   { id: 'operations', name: '运行洞察', icon: ChartNoAxesCombined, group: '运行监控' },
+  { id: 'agents', name: 'Agent 运行时', icon: Cpu, group: '智能体' },
+  { id: 'tools', name: '工具中心', icon: Boxes, group: '智能体' },
   { id: 'approvals', name: '审批中心', icon: ShieldCheck, group: '安全治理' },
   { id: 'policies', name: '安全策略', icon: ShieldHalf, group: '安全治理' },
   { id: 'audit', name: '审计日志', icon: BookOpen, group: '安全治理' },
@@ -187,6 +195,7 @@ function SearchDialog({ close }: { close: () => void }) {
 type Dialog =
   | { type: 'create' | 'search' | 'help' | 'workspace' }
   | { type: 'review'; id: string }
+  | { type: 'launch'; agent?: string; tool?: string }
   | { type: 'replay'; id: string; point: Observation }
 
 function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
@@ -293,7 +302,9 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   }
   const live =
     connection === 'live' && Boolean(board.worker_seen) && board.now - (board.worker_seen ?? 0) < 60_000
+  const launch = (agent?: string, tool?: string) => setModal({ type: 'launch', agent, tool })
   const create = () => setModal({ type: 'create' })
+  const pendingCount = board.pending_count + board.session_pending
   const close = () => setModal(null)
   const workspace = () => {
     return (
@@ -368,16 +379,13 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               className={current.id === item.id ? 'active' : ''}
               aria-current={current.id === item.id ? 'page' : undefined}
               aria-label={
-                item.name +
-                (item.id === 'approvals' && board.pending_count
-                  ? ' ' + board.pending_count + ' 条待审批'
-                  : '')
+                item.name + (item.id === 'approvals' && pendingCount ? ' ' + pendingCount + ' 条待审批' : '')
               }
               title={item.name}
             >
               <item.icon size={18} />
               <span>{item.name}</span>
-              {item.id === 'approvals' && board.pending_count > 0 && <b>{board.pending_count}</b>}
+              {item.id === 'approvals' && pendingCount > 0 && <b>{pendingCount}</b>}
             </a>
           </div>
         ))}
@@ -413,6 +421,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         notify,
         select,
         create,
+        launch,
         review: (key) => setModal({ type: 'review', id: key }),
         replay: (key, point) => setModal({ type: 'replay', id: key, point }),
       }}
@@ -447,7 +456,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               <h1 ref={heading} tabIndex={-1}>
                 {current.name}
               </h1>
-              {id && page === 'runs' && (
+              {id && ['runs', 'agents'].includes(page) && (
                 <>
                   <ChevronRight size={16} />
                   <code>{shortId(id)}</code>
@@ -476,7 +485,11 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 </kbd>
               </button>
               {canSubmit(me.role) && (
-                <button className="btn primary" onClick={create} disabled={board.policy.suspended}>
+                <button
+                  className="btn primary"
+                  onClick={() => (page === 'agents' || page === 'tools' ? launch() : create())}
+                  disabled={board.policy.suspended}
+                >
                   <Plus size={17} />
                   <span>新建任务</span>
                 </button>
@@ -505,6 +518,10 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               ) : (
                 <RunsPage key={hash} />
               )
+            ) : page === 'agents' || page === 'tools' ? (
+              <Suspense fallback={<Loading />}>
+                {page === 'agents' ? <Agents key={hash} id={id} /> : <Catalog id={id} />}
+              </Suspense>
             ) : page === 'operations' ? (
               <OperationsPage />
             ) : page === 'approvals' ? (
@@ -524,6 +541,11 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             )}
           </main>
         </div>
+        {modal?.type === 'launch' && (
+          <Suspense fallback={<Loading />}>
+            <Launch close={close} agent={modal.agent} tool={modal.tool} />
+          </Suspense>
+        )}
         {modal?.type === 'create' && <CreateTask close={close} />}
         {modal?.type === 'review' && <ReviewDialog id={modal.id} close={close} />}
         {modal?.type === 'replay' && <ReplayDialog id={modal.id} point={modal.point} close={close} />}

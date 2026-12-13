@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from .audit import serialize_event
 from .db import Database, run_for, tenant_for
 from .domain import Actor, Data, Problem, Status, now_ms
-from .schema import Approval, AuditHead, Event, Run, WorkerHeartbeat
+from .schema import AgentSession, Approval, AuditHead, Event, Run, WorkerHeartbeat
 
 RUN_FIELDS = (
     "id",
@@ -199,6 +199,20 @@ def board(db: Database, actor: Actor) -> Data:
             .tuples()
             .all()
         )
+        session_count = session.scalar(
+            select(func.count())
+            .select_from(AgentSession)
+            .where(
+                AgentSession.tenant == actor.tenant,
+                AgentSession.source.is_(None),
+                AgentSession.created_at >= since,
+            )
+        )
+        session_pending = session.scalar(
+            select(func.count())
+            .select_from(AgentSession)
+            .where(AgentSession.tenant == actor.tenant, AgentSession.status == "awaiting_approval")
+        )
         recent = [describe_run(run) for run in session.scalars(runs_query(actor).limit(40))]
         pending = [
             describe_approval(approval)
@@ -220,6 +234,8 @@ def board(db: Database, actor: Actor) -> Data:
             "cursor": cursor,
             "stats": counts,
             "pending_count": waiting,
+            "session_count": session_count,
+            "session_pending": session_pending,
             "runs": recent,
             "approvals": pending,
             "policy": workspace.policy,

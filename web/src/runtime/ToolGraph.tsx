@@ -1,0 +1,179 @@
+import { useRef, useLayoutEffect, useState } from 'react'
+import { CheckCircle2, Clock3, Dot, Loader2, OctagonAlert, Radio, LockKeyhole } from 'lucide-react'
+import { symbol, title, activeSession, formatValue } from './model'
+import type { AgentSession, Manifest, Observation, Values } from '../../../sdk/typescript/src/runtime'
+
+function layout(tools: Manifest[], space: number) {
+  const depth = new Map<string, number>()
+  const groups: Manifest[][] = []
+  const edges: { from: string; to: string; key: string }[] = []
+  for (const tool of tools) {
+    const sources = new Set(Object.values(tool.inputs).flatMap((port) => (port.source ? [port.source] : [])))
+    const rank = Math.max(0, ...[...sources].map((source) => (depth.get(source) ?? 0) + 1))
+    depth.set(tool.name, rank)
+    ;(groups[rank] ??= []).push(tool)
+    for (const from of sources) edges.push({ from, to: tool.name, key: from + ':' + tool.name })
+  }
+  const height = Math.max(248, ...groups.map((group) => group.length * 124))
+  const gap = space < 480 ? 24 : space < 640 ? 36 : 62
+  const card = Math.max(77, Math.min(172, Math.floor((space + gap) / groups.length) - gap))
+  const width = groups.length * (card + gap) - gap
+  const points = new Map<string, { x: number; y: number }>()
+  groups.forEach((group, i) =>
+    group.forEach((t, j) =>
+      points.set(t.name, { x: i * (card + gap) + card / 2, y: ((j + 0.5) / group.length) * height }),
+    ),
+  )
+  return { height, width, points, edges, card }
+}
+
+function preview(tool: Manifest, seen?: Observation) {
+  if (!seen) return tool.effect === 'write' ? '需独立审批' : tool.units + ' 单位'
+  const output: Values = seen.output
+  const key =
+    tool.name === 'catalog.lookup'
+      ? 'warehouse'
+      : tool.name === 'delivery.quote'
+        ? 'fee_cents'
+        : tool.name === 'inventory.check'
+          ? 'available'
+          : tool.name === 'inventory.reserve'
+            ? 'reserved'
+            : Object.keys(output)[0]
+  const label = tool.name === 'inventory.check' ? '可用 ' : tool.name === 'inventory.reserve' ? '已预留 ' : ''
+  return label + formatValue(key, output[key])
+}
+
+export function ToolGraph({
+  row,
+  selected,
+  onSelect,
+}: {
+  row: AgentSession
+  selected: string
+  onSelect: (name: string) => void
+}) {
+  const tools = row.binding.tools
+  const [space, setSpace] = useState(640)
+  const { height, width, points, edges, card } = layout(tools, space)
+  const scroller = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setSpace(Math.floor(entry.contentRect.width)))
+    observer.observe(scroller.current!)
+    return () => observer.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const node = el?.querySelector<HTMLElement>('.rt-node[aria-pressed="true"]')
+    if (!el || !node) return
+    const x = node.getBoundingClientRect().left - el.getBoundingClientRect().left
+    if (x < 10 || x + node.clientWidth > el.clientWidth - 10)
+      el.scrollLeft += x + (node.clientWidth - el.clientWidth) / 2
+  }, [selected, space])
+  const complete = new Set(row.history.map((item) => item.tool))
+  const available = new Set(row.candidates.map((item) => item.tool))
+  return (
+    <div className="rt-graph">
+      <div ref={scroller} className="rt-scroll" role="region" tabIndex={0} aria-label="工具依赖图">
+        <div
+          className={'rt-world' + (card < 150 ? ' condensed' : '') + (card < 101 ? ' narrow' : '')}
+          style={{ width, height }}
+        >
+          <svg width={width} height={height} aria-hidden>
+            {edges.map(({ from, to, key }) => {
+              const a = points.get(from)!,
+                b = points.get(to)!
+              const x = a.x + card / 2,
+                y = b.x - card / 2
+              const bend = (x + y) / 2
+              return (
+                <path
+                  key={key}
+                  className={
+                    complete.has(to)
+                      ? 'complete'
+                      : complete.has(from) && activeSession(row.status)
+                        ? 'ready'
+                        : ''
+                  }
+                  d={`M${x} ${a.y} C ${bend} ${a.y} ${bend} ${b.y} ${y} ${b.y}`}
+                />
+              )
+            })}
+          </svg>
+          {tools.map((tool) => {
+            const name = tool.name
+            const pos = points.get(name)!
+            const seen = row.history.find((item) => item.tool === name)
+            const pending = row.pending?.tool === name
+            const failed =
+              !activeSession(row.status) &&
+              row.status !== 'succeeded' &&
+              (pending || (row.target === name && !row.pending))
+            const waiting = pending && row.status === 'awaiting_approval'
+            const Icon = symbol(name)
+            const state = seen
+              ? 'done'
+              : failed
+                ? 'failed'
+                : waiting
+                  ? 'waiting'
+                  : pending
+                    ? 'pending'
+                    : available.has(name)
+                      ? 'ready'
+                      : 'idle'
+            const StateIcon = seen
+              ? CheckCircle2
+              : failed
+                ? OctagonAlert
+                : waiting
+                  ? Clock3
+                  : pending
+                    ? Loader2
+                    : available.has(name)
+                      ? Radio
+                      : Dot
+            const label = {
+              done: '已完成',
+              failed: '已停止',
+              waiting: '待审批',
+              pending: '运行中',
+              ready: '可提议',
+              idle: '未调用',
+            }[state]
+            return (
+              <button
+                key={name}
+                style={{ left: pos.x, top: pos.y, width: card }}
+                className={'rt-node ' + state}
+                aria-pressed={name === selected}
+                onClick={() => onSelect(name)}
+              >
+                <span>
+                  <Icon size={18} />
+                  <b>{title(name)}</b>
+                  <StateIcon className={pending && !waiting && !failed ? 'spin' : ''} size={16} />
+                </span>
+                <code>{name}</code>
+                <small>
+                  {label}
+                  <span>{preview(tool, seen)}</span>
+                </small>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <footer>
+        <LockKeyhole size={13} />
+        <span>
+          {row.binding.profile.revision ? '授权 v' + row.binding.profile.revision : '内置授权'} · 已绑定{' '}
+          {tools.length} 个工具
+        </span>
+        <span className="spacer" />
+        <span>点选工具查看调用依据</span>
+      </footer>
+    </div>
+  )
+}

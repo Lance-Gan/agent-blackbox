@@ -8,6 +8,7 @@ import './trace.css'
 import './views.css'
 import './responsive.css'
 import './workbench.css'
+import './runtime/runtime.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

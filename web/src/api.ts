@@ -13,6 +13,19 @@ export class ApiError extends Error {
   }
 }
 const errors: Record<string, string> = {
+  'runtime.session_missing': '没有找到这个会话，或无权访问。',
+  'runtime.grant_conflict': '授权版本已更新，请重新载入并核对变更。',
+  'runtime.schema_mismatch': '字段与工具声明不一致，请核对类型与范围。',
+  'runtime.tool_denied': '缺少工具或上游工具授权。',
+  'runtime.approval_changed': '审批依据已经变化，请重新检查会话。',
+  'runtime.approval_expired': '此次审批已过期。',
+  'runtime.not_controller': '只有发起会话的原控制器可以提交本轮提议。',
+  'runtime.stale_turn': '这一轮已经结束，请检查最新观察。',
+  'runtime.grant_changed': 'Agent 授权已变更，请检查新的调用范围。',
+  'runtime.agent_denied': '该 Agent 尚未获得运行权限。',
+  'runtime.model_disabled': '当前工作区或 Agent 尚未启用这个模型。',
+  'runtime.not_cancellable': '任务已结束或正在核验，无法取消。',
+  'runtime.suspended': '当前工作区已暂停执行。',
   separation_of_duties: '提交人不能审批自己的任务，请由另一位审核人处理。',
   approval_expired: '此审批已过期，请重新发起任务。',
   already_decided: '此审批已由其他人处理。',

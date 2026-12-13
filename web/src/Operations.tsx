@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   ArrowRight,
+  Cpu,
   ArrowUpRight,
   Bot,
   ChartNoAxesCombined,
@@ -74,7 +75,7 @@ export function OperationsStrip({ data }: { data?: Operations }) {
       <a className="ops-main" href="#operations">
         <span>
           <ChartNoAxesCombined size={16} />
-          业务运行 <small>24h</small>
+          订单任务 <small>24h</small>
         </span>
         <strong>{total(counts).toLocaleString()}</strong>
         {data && <Sparkbars buckets={data.buckets} />}
@@ -96,12 +97,20 @@ export function OperationsStrip({ data }: { data?: Operations }) {
         <strong>{(counts.blocked ?? 0).toLocaleString()}</strong>
         <ArrowUpRight size={15} />
       </a>
+      <a className="ops-agents" href="#agents">
+        <span>
+          <Cpu size={16} />
+          Agent 会话 <small>24h</small>
+        </span>
+        <strong>{board.session_count.toLocaleString()}</strong>
+        <ArrowUpRight size={15} />
+      </a>
       <a href="#approvals">
         <span>
           <Clock3 size={16} />
           等待审批 <small>当前</small>
         </span>
-        <strong>{board.pending_count.toLocaleString()}</strong>
+        <strong>{(board.pending_count + board.session_pending).toLocaleString()}</strong>
         <ArrowUpRight size={15} />
       </a>
     </section>
@@ -115,7 +124,7 @@ export function AttentionQueue({ data, compact = false }: { data: Operations; co
       <header className="panel-head">
         <h2>
           <Inbox size={18} />
-          待处理 <span className="queue-total">{data.open_count}</span>
+          待处理 <span className="queue-total">{data.open_count + board.session_pending}</span>
         </h2>
         <span className="spacer" />
         {compact ? (
@@ -127,7 +136,17 @@ export function AttentionQueue({ data, compact = false }: { data: Operations; co
           <small>所有时间 · 最多 12 条</small>
         )}
       </header>
-      {!data.attention.length && (
+      {board.session_pending > 0 && (
+        <a className="attention-item" href="#approvals">
+          <div>
+            <span className="badge amber">待审批</span>
+            <b>{board.session_pending} 笔库存预留</b>
+          </div>
+          <small>打开 Agent 审批队列</small>
+          <ChevronRight size={16} />
+        </a>
+      )}
+      {!data.attention.length && !board.session_pending && (
         <div className="clear-queue">
           <CircleCheck size={25} />
           <b>已处理完毕</b>
@@ -266,7 +285,7 @@ export function OperationsPage() {
   return (
     <>
       <div className="section-toolbar ops-toolbar">
-        <span className="subtext">按业务提交时间统计，已排除沙箱。待处理队列涵盖所有时间。</span>
+        <span className="subtext">趋势仅统计非沙箱订单任务。待处理队列包含所有时间的订单与会话审批。</span>
         <span className="spacer" />
         <div className="segmented" role="group" aria-label="洞察时间范围">
           {(Object.keys(windows) as OpsWindow[]).map((key) => (

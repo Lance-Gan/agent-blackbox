@@ -212,6 +212,8 @@ export type Overview = {
   cursor: number
   stats: Partial<Record<Status, number>>
   pending_count: number
+  session_pending: number
+  session_count: number
   runs: Run[]
   approvals: Approval[]
   policy: Policy

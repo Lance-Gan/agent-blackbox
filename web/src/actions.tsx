@@ -17,7 +17,7 @@ import { Callout, CopyButton, ErrorNote, Fields, Loading, Modal, useAction, useW
 import type { Approval, Fault, Observation, Order, ReleaseStatus, Run, Simulation, Tool } from './types'
 
 export function CreateTask({ close }: { close: () => void }) {
-  const { board, me, select, notify } = useWorkspace()
+  const { board, me, select, notify, launch } = useWorkspace()
   const { act, busy, error } = useAction()
   const orders = useApi<Order[]>('/v1/orders', me.target === 'ledger')
   const [tool, setTool] = useState<Tool>('payments.refund')
@@ -99,6 +99,14 @@ export function CreateTask({ close }: { close: () => void }) {
         }}
       >
         <div className="modal-content">
+          <div className="segmented task-mode" role="group" aria-label="任务类型">
+            <button type="button" aria-pressed="true">
+              订单与退款
+            </button>
+            <button type="button" aria-pressed="false" onClick={() => launch()}>
+              多步 Agent 会话
+            </button>
+          </div>
           {me.mode === 'demo' && (
             <button type="button" disabled={busy} className="sample-task" onClick={() => submit(true)}>
               <span className="icon-tile violet">

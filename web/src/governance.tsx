@@ -46,6 +46,8 @@ import {
 } from './ui'
 import type { Approval, AuditEvent, Policy, RefundBudget } from './types'
 
+import { SessionInbox } from './runtime/Inbox'
+
 const reviewLabels: Record<string, string> = {
   pending: '待审批',
   approved: '已通过',
@@ -61,104 +63,110 @@ export function Approvals() {
     [offset, setOffset] = useState(0)
   const page = useApi<Approval[]>('/v1/approvals?state=' + state + '&limit=25&offset=' + offset)
   return (
-    <section className="panel">
-      <div className="panel-head wrap">
-        <h2>
-          <ShieldCheck size={18} />
-          审批队列
-        </h2>
-        <span className="spacer" />
-        <div className="segmented">
-          {[
-            ['pending', '待处理'],
-            ['approved', '已通过'],
-            ['rejected', '已拒绝'],
-            ['all', '全部'],
-          ].map(([key, name]) => (
-            <button
-              key={key}
-              aria-pressed={state === key}
-              onClick={() => {
-                setOffset(0)
-                setState(key)
-              }}
-            >
-              {name}
-            </button>
-          ))}
+    <>
+      {state === 'pending' && <SessionInbox />}
+      <section className="panel">
+        <div className="panel-head wrap">
+          <h2>
+            <ShieldCheck size={18} />
+            审批队列
+          </h2>
+          <span className="spacer" />
+          <div className="segmented">
+            {[
+              ['pending', '待处理'],
+              ['approved', '已通过'],
+              ['rejected', '已拒绝'],
+              ['all', '全部'],
+            ].map(([key, name]) => (
+              <button
+                key={key}
+                aria-pressed={state === key}
+                onClick={() => {
+                  setOffset(0)
+                  setState(key)
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      {page.error ? (
-        <ErrorNote error={page.error} />
-      ) : page.isPending ? (
-        <Loading />
-      ) : !page.data.length ? (
-        <Empty title="当前没有审批记录">
-          <a className="text-button" href="#overview">
-            返回运行总览
-          </a>
-        </Empty>
-      ) : (
-        <div className="approval-cards">
-          {page.data.map((item) => (
-            <article className="approval-card" key={item.id}>
-              <div className="approval-summary">
-                <span className={'icon-tile ' + (item.state === 'pending' ? 'amber' : 'gray')}>
-                  <ShieldAlert size={20} />
-                </span>
-                <div>
-                  <h3>
-                    {item.evidence.intent.order_id}{' '}
-                    <span
-                      className={
-                        'badge ' +
-                        (item.state === 'pending' ? 'amber' : item.state === 'approved' ? 'green' : 'gray')
-                      }
-                    >
-                      {reviewLabels[item.state]}
-                    </span>
-                  </h3>
-                  <small>
-                    {agentLabel(item.evidence.intent.agent)} · {timeLabel(item.created_at)}
-                  </small>
+        {page.error ? (
+          <ErrorNote error={page.error} />
+        ) : page.isPending ? (
+          <Loading />
+        ) : !page.data.length ? (
+          <Empty title="当前没有审批记录">
+            <a className="text-button" href="#overview">
+              返回运行总览
+            </a>
+          </Empty>
+        ) : (
+          <div className="approval-cards">
+            {page.data.map((item) => (
+              <article className="approval-card" key={item.id}>
+                <div className="approval-summary">
+                  <span className={'icon-tile ' + (item.state === 'pending' ? 'amber' : 'gray')}>
+                    <ShieldAlert size={20} />
+                  </span>
+                  <div>
+                    <h3>
+                      {item.evidence.intent.order_id}{' '}
+                      <span
+                        className={
+                          'badge ' +
+                          (item.state === 'pending' ? 'amber' : item.state === 'approved' ? 'green' : 'gray')
+                        }
+                      >
+                        {reviewLabels[item.state]}
+                      </span>
+                    </h3>
+                    <small>
+                      {agentLabel(item.evidence.intent.agent)} · {timeLabel(item.created_at)}
+                    </small>
+                  </div>
+                  <span className="spacer" />
+                  <strong>{money(item.evidence.intent.amount_cents)}</strong>
                 </div>
-                <span className="spacer" />
-                <strong>{money(item.evidence.intent.amount_cents)}</strong>
-              </div>
-              <p>{item.evidence.intent.reason}</p>
-              <Fields
-                rows={[
-                  ['命中策略', explain(item.evidence.decision.rule)],
-                  ['策略上限', money(limitsFor(item.evidence.policy, item.evidence.intent.agent).auto, true)],
-                  ['申请人', item.evidence.submitter],
-                  item.state === 'pending'
-                    ? ['过期时间', clock(item.expires_at, true)]
-                    : ['审批人', item.reviewer ?? '—'],
-                ]}
-              />
-              {item.comment && <p className="review-notes">审批意见 · {item.comment}</p>}
-              <div className="button-row">
-                <a href={'#runs/' + item.run_id} className="text-button">
-                  运行详情
-                  <ArrowUpRight size={14} />
-                </a>
-                <span className="spacer" />
-                <button
-                  className={'btn compact ' + (item.state === 'pending' ? 'primary' : '')}
-                  onClick={() => review(item.id)}
-                >
-                  {item.state === 'pending' && canReview(me.role) && me.subject !== item.evidence.submitter
-                    ? '审核操作'
-                    : '查看依据'}
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-      <Pager size={25} count={page.data?.length ?? 0} offset={offset} onPage={setOffset} />
-    </section>
+                <p>{item.evidence.intent.reason}</p>
+                <Fields
+                  rows={[
+                    ['命中策略', explain(item.evidence.decision.rule)],
+                    [
+                      '策略上限',
+                      money(limitsFor(item.evidence.policy, item.evidence.intent.agent).auto, true),
+                    ],
+                    ['申请人', item.evidence.submitter],
+                    item.state === 'pending'
+                      ? ['过期时间', clock(item.expires_at, true)]
+                      : ['审批人', item.reviewer ?? '—'],
+                  ]}
+                />
+                {item.comment && <p className="review-notes">审批意见 · {item.comment}</p>}
+                <div className="button-row">
+                  <a href={'#runs/' + item.run_id} className="text-button">
+                    运行详情
+                    <ArrowUpRight size={14} />
+                  </a>
+                  <span className="spacer" />
+                  <button
+                    className={'btn compact ' + (item.state === 'pending' ? 'primary' : '')}
+                    onClick={() => review(item.id)}
+                  >
+                    {item.state === 'pending' && canReview(me.role) && me.subject !== item.evidence.submitter
+                      ? '审核操作'
+                      : '查看依据'}
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+        <Pager size={25} count={page.data?.length ?? 0} offset={offset} onPage={setOffset} />
+      </section>
+    </>
   )
 }
 
@@ -578,7 +586,13 @@ export function Audit() {
                     </td>
                     <td>{event.actor}</td>
                     <td>
-                      <code>{event.run_id ? shortId(event.run_id) : '—'}</code>
+                      <code>
+                        {event.run_id
+                          ? shortId(event.run_id)
+                          : typeof event.data.session_id === 'string'
+                            ? shortId(event.data.session_id)
+                            : '—'}
+                      </code>
                     </td>
                     <td className="numeric">{timeLabel(event.at)}</td>
                     <td>
@@ -619,6 +633,11 @@ export function Audit() {
                   selected.run_id ? (
                     <a className="text-button" href={'#runs/' + selected.run_id}>
                       {shortId(selected.run_id)}
+                      <ArrowUpRight size={14} />
+                    </a>
+                  ) : typeof selected.data.session_id === 'string' ? (
+                    <a className="text-button" href={'#agents/' + selected.data.session_id}>
+                      {shortId(selected.data.session_id)}
                       <ArrowUpRight size={14} />
                     </a>
                   ) : (
