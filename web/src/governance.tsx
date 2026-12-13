@@ -173,7 +173,7 @@ export function Approvals() {
         <div className="panel-head wrap">
           <h2>
             <ShieldCheck size={18} />
-            审批队列
+            退款审批队列
           </h2>
           {page.data && <small>本页 {page.data.length} 笔</small>}
           <span className="spacer" />

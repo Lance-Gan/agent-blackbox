@@ -18,7 +18,6 @@
 .rt-objective,
 .tool-identity,
 .stock-row,
-.session-inbox,
 .tool-row,
 .tool-digest,
 .grant-row,
@@ -114,8 +113,7 @@
 .tool-identity .icon-tile,
 .stock-row .icon-tile,
 .tool-row .icon-tile,
-.grant-row .icon-tile,
-.session-inbox .icon-tile {
+.grant-row .icon-tile {
   flex: none;
 }
 .rt-profile footer {
@@ -154,14 +152,12 @@
   padding-block: 10px;
 }
 .rt-table-row,
-.session-inbox,
 .stock-row,
 .grant-row,
 .port-list > div {
   border-top: 1px solid var(--hair);
 }
 .rt-table-row:hover,
-.session-inbox:hover,
 .tool-row:hover,
 .port-list a:hover,
 .rt-events summary:hover,
@@ -169,7 +165,6 @@
   background: var(--subtle);
 }
 .rt-table-row:focus-visible,
-.session-inbox:focus-visible,
 .tool-row:focus-visible,
 .rt-config summary:focus-visible,
 .rt-events summary:focus-visible {
@@ -178,7 +173,6 @@
 .rt-table-row > div,
 .rt-table-row > div > div,
 .tool-row > div,
-.session-inbox > span:nth-child(2),
 .tool-identity > div,
 .rt-events summary span,
 .grant-row > div {
@@ -195,7 +189,6 @@
 .tool-row code,
 .stock-row code,
 .port-list small,
-.session-inbox small,
 .grant-tools small {
   display: block;
   font-weight: 460;
@@ -219,18 +212,6 @@
 .rt-table-row > svg,
 .tool-row > svg {
   color: var(--muted);
-}
-.session-inbox {
-  padding: 16px 22px;
-  gap: 14px;
-}
-.session-inbox > span:nth-child(2) {
-  flex: 1;
-}
-.session-inbox > span:nth-child(2) small {
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
 }
 .rt-inspect {
   grid-template-columns: minmax(0, 1fr) minmax(288px, 29%);
@@ -1097,7 +1078,6 @@
   .rt-table-head,
   .rt-table-row > div:nth-child(5),
   .rt-graph footer > span:last-child,
-  .session-inbox > small,
   .rt-hub-heading > .badge,
   .runtime-links a span {
     display: none;
@@ -1202,17 +1182,6 @@
   .rt-review-record,
   .rt-budget .fields {
     gap: 11px;
-  }
-  .session-inbox {
-    gap: 9px;
-    padding: 13px;
-  }
-  .session-inbox .icon-tile {
-    width: 33px;
-    height: 33px;
-  }
-  .session-inbox b {
-    font-size: 13px;
   }
   .session-builder > .form-row {
     padding-inline: 16px;
