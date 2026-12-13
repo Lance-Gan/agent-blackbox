@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { eventQuery, matchesPin, pinQuery, readPin } from '../eventPin'
 import type {
   AgentSession,
@@ -25,17 +26,17 @@ export const validId = (id: string | undefined): id is string =>
 export const labError = (key?: string | null) => {
   if (!key) return '—'
   const errors: Record<string, string> = {
-    'simulation.unobserved': '选定时刻缺少匹配的只读结果，未访问线上工具。',
-    'simulation.receipt_mismatch': '模拟回执与预期不一致。',
-    'simulation.integrity': '模拟配置与保存的执行证据不符。',
-    'runtime.attempt_limit': '租约重领次数已达上限。',
-    'runtime.no_candidate': '没有满足条件的候选工具。',
-    'runtime.actor_revoked': '提交人的执行权限已失效。',
+    'simulation.unobserved': tr('No matching read at this point. Live tools were not contacted.'),
+    'simulation.receipt_mismatch': tr('Simulated receipt differs from expectation.'),
+    'simulation.integrity': tr('Simulation settings differ from the saved evidence.'),
+    'runtime.attempt_limit': tr('Lease reclaim limit reached.'),
+    'runtime.no_candidate': tr('No eligible tool.'),
+    'runtime.actor_revoked': tr("The requester's execution grant is no longer valid."),
   }
   return errors[key] ?? (key.startsWith('runtime.') ? explainRuntime(key) : explain(key))
 }
 export const stateName = (s: SessionStatus | Run['status']) =>
-  s === 'awaiting_input' ? '等待提议' : statuses[s]
+  s === 'awaiting_input' ? tr('Awaiting proposal') : statuses()[s]
 export const isFault = (item: AuditEvent) =>
   [
     'lease.recovered',
@@ -72,9 +73,9 @@ export function eventTitle(item: AuditEvent) {
   const tool =
     (item.data.observation as Observation | undefined)?.tool ??
     (item.data.proposal as ToolCall | undefined)?.tool
-  if (item.kind === 'runtime.proposed' && tool) return '提议 · ' + title(tool)
-  if (item.kind === 'runtime.observed' && tool) return '读取 · ' + title(tool)
-  return events[item.kind] ?? item.kind
+  if (item.kind === 'runtime.proposed' && tool) return tr('Proposal · ') + title(tool)
+  if (item.kind === 'runtime.observed' && tool) return tr('Read · ') + title(tool)
+  return events()[item.kind] ?? item.kind
 }
 export function branchFrom(trace: AuditEvent[] | undefined) {
   return trace?.[0]?.data.branch as BranchInfo | undefined
@@ -158,52 +159,54 @@ export function sessionSummary(row: AgentSession): Summary {
   const review = row.review?.state
   const latest = row.history.at(-1)
   return {
-    会话状态: stateName(row.status),
-    待调用工具: row.pending ? title(row.pending.tool) : undefined,
-    审批状态: review
+    [tr('Session status')]: stateName(row.status),
+    [tr('Next tool')]: row.pending ? title(row.pending.tool) : undefined,
+    [tr('Review status')]: review
       ? {
-          pending: '等待独立审批',
-          approved: '已通过',
-          rejected: '已拒绝',
-          expired: '已过期',
-          cancelled: '已取消',
-          invalidated: '失效',
+          pending: tr('Awaiting independent review'),
+          approved: tr('Approved'),
+          rejected: tr('Rejected'),
+          expired: tr('Expired'),
+          cancelled: tr('Cancelled'),
+          invalidated: tr('Invalid'),
         }[review]
       : undefined,
-    审批人: row.review?.reviewer ?? undefined,
-    最近完成: latest ? title(latest.tool) : undefined,
-    完成调用: row.count,
-    执行单位: row.spent,
-    模型轮次: row.model_calls,
-    重试: row.retries,
-    租约恢复: row.recoveries,
+    [tr('Reviewer')]: row.review?.reviewer ?? undefined,
+    [tr('Latest tool')]: latest ? title(latest.tool) : undefined,
+    [tr('Calls completed')]: row.count,
+    [tr('Execution units')]: row.spent,
+    [tr('Model turns')]: row.model_calls,
+    [tr('Retry')]: row.retries,
+    [tr('Lease recovery')]: row.recoveries,
     ...Object.fromEntries(
       row.history.flatMap((o) =>
         Object.entries(o.output).map(([key, value]) => [
-          fields[key] ?? o.tool + '.' + key,
+          fields()[key] ?? o.tool + '.' + key,
           formatValue(key, value),
         ]),
       ),
     ),
-    原因: row.error ? labError(row.error) : undefined,
+    [tr('Reason')]: row.error ? labError(row.error) : undefined,
   }
 }
 export function orderSummary(row: Run): Summary {
   const snap = row.snapshot
   return {
-    任务状态: stateName(row.status),
-    订单版本: snap ? 'v' + snap.version : undefined,
-    订单状态: snap ? { paid: '已付款', frozen: '已冻结', closed: '已关闭' }[snap.state] : undefined,
-    可退金额: snap ? money(snap.paid_cents - snap.refunded_cents) : undefined,
-    提议工具: row.proposal ? tools[row.proposal.tool] : undefined,
-    策略判定: row.decision ? verdicts[row.decision.verdict] : undefined,
-    命中规则: row.decision ? explain(row.decision.rule) : undefined,
-    模拟后余额: row.simulation ? money(row.simulation.after_cents) : undefined,
-    审批单: row.approval_id ?? undefined,
-    回执金额: row.receipt ? money(row.receipt.amount_cents) : undefined,
-    已取得核验结果: row.output ? '是' : undefined,
-    重试: row.retries,
-    异常: row.error ? labError(row.error) : undefined,
+    [tr('Run status at event')]: stateName(row.status),
+    [tr('Order version')]: snap ? 'v' + snap.version : undefined,
+    [tr('Order status')]: snap
+      ? { paid: tr('Payment received'), frozen: tr('Frozen'), closed: tr('Closed') }[snap.state]
+      : undefined,
+    [tr('Refundable amount')]: snap ? money(snap.paid_cents - snap.refunded_cents) : undefined,
+    [tr('Proposed tool')]: row.proposal ? tools()[row.proposal.tool] : undefined,
+    [tr('Policy decision')]: row.decision ? verdicts()[row.decision.verdict] : undefined,
+    [tr('Rule')]: row.decision ? explain(row.decision.rule) : undefined,
+    [tr('Projected balance')]: row.simulation ? money(row.simulation.after_cents) : undefined,
+    [tr('Review ID')]: row.approval_id ?? undefined,
+    [tr('Receipt amount')]: row.receipt ? money(row.receipt.amount_cents) : undefined,
+    [tr('Result available')]: row.output ? tr('Yes') : undefined,
+    [tr('Retry')]: row.retries,
+    [tr('Exception')]: row.error ? labError(row.error) : undefined,
   }
 }
 export function changes(before: Summary, after: Summary) {

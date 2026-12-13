@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 // The three switch paths are planned conditions, never execution progress.
 // Four equally sized source rows end at 7/8. Each destination lands at the
 // centre of its row. Non-scaling strokes preserve line weight as text wraps.
@@ -41,10 +42,12 @@ export function PairRoutes() {
         <circle cx="55" cy="44" r="3" />
       </svg>
       <span>
-        基线 <code>v1</code>
+        {tr('Baseline ')}
+        <code>v1</code>
       </span>
       <span>
-        候选 <code>v2</code>
+        {tr('Candidate ')}
+        <code>v2</code>
       </span>
     </span>
   )

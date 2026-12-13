@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { ExperimentGuide } from './Guide'
 import { useState } from 'react'
 import {
@@ -33,40 +34,43 @@ function History() {
   return (
     <>
       <ExperimentGuide
-        label="本地 v1 与 v2 · 隔离执行"
-        title="同一组会话，逐步检查规划与结果"
-        description="从一份历史记录创建两组分支，比较库存不足、超时或执行器失联时的停止原因、输出和执行消耗。"
+        label={tr('Local v1 vs v2 · Isolated')}
+        title={tr('Compare plans and outcomes step by step')}
+        description={tr(
+          'Fork the same history to compare stop reasons, outputs and cost under shortages, timeouts or worker loss.',
+        )}
         steps={[
-          [FileClock, '固定来源', '选择已记录的业务事实'],
-          [Layers3, '成对运行', '最多 8 个场景，16 条分支'],
-          [FlaskConical, '检查差异', '逐项追踪退步与额外调用'],
+          [FileClock, tr('Pin source'), tr('Select recorded observations')],
+          [Layers3, tr('Run in pairs'), tr('Up to 8 scenarios and 16 branches')],
+          [FlaskConical, tr('Inspect differences'), tr('Trace regressions and extra calls per case')],
         ]}
       >
         {create && (
           <a className="btn primary" href={home + '/new'}>
             <Plus size={15} />
-            新建会话评估
+            {tr('New session evaluation')}
           </a>
         )}
         {create && me.mode === 'demo' && (
           <a className="btn" href="#simulation/drill">
-            <FlaskConical size={15} /> 恢复演练
+            <FlaskConical size={15} />
+            {tr(' Recovery drill')}
           </a>
         )}
         <a className="btn" href="#time?kind=session">
           <FileClock size={15} />
-          查看会话历史
+          {tr('View session history')}
         </a>
       </ExperimentGuide>
       <section className="panel ev-archive">
         <header className="panel-head">
           <h2>
             <GitCompareArrows size={17} />
-            评估记录
+            {tr('Evaluation history')}
           </h2>
           <span className="spacer" />
           <a className="text-button" href="#simulation">
-            分支实验室
+            {tr('Branch lab')}
             <ArrowRight size={14} />
           </a>
         </header>
@@ -75,12 +79,16 @@ function History() {
         ) : history.isPending ? (
           <Loading />
         ) : !rows.length ? (
-          <Empty title="还没有会话评估">
-            <p>已有工具会话时可以直接新建评估。首次体验可先发起一笔库存预留，等待审批后进入时间回放。</p>
+          <Empty title={tr('No session evaluations yet')}>
+            <p>
+              {tr(
+                'Create an evaluation from an existing session. To try it, reserve stock and open Time Machine while approval is pending.',
+              )}
+            </p>
             {create && (
               <button className="btn compact" onClick={() => launch()}>
                 <Bot size={15} />
-                运行 Agent
+                {tr('Run agent')}
               </button>
             )}
           </Empty>
@@ -95,15 +103,20 @@ function History() {
                 <small>{shortId(row.id)}</small>
               </div>
               <div>
-                {row.count} 项 · {row.count * 2} 个分支<small>local-v1 → local-v2</small>
+                {counted(row.count, ' items · ')}
+                {counted(row.count * 2, ' branches total')}
+                <small>local-v1 → local-v2</small>
               </div>
               <div>
                 <code>{row.dataset_hash.slice(0, 12)}</code>
-                <small>数据集摘要</small>
+                <small>{tr('Dataset digest')}</small>
               </div>
               <div>
                 {clock(row.created_at, true)}
-                <small>提交人 · {row.submitter}</small>
+                <small>
+                  {tr('Requester · ')}
+                  {row.submitter}
+                </small>
               </div>
               <ChevronRight size={16} />
             </a>
@@ -120,10 +133,16 @@ function BranchCase({ id }: { id: string }) {
   if (item.error) return <ErrorNote error={item.error} retry={() => void item.refetch()} />
   if (!item.data) return <Loading />
   if (item.data.kind !== 'session')
-    return <Callout tone="warn">该分支属于订单任务。请在订单时间回放中制作用例。</Callout>
+    return (
+      <Callout tone="warn">{tr('This is an order branch. Create a case from the order replay.')}</Callout>
+    )
   return (
     <>
-      <Callout>已沿用分支的历史事件和条件。请独立复核预期结果以及需要检查的字段。</Callout>
+      <Callout>
+        {tr(
+          'Restored the historical event and branch conditions. Check the expected outcome and fields independently.',
+        )}
+      </Callout>
       <Composer initial={fromBranch(item.data)} />
     </>
   )
@@ -150,7 +169,8 @@ export default function Experiments() {
   }
   return (
     <Callout tone="warn">
-      评估链接无效，或当前身份不能发起实验。<a href={home}>返回评估记录</a>
+      {tr('Invalid evaluation link or insufficient permission to start an experiment.')}
+      <a href={home}>{tr('Back to evaluations')}</a>
     </Callout>
   )
 }

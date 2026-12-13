@@ -1,3 +1,4 @@
+import { counted, byLocale, tr } from '../i18n'
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -18,11 +19,11 @@ import { Callout, CopyButton, ErrorNote, Json, exportJson, useAction, useWorkspa
 import { controllers, sessions, symbol, title, tone } from './model'
 
 export type LaunchPlan = { data: SessionPreview; key: string }
-const warnings: Record<PreviewWarning, string> = {
-  'runtime.step_limit': '必需工具数超过可用步数。',
-  'runtime.unit_limit': '完成目标所需的最低执行单位超过预算。',
-  'runtime.quantity_limit': '申请数量超出该 Agent 的预留上限，无法写入。',
-}
+const warnings = byLocale<Record<PreviewWarning, string>>(() => ({
+  'runtime.step_limit': tr('Required tools exceed the step limit.'),
+  'runtime.unit_limit': tr('The minimum units required exceed the budget.'),
+  'runtime.quantity_limit': tr("This quantity exceeds the agent's reservation limit. Writes are blocked."),
+}))
 const file = 'blackbox-session'
 
 function snippets(demo: boolean, key: string, hash: string) {
@@ -70,29 +71,33 @@ function Connection({ review }: { review: LaunchPlan }) {
     <div className="plan-connect">
       <div className="plan-heading">
         <div>
-          <b>1. 保存已核对的请求</b>
-          <small>文件包含业务输入。仅在受控环境中使用。</small>
+          <b>{tr('1. Save the reviewed request')}</b>
+          <small>{tr('This file contains business inputs. Use it in a controlled environment.')}</small>
         </div>
         <button type="button" className="btn" onClick={() => exportJson(file, review.data.request)}>
-          <Download size={15} /> 下载请求 JSON
+          <Download size={15} />
+          {tr(' Download request JSON')}
         </button>
       </div>
       <div className="plan-heading">
         <div>
-          <b>2. 配置连接</b>
+          <b>{tr('2. Configure the connection')}</b>
           <small>
-            将环境变量 BB_URL 设为 <code>{location.origin}</code>
-            <CopyButton value={location.origin} label="复制工作区地址" />
+            {tr('Set BB_URL to ')}
+            <code>{location.origin}</code>
+            <CopyButton value={location.origin} label={tr('Copy workspace URL')} />
           </small>
           <small>
-            {demo ? '使用本地演示身份，无需令牌。' : '通过 BB_TOKEN 注入授权的操作员令牌，勿将密钥写入文件。'}
+            {demo
+              ? tr('The local demo identity needs no token.')
+              : tr('Inject an authorized operator token through BB_TOKEN. Keep secrets out of files.')}
           </small>
         </div>
       </div>
       <div className="plan-samples">
         <div className="plan-heading">
-          <b>3. 在文件所在目录执行</b>
-          <div className="segmented" role="group" aria-label="接入方式">
+          <b>{tr("3. Run from the file's directory")}</b>
+          <div className="segmented" role="group" aria-label={tr('Integration method')}>
             {(['CLI', 'Python', 'TypeScript'] as const).map((l) => (
               <button type="button" key={l} aria-pressed={language === l} onClick={() => select(l)}>
                 {l}
@@ -110,16 +115,21 @@ function Connection({ review }: { review: LaunchPlan }) {
                   ? 'blackbox · Shell'
                   : 'blackbox_sdk · Python'}
             </span>
-            <CopyButton key={language} value={examples[language]} label="复制接入示例" />
+            <CopyButton key={language} value={examples[language]} label={tr('Copy example')} />
           </header>
           <pre tabIndex={0}>{examples[language]}</pre>
         </section>
         <small>
-          请先安装相应
-          SDK。示例与当前弹窗使用同一幂等键。仅同一提交人、同一请求可复用，请在工作台与代码中选择一种启动方式。
+          {tr(
+            'Install the corresponding SDK. This example and dialog share an idempotency key for the same requester and request. Start from either the console or code.',
+          )}
         </small>
         {review.data.request.model === 'sdk' && (
-          <Callout>SDK 会话将等待提议。使用原提交凭据读取回合与候选，选择工具并提交原样参数。</Callout>
+          <Callout>
+            {tr(
+              'SDK sessions await proposals. Read the turn and candidates using the original credential, choose a tool and submit its exact arguments.',
+            )}
+          </Callout>
         )}
       </div>
     </div>
@@ -133,8 +143,8 @@ function PlanDetails({ data }: { data: SessionPreview }) {
     <div className="plan-detail">
       <div className="plan-group">
         <div className="plan-heading">
-          <b>工具依赖</b>
-          <small>按依赖排列，实际顺序由规划器选择</small>
+          <b>{tr('Tool dependencies')}</b>
+          <small>{tr('Shown by dependency. The planner chooses the actual order.')}</small>
         </div>
         <ol className="plan-tools">
           {binding.tools.map((tool) => {
@@ -153,18 +163,23 @@ function PlanDetails({ data }: { data: SessionPreview }) {
                   <small>
                     {tool.driver === 'native' ? tool.name : tool.driver.toUpperCase()} · v{tool.version}
                   </small>
-                  {sources.length > 0 && <small>依赖 {sources.map(title).join('、')}</small>}
+                  {sources.length > 0 && (
+                    <small>
+                      {tr('Depends on ')}
+                      {sources.map(title).join(tr(', '))}
+                    </small>
+                  )}
                 </div>
                 <div className="plan-flags">
-                  <small>{tool.units} 单位</small>
+                  <small>{counted(tool.units, ' units')}</small>
                   {ready ? (
-                    <span className="badge green">首轮候选</span>
+                    <span className="badge green">{tr('First choices')}</span>
                   ) : tool.effect === 'write' ? (
-                    <span className="badge amber">需审批</span>
+                    <span className="badge amber">{tr('Approval required')}</span>
                   ) : (
-                    <small>{required.includes(tool.name) ? '必需' : '可选'}</small>
+                    <small>{required.includes(tool.name) ? tr('Required step') : tr('Available')}</small>
                   )}
-                  {ready && !required.includes(tool.name) && <small>可选观察</small>}
+                  {ready && !required.includes(tool.name) && <small>{tr('Optional read')}</small>}
                 </div>
               </li>
             )
@@ -172,7 +187,7 @@ function PlanDetails({ data }: { data: SessionPreview }) {
         </ol>
       </div>
       <div className="plan-group">
-        <b>执行条件</b>
+        <b>{tr('Conditions')}</b>
         <dl className="plan-facts">
           <div>
             <dt>Agent</dt>
@@ -181,42 +196,48 @@ function PlanDetails({ data }: { data: SessionPreview }) {
             </dd>
           </div>
           <div>
-            <dt>规划方式</dt>
-            <dd>{data.remote_model ?? controllers[req.model]}</dd>
+            <dt>{tr('Planner mix')}</dt>
+            <dd>{data.remote_model ?? controllers()[req.model]}</dd>
           </div>
           <div>
-            <dt>预算下限</dt>
+            <dt>{tr('Minimum budget')}</dt>
             <dd>
-              {required.length} 步 · {data.minimum_units} 单位
+              {counted(required.length, ' steps · ')}
+              {counted(data.minimum_units, ' units')}
             </dd>
           </div>
           <div>
-            <dt>有效上限</dt>
+            <dt>{tr('Effective limit')}</dt>
             <dd>
-              {limits.steps} 步 · {limits.units} 单位
+              {counted(limits.steps, ' steps · ')}
+              {counted(limits.units, ' units')}
             </dd>
           </div>
           <div>
-            <dt>有效期</dt>
-            <dd>{limits.seconds} 秒</dd>
+            <dt>{tr('Lifetime')}</dt>
+            <dd>
+              {limits.seconds}
+              {tr(' s')}
+            </dd>
           </div>
           {data.external_writes?.length > 0 && (
             <div>
-              <dt>记录版本</dt>
-              <dd>按读取值核对</dd>
+              <dt>{tr('Record version')}</dt>
+              <dd>{tr('Check against read value')}</dd>
             </div>
           )}
           {req.target === 'inventory.reserve' && (
             <div>
-              <dt>预留数量</dt>
+              <dt>{tr('Quantity to reserve')}</dt>
               <dd>
-                {req.inputs.quantity} / {binding.profile.grant.max_reservation} 件
+                {req.inputs.quantity} / {binding.profile.grant.max_reservation}
+                {tr(' pcs')}
               </dd>
             </div>
           )}
         </dl>
         <div className="plan-intent">
-          <b>提交目标</b>
+          <b>{tr('Requested target')}</b>
           <p>{req.objective}</p>
           <code>{JSON.stringify(req.inputs)}</code>
         </div>
@@ -258,7 +279,7 @@ export function PlanView({
       )
       close()
       location.hash = 'agents/' + session.id
-      notify('已按预检计划启动会话')
+      notify(tr('Session started with the reviewed plan'))
       void refresh()
     })
   }
@@ -270,48 +291,70 @@ export function PlanView({
           <div>
             <h3>
               {title(data.request.target)}{' '}
-              <small>{warns ? '存在限制' : data.requires_approval ? '写入需独立审批' : '仅包含读取'}</small>
+              <small>
+                {warns
+                  ? tr('Constraints found')
+                  : data.requires_approval
+                    ? tr('Write requires independent review')
+                    : tr('Reads only')}
+              </small>
             </h3>
             <div>
-              <Fingerprint size={14} /> 执行指纹{' '}
+              <Fingerprint size={14} />
+              {tr(' Execution fingerprint')}{' '}
               <code title={data.fingerprint}>{data.fingerprint.slice(0, 16)}…</code>
-              <CopyButton label="复制执行指纹" value={data.fingerprint} />
+              <CopyButton label={tr('Copy execution fingerprint')} value={data.fingerprint} />
             </div>
           </div>
           <div className="plan-seal">
-            <CheckCircle2 size={15} /> 已校验授权
+            <CheckCircle2 size={15} />
+            {tr(' Grants checked')}
           </div>
         </div>
         {warns && (
           <Callout tone="warn">
-            {data.warnings.map((w) => warnings[w]).join(' ')} 启动仍会执行前置步骤并可能产生费用。
+            {data.warnings.map((w) => warnings()[w]).join(' ')}
+            {tr(' Starting still runs earlier steps and may incur charges.')}
           </Callout>
         )}
         {!!data.external_writes?.length && (
           <Callout tone="warn">
-            {data.external_writes.join('、')} 将在独立审批后更新外部业务记录。派发后只能核对回执，无法撤回。
+            {data.external_writes.join(tr(', '))}
+            {tr(
+              ' Independent approval allows a live record update. After dispatch, you can only check its receipt. You cannot undo it.',
+            )}
           </Callout>
         )}
         {(data.external_reads.length > 0 || data.remote_model) && (
           <Callout tone="warn">
-            {data.remote_model && <>任务目标、上下文和工具结果将发送至模型 {data.remote_model}。</>}
+            {data.remote_model && (
+              <>
+                {tr('The objective, context and tool results will be sent to model ')}
+                {data.remote_model}
+                {tr('. ')}
+              </>
+            )}
             {!!data.external_reads.length && (
-              <>外部工具可能接收对应参数，包括 {data.external_reads.join('、')}。</>
+              <>
+                {tr('External tools may receive arguments including ')}
+                {data.external_reads.join(tr(', '))}
+                {tr('. ')}
+              </>
             )}
           </Callout>
         )}
-        <div className="plan-tabs" role="group" aria-label="预检详情">
+        <div className="plan-tabs" role="group" aria-label={tr('Preflight details')}>
           <button type="button" onClick={() => change('plan')} aria-pressed={tab === 'plan'}>
             <ListChecks size={16} />
-            执行计划
+            {tr('Execution plan')}
           </button>
           <button type="button" onClick={() => change('json')} aria-pressed={tab === 'json'}>
             <ScanLine size={16} />
-            请求与候选
+            {tr('Request & options')}
           </button>
           <button type="button" onClick={() => change('sdk')} aria-pressed={tab === 'sdk'}>
             <Code2 size={16} />
-            SDK 接入
+            {tr('SDK integration')}
             <ChevronRight size={13} />
           </button>
         </div>
@@ -319,15 +362,17 @@ export function PlanView({
           <>
             <PlanDetails data={data} />
             <small>
-              下限仅计算必需工具，可选观察会额外消耗单位。预检不保证库存、队列容量和审批结果，启动时会重新校验。
+              {tr(
+                'The minimum covers required tools only. Optional reads cost extra units. Stock, capacity and approval are checked again at launch or execution.',
+              )}
             </small>
           </>
         ) : tab === 'json' ? (
           <>
-            <Json label="实际提交请求" value={data.request} />
-            <Json label="可用首轮候选" value={data.candidates} />
+            <Json label={tr('Submission payload')} value={data.request} />
+            <Json label={tr('First-turn options')} value={data.candidates} />
             <details>
-              <summary>完整工具绑定与路由摘要</summary>
+              <summary>{tr('Full tool bindings and route digest')}</summary>
               <Json value={data.binding} />
             </details>
           </>
@@ -338,7 +383,8 @@ export function PlanView({
       <footer className="modal-actions plan-actions">
         {error != null && <ErrorNote error={error} />}
         <button type="button" className="btn" onClick={edit} disabled={busy}>
-          <ArrowLeft size={15} /> 返回编辑
+          <ArrowLeft size={15} />
+          {tr(' Back to edit')}
         </button>
         <button
           type="button"
@@ -346,7 +392,7 @@ export function PlanView({
           onClick={submit}
           disabled={board.policy.suspended || busy || blocked}
         >
-          {warns ? '仍按预检启动' : '按预检启动'}
+          {warns ? tr('Launch anyway') : tr('Launch reviewed plan')}
           <ArrowRight size={15} />
         </button>
       </footer>

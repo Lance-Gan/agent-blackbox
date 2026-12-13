@@ -1,0 +1,131 @@
+.language-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--ink);
+  background: transparent;
+  white-space: nowrap;
+}
+.language-button:hover {
+  background: var(--hover);
+}
+.login-entry > .language-button {
+  align-self: flex-end;
+}
+@media (max-width: 1160px) {
+  .top-actions .language-button {
+    width: 32px;
+    padding: 0;
+  }
+  .top-actions .language-button span {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .top-actions .language-button {
+    display: none;
+  }
+}
+
+.metric-short {
+  display: none;
+}
+:lang(en).summary-label small {
+  display: none;
+}
+@media (max-width: 750px) {
+  .metric-long {
+    display: none;
+  }
+  .metric-short {
+    display: inline;
+  }
+}
+:lang(en).drill-units > div {
+  grid-template-columns: 84px minmax(0, 1fr) 60px;
+}
+:lang(en).sl-list-head > span:first-child {
+  font-size: 11px;
+  letter-spacing: 0;
+}
+:lang(en).rt-world .rt-node > span b[data-native],
+:lang(en).rt-world.condensed .rt-node > span b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.12;
+}
+@media (max-width: 440px) {
+  :lang(en).tool-tabs {
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  :lang(en).tool-tabs button {
+    font-size: 12px;
+  }
+  :lang(en).ops-measures small {
+    white-space: normal;
+  }
+}
+
+/* Report headings and their actions need separate rows on compact screens. */
+:lang(en).ev-audit .ev-row > span {
+  width: clamp(82px, 18vw, 152px);
+}
+@media (max-width: 720px) {
+  :lang(en):is(.ev-report-tools, .dc-top) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  :lang(en):is(.ev-report-tools, .dc-top) > :is(a.text-button, h2) {
+    flex: 1 0 auto;
+  }
+  :lang(en):is(.ev-report-tools, .dc-top) > .btn {
+    flex: 1 1 28%;
+    min-width: 0;
+    padding-inline: 3px;
+    font-size: 12px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+  }
+  :lang(en).runs-table .table-title b {
+    display: flex;
+    gap: 2px 5px;
+    align-items: center;
+    flex-wrap: wrap;
+    line-height: 1.4;
+  }
+  :lang(en).runs-table .table-title em {
+    margin-left: 0;
+  }
+}
+@media (max-width: 436px) {
+  :lang(en):is(.ev-report-tools, .dc-top) .btn svg {
+    display: none;
+  }
+  :lang(en):is(.ev-report-tools, .dc-top) > h2 {
+    flex-basis: 100%;
+    margin: 0;
+    border: none;
+    padding: 0;
+    font-size: 17px;
+  }
+  :lang(en).ev-audit .ev-row {
+    flex-wrap: wrap;
+  }
+  :lang(en).ev-audit .ev-row > span {
+    width: 100%;
+  }
+  :lang(en).ev-audit .ev-row > code {
+    flex: 1;
+    min-width: 0;
+  }
+}

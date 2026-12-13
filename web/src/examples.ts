@@ -1,3 +1,4 @@
+import { phrase } from './i18n'
 // Keep the self-hosted quick start read-only. Never interpolate live credentials.
 export function examples(origin: string, demo: boolean) {
   const base = JSON.stringify(origin)
@@ -33,11 +34,10 @@ console.log((await client.wait(run.id)).status)`
     demo ? "-H 'X-Blackbox-Client: console'" : '-H "Authorization: Bearer $BB_TOKEN"',
     "-d '" + JSON.stringify({ intent }) + "'",
   ].join(' ' + String.fromCharCode(92) + '\n  ')
-  const mcp = `# 使用已安装的 agent-blackbox-sdk[mcp]
-# 从密钥管理系统注入绑定单个 Agent 的操作员令牌
-export BB_URL=${base}
-export BB_MCP_ALLOW_REFUNDS=0
-blackbox-mcp`
+  const mcp = phrase(
+    '# Requires agent-blackbox-sdk[mcp]\n# Inject a single-agent operator token from your secret manager\nexport BB_URL={0}\nexport BB_MCP_ALLOW_REFUNDS=0\nblackbox-mcp',
+    base,
+  )
   return [
     { label: 'Python SDK', code: python },
     { label: 'TypeScript', code: typescript },

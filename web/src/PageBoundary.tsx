@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { Component, type ReactNode } from 'react'
 import { FileWarning, RefreshCw } from 'lucide-react'
 import { hasBearer } from './api'
@@ -16,28 +17,28 @@ export class PageBoundary extends Component<{ children: ReactNode; close?: () =>
     const recovery = (
       <div className="empty" role="alert">
         <FileWarning size={30} />
-        <strong>此视图暂时无法显示</strong>
-        <p>请检查连接，或重新加载最新版本。已提交的任务仍可在运行记录中查看。</p>
-        {hasBearer() && <p>重新加载后需要再次输入访问令牌。</p>}
+        <strong>{tr('This view is unavailable')}</strong>
+        <p>{tr('Check your connection or reload the page. Run history still lists submitted tasks.')}</p>
+        {hasBearer() && <p>{tr('You will need to re-enter your token after reloading.')}</p>}
         <div className="button-row">
           {close ? (
             <button type="button" className="btn" onClick={close}>
-              返回工作台
+              {tr('Back to workspace')}
             </button>
           ) : (
             <a href="#runs" className="btn">
-              查看运行记录
+              {tr('Open run history')}
             </a>
           )}
           <button type="button" className="btn primary" onClick={() => window.location.reload()}>
             <RefreshCw size={15} />
-            重新加载页面
+            {tr('Reload page')}
           </button>
         </div>
       </div>
     )
     return close ? (
-      <Modal title="打开会话失败" onClose={close}>
+      <Modal title={tr('Could not open session')} onClose={close}>
         {recovery}
       </Modal>
     ) : (

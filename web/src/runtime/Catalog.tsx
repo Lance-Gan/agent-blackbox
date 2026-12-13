@@ -1,3 +1,5 @@
+import { stockLabel, toolDescription } from '../i18n/native'
+import { counted, tr } from '../i18n'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -25,7 +27,7 @@ function constraints(port: Port) {
   if (port.minimum != null && port.maximum != null) return port.minimum + ' – ' + port.maximum
   if (port.minimum != null) return '≥ ' + port.minimum
   if (port.maximum != null) return '≤ ' + port.maximum
-  return port.kind === 'string' ? '1 – 240 字符' : '必填'
+  return port.kind === 'string' ? tr('1–240 characters') : tr('Required')
 }
 
 function ContractPanel({
@@ -65,7 +67,7 @@ function ContractPanel({
           </h2>
           <span className="copy-label">
             {alias ? <code>{manifest.name}</code> : <span className="badge gray">v{manifest.version}</span>}
-            <CopyButton value={manifest.name} label="复制工具名称" />
+            <CopyButton value={manifest.name} label={tr('Copy tool name')} />
           </span>
         </div>
         <span className="spacer" />
@@ -75,57 +77,64 @@ function ContractPanel({
             disabled={!grants.length || catalog.suspended}
             onClick={() => launch(grants[0]?.agent, manifest.name)}
           >
-            使用此工具
+            {tr('Use this tool')}
             <ArrowUpRight size={15} />
           </button>
         )}
       </div>
-      <p className="tool-description">{manifest.description}</p>
+      <p className="tool-description">{toolDescription(manifest)}</p>
       <div className="tool-strip">
         <div>
-          <small>执行位置</small>
+          <small>{tr('Executed by')}</small>
           <b>
             {
               {
-                native: '内置执行器',
-                https: 'HTTPS 网关',
-                mcp: 'MCP · 结构化只读',
-                'https-action': 'HTTPS · 受控变更',
+                native: tr('Built-in worker'),
+                https: tr('HTTPS gateway'),
+                mcp: tr('MCP · Structured read'),
+                'https-action': tr('HTTPS · Controlled change'),
               }[manifest.driver]
             }
           </b>
         </div>
         <div>
-          <small>业务影响</small>
-          <b>{manifest.effect === 'write' ? '写入 · 人工审批' : '只读'}</b>
+          <small>{tr('Business impact')}</small>
+          <b>{manifest.effect === 'write' ? tr('Write · Review') : tr('Read only')}</b>
         </div>
         <div>
-          <small>单次消耗</small>
-          <b>{manifest.units} 单位</b>
+          <small>{tr('Units per call')}</small>
+          <b>{counted(manifest.units, ' units')}</b>
         </div>
         <div>
-          <small>依赖合计</small>
-          <b>{plan.valid ? plan.units + ' 单位' : '依赖缺失'}</b>
+          <small>{tr('Dependency total')}</small>
+          <b>{plan.valid ? counted(plan.units, ' units') : tr('Missing dependency')}</b>
         </div>
       </div>
       <Bindings tool={manifest} tools={catalog.tools.map((t) => t.manifest)} follow={follow} />
       <div className="tool-contract">
-        <div className="tool-tabs" role="group" aria-label="查看工具字段">
+        <div className="tool-tabs" role="group" aria-label={tr('View tool fields')}>
           {(['inputs', 'outputs', 'json'] as const).map((key) => (
             <button key={key} aria-pressed={tab === key} onClick={() => change(key)}>
-              {key === 'inputs' ? '输入字段' : key === 'outputs' ? '输出字段' : 'JSON Schema'}
+              {key === 'inputs'
+                ? tr('Input fields')
+                : key === 'outputs'
+                  ? tr('Output fields')
+                  : 'JSON Schema'}
             </button>
           ))}
         </div>
         {tab === 'json' ? (
-          <Json label="工具契约" value={{ input: item.input_schema, output: item.output_schema }} />
+          <Json
+            label={tr('Tool contract')}
+            value={{ input: item.input_schema, output: item.output_schema }}
+          />
         ) : (
           <div className="port-list">
             {Object.entries(manifest[tab]).map(([key, port]) => (
               <div key={key}>
                 <span>
                   <code>{key}</code>
-                  {manifest.driver === 'native' && fields[key] && <small>{fields[key]}</small>}
+                  {manifest.driver === 'native' && fields()[key] && <small>{fields()[key]}</small>}
                 </span>
                 <span>
                   <b>{port.kind}</b>
@@ -140,16 +149,18 @@ function ContractPanel({
                     <ArrowUpRight size={13} />
                   </a>
                 ) : (
-                  <span className="muted">{tab === 'inputs' ? '授权输入' : '工具返回'}</span>
+                  <span className="muted">
+                    {tab === 'inputs' ? tr('Authorized input') : tr('Returned by tool')}
+                  </span>
                 )}
               </div>
             ))}
-            {!Object.keys(manifest[tab]).length && <Empty title="这个工具无需参数" />}
+            {!Object.keys(manifest[tab]).length && <Empty title={tr('No arguments required')} />}
           </div>
         )}
         <h3>
           <ShieldCheck size={16} />
-          可调用的 Agent
+          {tr('Authorized agents')}
         </h3>
         <div className="grant-pills">
           {grants.map((p) => (
@@ -158,12 +169,13 @@ function ContractPanel({
               <ArrowUpRight size={12} />
             </a>
           ))}
-          {!grants.length && <small>当前没有生效的调用授权</small>}
+          {!grants.length && <small>{tr('No active grant for this tool')}</small>}
         </div>
         <div className="tool-digest">
           <LockKeyhole size={14} />
-          清单指纹 <code>{item.fingerprint}</code>
-          <CopyButton label="复制清单指纹" value={item.fingerprint} />
+          {tr('Manifest fingerprint ')}
+          <code>{item.fingerprint}</code>
+          <CopyButton label={tr('Copy manifest fingerprint')} value={item.fingerprint} />
         </div>
       </div>
     </section>
@@ -176,7 +188,14 @@ function ToolList({ catalog, id }: { catalog: RuntimeCatalog; id?: string }) {
   const options = catalog.tools.filter(
     ({ manifest: m }) =>
       (filter === 'all' || filter === m.effect) &&
-      [title(m.name), m.name, m.description, ...Object.keys(m.inputs), ...Object.keys(m.outputs)]
+      [
+        title(m.name),
+        m.name,
+        m.description,
+        toolDescription(m),
+        ...Object.keys(m.inputs),
+        ...Object.keys(m.outputs),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -196,16 +215,16 @@ function ToolList({ catalog, id }: { catalog: RuntimeCatalog; id?: string }) {
               <input
                 type="search"
                 value={search}
-                placeholder="搜索工具或字段"
-                aria-label="搜索工具或字段"
+                placeholder={tr('Search tools or fields')}
+                aria-label={tr('Search tools or fields')}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <div className="segmented" role="group" aria-label="工具影响筛选">
+            <div className="segmented" role="group" aria-label={tr('Filter by tool effect')}>
               {[
-                ['all', '全部'],
-                ['read', '只读'],
-                ['write', '写入'],
+                ['all', tr('All')],
+                ['read', tr('Read only')],
+                ['write', tr('Write')],
               ].map(([key, label]) => (
                 <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
                   {label}
@@ -233,16 +252,17 @@ function ToolList({ catalog, id }: { catalog: RuntimeCatalog; id?: string }) {
                   {title(m.name) !== m.name && <code>{m.name}</code>}
                 </div>
                 <span className="spacer" />
-                {m.effect === 'write' && <span className="badge amber">写入</span>}
+                {m.effect === 'write' && <span className="badge amber">{tr('Write')}</span>}
                 <ChevronRight size={15} />
               </a>
             )
           })}
-          {!options.length && <Empty title="没有匹配的工具" />}
+          {!options.length && <Empty title={tr('No matching tools')} />}
           <footer>
             <PlugZap size={15} />
-            {catalog.tools.filter((m) => m.manifest.driver !== 'native').length} 个外部工具 · {options.length}{' '}
-            个可见
+            {catalog.tools.filter((m) => m.manifest.driver !== 'native').length}
+            {tr(' external tools · ')}
+            {options.length} {tr(' visible')}
           </footer>
         </section>
         {selected ? (
@@ -254,14 +274,16 @@ function ToolList({ catalog, id }: { catalog: RuntimeCatalog; id?: string }) {
           />
         ) : (
           <section className="panel">
-            <Empty title="调整筛选条件以查看工具契约" />
+            <Empty title={tr('Adjust filters to inspect a tool contract')} />
           </section>
         )}
       </div>
       <Callout>
-        外部只读工具由部署方声明。退款使用独立的交易网关、累计额度和回执核对。
+        {tr(
+          'Deployment owners register external read-only tools. Refunds use a dedicated transaction gateway, cumulative limits and receipt verification.',
+        )}
         <a className="text-button" href="#settings">
-          查看接入设置
+          {tr('Open connection settings')}
           <ArrowRight size={14} />
         </a>
       </Callout>
@@ -276,17 +298,17 @@ function StockLedger() {
       <header className="panel-head wrap">
         <h2>
           <Boxes size={17} />
-          工作区库存
+          {tr('Workspace inventory')}
         </h2>
         <span className="spacer" />
-        <small>已提交的预留实时反映在可用量中</small>
+        <small>{tr('Available stock reflects committed reservations')}</small>
       </header>
       {stock.error ? (
         <ErrorNote error={stock.error} />
       ) : !stock.data ? (
         <Loading />
       ) : !stock.data.length ? (
-        <Empty title="当前租户没有本地库存" />
+        <Empty title={tr('No local inventory for this tenant')} />
       ) : (
         stock.data.map((item) => (
           <article className="stock-row" key={item.sku}>
@@ -294,33 +316,36 @@ function StockLedger() {
               <Boxes size={21} />
             </span>
             <div>
-              <b>{item.name}</b>
+              <b>{stockLabel(item)}</b>
               <code>{item.sku}</code>
             </div>
             <div>
-              <small>发货仓</small>
+              <small>{tr('Warehouse')}</small>
               <b>{item.warehouse}</b>
             </div>
             <div>
-              <small>单件重量</small>
+              <small>{tr('Unit weight')}</small>
               <b>{item.weight_grams} g</b>
             </div>
             <div>
-              <small>库存版本</small>
+              <small>{tr('Stock version')}</small>
               <b>v{item.version}</b>
             </div>
             <div>
-              <small>可用量</small>
-              <strong>{item.available} 件</strong>
+              <small>{tr('Available stock')}</small>
+              <strong>
+                {item.available}
+                {tr(' pcs')}
+              </strong>
             </div>
             <span className={'badge ' + (item.available ? 'green' : 'amber')}>
               {item.available ? (
                 <>
                   <Check size={13} />
-                  有货
+                  {tr('In stock')}
                 </>
               ) : (
-                '缺货'
+                tr('Out of stock')
               )}
             </span>
           </article>
@@ -338,24 +363,25 @@ export default function Catalog({ id }: { id?: string }) {
   return (
     <>
       <div className="section-toolbar">
-        <div className="runtime-links" role="navigation" aria-label="工具中心视图">
+        <div className="runtime-links" role="navigation" aria-label={tr('Tool catalog view')}>
           <a href="#tools" aria-current={!view ? 'page' : undefined}>
             <Braces size={16} />
-            工具目录 <span>{data.tools.length}</span>
+            {tr('Catalog ')}
+            <span>{data.tools.length}</span>
           </a>
           <a href="#tools?tab=agents" aria-current={view === 'agents' ? 'page' : undefined}>
             <ShieldCheck size={16} />
-            Agent 授权
+            {tr('Agent grants')}
           </a>
           <a href="#tools?tab=inventory" aria-current={view === 'inventory' ? 'page' : undefined}>
             <ClipboardList size={16} />
-            库存账本
+            {tr('Inventory ledger')}
           </a>
         </div>
         <span className="spacer" />
         <button className="btn compact" onClick={() => exportJson('tool-catalog', data)}>
           <FileDown size={15} />
-          导出工具清单
+          {tr('Export tool manifest')}
         </button>
       </div>
       {view === 'agents' ? (

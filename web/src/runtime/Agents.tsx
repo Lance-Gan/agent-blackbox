@@ -1,3 +1,5 @@
+import { toolDescription } from '../i18n/native'
+import { counted, byLocale, tr } from '../i18n'
 import { useRecordAddress } from '../monitoring/recordAddress'
 import { useState } from 'react'
 import { DispatchStatus, isRecordChange } from './RecordChange'
@@ -62,28 +64,28 @@ import {
   formatValue,
 } from './model'
 
-const states: Record<SessionStatus, string> = {
-  queued: statuses.queued,
-  running: statuses.running,
-  retrying: statuses.retrying,
-  awaiting_input: '等待提议',
-  awaiting_approval: statuses.awaiting_approval,
-  needs_reconciliation: statuses.needs_reconciliation,
-  succeeded: statuses.succeeded,
-  blocked: statuses.blocked,
-  failed: statuses.failed,
-  rejected: statuses.rejected,
-  expired: statuses.expired,
-  cancelled: statuses.cancelled,
-}
-const stepName = {
-  plan: '制定提议',
-  invoke: '读取工具',
-  approval: '人工审批',
-  apply: '事务提交',
-  verify: '核对结果',
-  done: '结束',
-}
+const states = byLocale<Record<SessionStatus, string>>(() => ({
+  queued: statuses().queued,
+  running: statuses().running,
+  retrying: statuses().retrying,
+  awaiting_input: tr('Awaiting proposal'),
+  awaiting_approval: statuses().awaiting_approval,
+  needs_reconciliation: statuses().needs_reconciliation,
+  succeeded: statuses().succeeded,
+  blocked: statuses().blocked,
+  failed: statuses().failed,
+  rejected: statuses().rejected,
+  expired: statuses().expired,
+  cancelled: statuses().cancelled,
+}))
+const stepName = byLocale(() => ({
+  plan: tr('Propose'),
+  invoke: tr('Read tools'),
+  approval: tr('Human review'),
+  apply: tr('Commit'),
+  verify: tr('Verify result fields'),
+  done: tr('Finish'),
+}))
 
 function SessionList({ standalone = false }: { standalone?: boolean }) {
   const { launch, me, board } = useWorkspace()
@@ -92,11 +94,11 @@ function SessionList({ standalone = false }: { standalone?: boolean }) {
     const input = initial.get(name) ?? ''
     return Object.hasOwn(options, input) ? input : ''
   }
-  const [status, setStatus] = useState(() => fromQuery('status', states))
+  const [status, setStatus] = useState(() => fromQuery('status', states()))
   const [agent, setAgent] = useState(initial.get('agent') ?? '')
   const [env, setEnv] = useState(() => fromQuery('sandbox', { true: 1, false: 1 }))
   const [target, setTarget] = useState(initial.get('target') ?? '')
-  const [model, setModel] = useState(() => fromQuery('model', controllers))
+  const [model, setModel] = useState(() => fromQuery('model', controllers()))
   const [period, setPeriod] = useState(() => periodFrom(initial))
   const [text, search] = useState('')
   const [history, page] = useState<RunCursor[]>([])
@@ -144,7 +146,7 @@ function SessionList({ standalone = false }: { standalone?: boolean }) {
       <header className="panel-head wrap">
         <h2>
           <History size={17} />
-          会话记录
+          {tr('Session history')}
         </h2>
         <span className="spacer" />
         <div className="search-field">
@@ -152,49 +154,69 @@ function SessionList({ standalone = false }: { standalone?: boolean }) {
           <input
             type="search"
             maxLength={128}
-            aria-label="搜索会话记录"
-            placeholder="目标、会话、SKU 或提交人"
+            aria-label={tr('Search session history')}
+            placeholder={tr('Target, session, SKU or requester')}
             value={text}
             onChange={(e) => change(search, e.target.value)}
           />
         </div>
         {active && (
           <button className="text-button" onClick={clear}>
-            清除筛选
+            {tr('Clear filters')}
           </button>
         )}
       </header>
       <div className="rt-filters">
-        <select aria-label="会话环境" value={env} onChange={(e) => change(setEnv, e.target.value)}>
-          <option value="">全部环境</option>
-          <option value="false">业务会话</option>
-          <option value="true">沙箱会话</option>
+        <select
+          aria-label={tr('Session environment')}
+          value={env}
+          onChange={(e) => change(setEnv, e.target.value)}
+        >
+          <option value="">{tr('Any environment')}</option>
+          <option value="false">{tr('Live sessions')}</option>
+          <option value="true">{tr('Sandbox sessions')}</option>
         </select>
-        <select aria-label="筛选 Agent" value={agent} onChange={(e) => change(setAgent, e.target.value)}>
-          <option value="">全部 Agent</option>
+        <select
+          aria-label={tr('Filter by agent')}
+          value={agent}
+          onChange={(e) => change(setAgent, e.target.value)}
+        >
+          <option value="">{tr('All agents')}</option>
           {[...agents].map((value) => (
             <option key={value}>{value}</option>
           ))}
         </select>
-        <select aria-label="筛选目标工具" value={target} onChange={(e) => change(setTarget, e.target.value)}>
-          <option value="">全部工具</option>
+        <select
+          aria-label={tr('Filter target tool')}
+          value={target}
+          onChange={(e) => change(setTarget, e.target.value)}
+        >
+          <option value="">{tr('All tools')}</option>
           {[...known].map((value) => (
             <option key={value} value={value}>
               {title(value)}
             </option>
           ))}
         </select>
-        <select aria-label="筛选规划方式" value={model} onChange={(e) => change(setModel, e.target.value)}>
-          <option value="">全部规划方式</option>
-          {Object.entries(controllers).map(([value, name]) => (
+        <select
+          aria-label={tr('Filter planner')}
+          value={model}
+          onChange={(e) => change(setModel, e.target.value)}
+        >
+          <option value="">{tr('All planners')}</option>
+          {Object.entries(controllers()).map(([value, name]) => (
             <option value={value} key={value}>
               {name}
             </option>
           ))}
         </select>
-        <select aria-label="会话状态" value={status} onChange={(e) => change(setStatus, e.target.value)}>
-          <option value="">全部状态</option>
-          {Object.entries(states).map(([value, name]) => (
+        <select
+          aria-label={tr('Session status')}
+          value={status}
+          onChange={(e) => change(setStatus, e.target.value)}
+        >
+          <option value="">{tr('Any status')}</option>
+          {Object.entries(states()).map(([value, name]) => (
             <option value={value} key={value}>
               {name}
             </option>
@@ -215,26 +237,28 @@ function SessionList({ standalone = false }: { standalone?: boolean }) {
       ) : !list.data ? (
         <Loading />
       ) : rows.length === 0 ? (
-        <Empty title={active || history.length ? '没有符合筛选条件的会话' : '暂无执行记录'}>
+        <Empty
+          title={active || history.length ? tr('No sessions match these filters') : tr('No executions yet')}
+        >
           {!active && !history.length && canSubmit(me.role) && (
             <button className="btn" disabled={board.policy.suspended} onClick={() => launch()}>
-              发起会话
+              {tr('Start session')}
             </button>
           )}
           {active && (
             <button className="btn compact" onClick={clear}>
-              显示所有会话
+              {tr('Show all sessions')}
             </button>
           )}
         </Empty>
       ) : (
         <>
           <div className="rt-table-head">
-            <span>目标与会话</span>
-            <span>Agent / 规划方式</span>
-            <span>进度 / 消耗</span>
-            <span>状态</span>
-            <span>发起时间</span>
+            <span>{tr('Target & session')}</span>
+            <span>{tr('Agent / planner')}</span>
+            <span>{tr('Progress / usage')}</span>
+            <span>{tr('Status')}</span>
+            <span>{tr('Submitted')}</span>
           </div>
           {rows.map((row) => {
             const Icon = symbol(row.target)
@@ -247,18 +271,18 @@ function SessionList({ standalone = false }: { standalone?: boolean }) {
                   <div>
                     <b>
                       {title(row.target)}
-                      {row.sandbox && <span className="badge violet">模拟</span>}
+                      {row.sandbox && <span className="badge violet">{tr('Simulate')}</span>}
                     </b>
                     <code>{shortId(row.id)}</code>
                   </div>
                 </div>
                 <div>
                   <b>{row.agent}</b>
-                  <small>{controllers[row.model]}</small>
+                  <small>{controllers()[row.model]}</small>
                 </div>
                 <div>
-                  <b>{row.count} 次调用</b>
-                  <small>{row.spent} 单位</small>
+                  <b>{counted(row.count, ' calls')}</b>
+                  <small>{counted(row.spent, ' units')}</small>
                 </div>
                 <SessionBadge status={row.status} />
                 <div>
@@ -294,25 +318,29 @@ function Overview() {
   return (
     <>
       <div className="section-toolbar rt-hub-heading">
-        <h2>运行入口</h2>
-        <span className="badge gray">近 24 小时 · {board.session_count} 次会话</span>
+        <h2>{tr('Start an agent')}</h2>
+        <span className="badge gray">
+          {tr('Last 24h · ')}
+          {counted(board.session_count, ' sessions total')}
+        </span>
         <span className="spacer" />
         {me.mode === 'demo' && canSubmit(me.role) && (
           <a href="#simulation/drill" className="btn compact">
-            <Orbit size={15} /> 恢复演练
+            <Orbit size={15} />
+            {tr(' Recovery drill')}
           </a>
         )}
         <a href="#operations/sessions" className="btn compact">
           <ChartNoAxesCombined size={15} />
-          会话洞察
+          {tr('Session insights')}
         </a>
         <a href="#tools" className="btn compact">
           <Blocks size={15} />
-          工具目录
+          {tr('Browse tools')}
         </a>
         <a href="#tools?tab=agents" className="btn compact">
           <KeyRound size={15} />
-          管理授权
+          {tr('Manage grants')}
         </a>
       </div>
       {catalog.error ? (
@@ -321,18 +349,18 @@ function Overview() {
         <Loading />
       ) : profiles.length === 0 ? (
         <section className="panel">
-          <Empty title="尚未启用 Agent 授权">
+          <Empty title={tr('No agent grants enabled')}>
             <a href="#tools?tab=agents" className="btn compact">
-              配置工具和执行预算
+              {tr('Set tools and budget')}
             </a>
           </Empty>
         </section>
       ) : (
         <div className="rt-profiles">
           <div className="rt-profile-index" aria-hidden>
-            <span>Agent 与授权</span>
-            <span>可调用工具</span>
-            <span>执行上限</span>
+            <span>{tr('Agents & grants')}</span>
+            <span>{tr('Granted tools')}</span>
+            <span>{tr('Execution limits')}</span>
           </div>
           {profiles.slice(0, 3).map((p) => {
             const change = Object.keys(p.grant.action_pins ?? {})[0]
@@ -355,15 +383,21 @@ function Overview() {
                     <h3>{p.agent}</h3>
                     <small>
                       {change
-                        ? '外部变更 · 需独立审批'
+                        ? tr('External change · Independent review')
                         : write
-                          ? '独立审批 · 单次最多 ' + p.grant.max_reservation + ' 件'
-                          : '只读权限'}{' '}
-                      · {p.grant.tools.length} 个工具
+                          ? tr('Independent review · Per action up to ') +
+                            p.grant.max_reservation +
+                            tr(' pcs')
+                          : tr('Read-only access')}{' '}
+                      · {counted(p.grant.tools.length, ' tools')}
                     </small>
                   </div>
                   <span className="spacer" />
-                  <a href="#tools?tab=agents" aria-label={'查看授权 ' + p.agent} className="icon-button">
+                  <a
+                    href="#tools?tab=agents"
+                    aria-label={tr('View grant ') + p.agent}
+                    className="icon-button"
+                  >
                     <SlidersHorizontal size={16} />
                   </a>
                 </header>
@@ -385,18 +419,21 @@ function Overview() {
                 <footer>
                   <Gauge size={15} />
                   <span>
-                    {p.grant.max_steps} 步 · {p.grant.max_units} 单位 · {p.grant.timeout_seconds} 秒
+                    {counted(p.grant.max_steps, ' steps · ')}
+                    {counted(p.grant.max_units, ' units · ')}
+                    {p.grant.timeout_seconds}
+                    {tr(' s')}
                   </span>
                   <span className="spacer" />
                   {canSubmit(me.role) && (
                     <button
                       className="btn compact primary"
-                      aria-label={'运行 ' + p.agent}
+                      aria-label={tr('Run ') + p.agent}
                       disabled={catalog.data.suspended}
                       onClick={() => launch(p.agent, target)}
                     >
                       <Play size={14} />
-                      运行
+                      {tr('Run')}
                     </button>
                   )}
                 </footer>
@@ -407,13 +444,17 @@ function Overview() {
       )}
       {profiles.length > 3 && (
         <a className="text-button" href="#tools?tab=agents">
-          查看全部 {profiles.length} 个已启用 Agent <ArrowRight size={15} />
+          {tr('View all ')}
+          {profiles.length}
+          {tr(' enabled agents ')}
+          <ArrowRight size={15} />
         </a>
       )}
       {!!board.session_pending && (
         <a href="#approvals" className="alert warn">
           <ShieldCheck size={17} />
-          {board.session_pending} 次工具写入正在等待独立审批
+          {board.session_pending}
+          {tr(' writes awaiting independent review')}
           <span className="spacer" />
           <ArrowRight size={16} />
         </a>
@@ -442,9 +483,9 @@ export function ToolPanel({ row, selected }: { row: AgentSession; selected: stri
         </h2>
         <span className="badge gray">v{tool.version}</span>
         <span className="spacer" />
-        <div className="segmented" role="group" aria-label="查看节点信息">
+        <div className="segmented" role="group" aria-label={tr('Inspect node')}>
           <button aria-pressed={tab === 'evidence'} onClick={() => change('evidence')}>
-            调用详情
+            {tr('Call details')}
           </button>
           <button aria-pressed={tab === 'json'} onClick={() => change('json')}>
             JSON
@@ -454,19 +495,19 @@ export function ToolPanel({ row, selected }: { row: AgentSession; selected: stri
       {tab === 'json' ? (
         <div className="rt-pad">
           <Json
-            label="绑定清单与本次观察"
+            label={tr('Bound manifest & observations')}
             value={{ manifest: tool, call: proposal ?? null, candidate: candidate ?? null }}
           />
         </div>
       ) : (
         <div className="rt-pad">
-          <p className="rt-why">{proposal?.rationale ?? tool.description}</p>
+          <p className="rt-why">{proposal?.rationale ?? toolDescription(tool)}</p>
           <div className="rt-io">
             <div>
               <h3>
-                {proposal ? '已绑定输入' : candidate ? '候选参数' : '输入来源'}
+                {proposal ? tr('Bound inputs') : candidate ? tr('Candidate arguments') : tr('Input source')}
                 <span className="spacer" />
-                <span>{tool.units} 单位</span>
+                <span>{counted(tool.units, ' units')}</span>
               </h3>
               {Object.entries(tool.inputs).map(([name, port]) => {
                 const value =
@@ -477,24 +518,24 @@ export function ToolPanel({ row, selected }: { row: AgentSession; selected: stri
                 return (
                   <div key={name}>
                     <span>
-                      {tool.driver === 'native' ? (fields[name] ?? name) : name}
-                      <small>{port.source ? title(port.source) : '任务输入'}</small>
+                      {tool.driver === 'native' ? (fields()[name] ?? name) : name}
+                      <small>{port.source ? title(port.source) : tr('Task input')}</small>
                     </span>
                     <b>
                       {value != null
                         ? tool.driver === 'native'
                           ? formatValue(name, value)
                           : String(value)
-                        : '待获取'}
+                        : tr('Not yet read')}
                     </b>
                   </div>
                 )
               })}
-              {!Object.keys(tool.inputs).length && <small>无需输入字段</small>}
+              {!Object.keys(tool.inputs).length && <small>{tr('No input fields needed')}</small>}
             </div>
             <div>
               <h3>
-                工具输出
+                {tr('Tool output')}
                 <span className="spacer" />
                 {call && <span>{duration(call.finished_at - call.created_at)}</span>}
               </h3>
@@ -503,23 +544,25 @@ export function ToolPanel({ row, selected }: { row: AgentSession; selected: stri
               ) : (
                 <p>
                   {pending && row.status === 'needs_reconciliation'
-                    ? '业务结果尚未确认，请核对原操作回执。'
+                    ? tr('Business outcome unknown. Check the original receipt.')
                     : pending && row.error === 'runtime.action_declined'
-                      ? '业务系统已明确拒绝本次变更。'
+                      ? tr('The external system explicitly rejected this change.')
                       : pending && row.status === 'awaiting_approval'
-                        ? '审批通过并复核后才会写入。'
+                        ? tr('Writes require approval and revalidation.')
                         : activeSession(row.status)
-                          ? '等待调用结果。'
-                          : '此节点没有完成调用。'}
+                          ? tr('Waiting for the tool result.')
+                          : tr('This node did not complete a call.')}
                 </p>
               )}
             </div>
           </div>
           {proposal?.usage && (
             <p className="rt-model">
-              {proposal.usage.model} · 输入 {proposal.usage.input_tokens ?? '—'} tokens · 输出{' '}
-              {proposal.usage.output_tokens ?? '—'} tokens · 估算 USD{' '}
-              {proposal.usage.estimated_cost_usd ?? '—'}
+              {proposal.usage.model}
+              {tr(' · Input ')}
+              {proposal.usage.input_tokens ?? '—'}
+              {tr(' tokens · Output')} {proposal.usage.output_tokens ?? '—'}
+              {tr(' tokens · Est. USD')} {proposal.usage.estimated_cost_usd ?? '—'}
             </p>
           )}
         </div>
@@ -542,16 +585,16 @@ export function SessionGraph({ row }: { row: AgentSession }) {
         <header className="panel-head wrap">
           <h2>
             <Workflow size={17} />
-            执行拓扑
+            {tr('Execution graph')}
           </h2>
           <span className="spacer" />
           {choice && (
             <button className="text-button" onClick={() => select('')}>
               <RotateCcw size={14} />
-              跟随执行
+              {tr('Follow execution')}
             </button>
           )}
-          <span className="badge gray">{stepName[row.step]}</span>
+          <span className="badge gray">{stepName()[row.step]}</span>
         </header>
         <ToolGraph row={row} selected={selected} onSelect={select} />
       </section>
@@ -567,16 +610,16 @@ function Budget({ row }: { row: AgentSession }) {
       <header className="panel-head">
         <h2>
           <Gauge size={17} />
-          执行预算
+          {tr('Execution budget')}
         </h2>
         <span className="spacer" />
-        <small>{controllers[row.model]}</small>
+        <small>{controllers()[row.model]}</small>
       </header>
       <div className="rt-pad">
         {(
           [
-            ['工具调用', row.count, limits.steps],
-            ['执行单位', row.spent, limits.units],
+            [tr('Tool calls'), row.count, limits.steps],
+            [tr('Execution units'), row.spent, limits.units],
           ] as const
         ).map(([name, used, total]) => (
           <div key={name} className="rt-meter">
@@ -590,13 +633,13 @@ function Budget({ row }: { row: AgentSession }) {
         ))}
         <Fields
           rows={[
-            ['提交人', row.submitter],
-            ['发起时间', timeLabel(row.created_at)],
+            [tr('Requester'), row.submitter],
+            [tr('Submitted'), timeLabel(row.created_at)],
             row.finished_at
-              ? ['总耗时', duration(row.finished_at - row.created_at)]
-              : ['执行截止', timeLabel(row.deadline)],
-            ['模型请求', row.model_calls + ' 次'],
-            ['重试 / 恢复', row.retries + ' / ' + row.recoveries + ' 次'],
+              ? [tr('Elapsed'), duration(row.finished_at - row.created_at)]
+              : [tr('Deadline'), timeLabel(row.deadline)],
+            [tr('Model requests'), counted(row.model_calls, ' times')],
+            [tr('Retries / recoveries'), row.retries + ' / ' + counted(row.recoveries, ' times')],
           ]}
         />
       </div>
@@ -610,24 +653,24 @@ function Evidence({ row, trail }: { row: AgentSession; trail: AuditEvent[] | und
       <header className="panel-head">
         <h2>
           <ClipboardList size={17} />
-          事件证据
+          {tr('Event evidence')}
         </h2>
         <span className="spacer" />
-        <small>{row.events.length} 条</small>
+        <small>{counted(row.events.length, ' results')}</small>
       </header>
       {trail?.map((item) => (
         <details key={item.sequence}>
           <summary>
             <CircleDot size={13} />
             <span>
-              {events[item.kind] ?? item.kind}
+              {events()[item.kind] ?? item.kind}
               <small>
                 #{item.sequence} · {item.actor}
               </small>
             </span>
             <time>{clock(item.at)}</time>
           </summary>
-          <Json label={'事件 #' + item.sequence} value={item} />
+          <Json label={tr('Event #') + item.sequence} value={item} />
         </details>
       ))}
     </section>
@@ -641,12 +684,12 @@ export function Result({ row }: { row: AgentSession }) {
       <h3>
         <CheckCircle2 size={17} />
         {row.sandbox
-          ? '模拟结果已核验'
+          ? tr('Simulation verified')
           : isRecordChange(row)
-            ? '外部变更已核验'
+            ? tr('External change verified')
             : row.target === 'inventory.reserve'
-              ? '库存预留已核验'
-              : '已取得目标结果'}
+              ? tr('Reservation verified')
+              : tr('Target result obtained')}
       </h3>
       <ValuesList
         values={row.result}
@@ -655,7 +698,7 @@ export function Result({ row }: { row: AgentSession }) {
       {!row.sandbox && row.target === 'inventory.reserve' && (
         <a className="text-button" href="#tools?tab=inventory">
           <Boxes size={15} />
-          核对库存账本
+          {tr('Check inventory ledger')}
           <ArrowRight size={14} />
         </a>
       )}
@@ -676,23 +719,23 @@ function SessionView({ id }: { id: string }) {
       <div className="section-toolbar rt-toolbar">
         <a className="text-button muted" href="#agents">
           <ArrowLeft size={15} />
-          会话记录
+          {tr('Session history')}
         </a>
         <span className="copy-label">
           <code>{shortId(row.id)}</code>
-          <CopyButton value={row.id} label="复制会话 ID" />
+          <CopyButton value={row.id} label={tr('Copy session ID')} />
         </span>
         <span className="spacer" />
         <CancelSession row={row} />
         {canSubmit(me.role) && synced && trail.data?.some((e) => e.kind === 'runtime.proposed') && (
           <a className="btn compact" href={'#lab/decisions/new/' + row.id}>
             <Bot size={15} />
-            模型对照
+            {tr('Model comparison')}
           </a>
         )}
         <a className="btn compact" href={atUrl('session', row.id)}>
           <History size={15} />
-          时间回放
+          {tr('Time Machine')}
         </a>
         <button
           className="btn compact"
@@ -700,7 +743,7 @@ function SessionView({ id }: { id: string }) {
           onClick={() => exportJson(row.id, { session: row, events: trail.data })}
         >
           <FileDown size={15} />
-          导出证据
+          {tr('Export evidence')}
         </button>
         {!row.sandbox &&
           row.status !== 'needs_reconciliation' &&
@@ -712,7 +755,7 @@ function SessionView({ id }: { id: string }) {
               onClick={() => launch(row.agent, row.target)}
             >
               <Play size={14} />
-              新建同类任务
+              {tr('New similar task')}
             </button>
           )}
       </div>
@@ -731,9 +774,9 @@ function SessionView({ id }: { id: string }) {
       </div>
       {row.sandbox && (
         <Callout>
-          此会话仅使用历史事实，不会更改业务记录。
+          {tr('This session uses recorded facts only. It cannot change business records.')}
           <a className="text-button" href={branchUrl(row.id)}>
-            查看模拟分支
+            {tr('View simulation branch')}
             <ArrowRight size={15} />
           </a>
         </Callout>
@@ -749,11 +792,11 @@ function SessionView({ id }: { id: string }) {
           <details className="panel rt-config">
             <summary>
               <Braces size={16} />
-              原始任务、绑定授权与路由指纹
+              {tr('Original request, pinned grant and route fingerprint')}
             </summary>
             <div className="rt-pad">
               <Json
-                label="冻结的会话配置"
+                label={tr('Pinned session configuration')}
                 value={{ request: row.request, binding: row.binding, fingerprint: row.fingerprint }}
               />
             </div>
@@ -767,24 +810,24 @@ function SessionView({ id }: { id: string }) {
             <section className="panel rt-review-record">
               <h3>
                 <ListChecks size={17} />
-                审批记录
+                {tr('Review history')}
               </h3>
               <Fields
                 rows={[
                   [
-                    '决定',
+                    tr('Decision record'),
                     (
                       {
-                        approved: '批准',
-                        rejected: '拒绝',
-                        cancelled: '取消',
-                        expired: '过期',
-                        invalidated: '失效',
+                        approved: tr('Approve'),
+                        rejected: tr('Deny'),
+                        cancelled: tr('Cancel'),
+                        expired: tr('Expiry'),
+                        invalidated: tr('Invalid'),
                       } as const
                     )[row.review.state],
                   ],
-                  ['审批人', row.review.reviewer ?? '—'],
-                  ['意见', row.review.comment || '未填写'],
+                  [tr('Reviewer'), row.review.reviewer ?? '—'],
+                  [tr('Note'), row.review.comment || tr('Not provided')],
                 ]}
               />
             </section>
@@ -813,13 +856,13 @@ export default function Agents({ id }: { id?: string }) {
             href={params.get('sandbox') === 'true' ? '#operations/sandbox' : '#operations/sessions'}
           >
             <ArrowLeft size={14} />
-            会话洞察
+            {tr('Session insights')}
           </a>
-          <h2>会话明细</h2>
+          <h2>{tr('Session details')}</h2>
           <span className="spacer" />
           <a className="btn compact" href="#agents">
             <Bot size={14} />
-            Agent 入口
+            {tr('Agent launcher')}
           </a>
         </div>
         <SessionList standalone />

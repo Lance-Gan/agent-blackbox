@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { useState, type ReactNode } from 'react'
 import { Check, Wallet } from 'lucide-react'
 import { useApi } from './api'
@@ -12,7 +13,7 @@ function valid(value: string) {
   return value === '' || (Number.isInteger(cents(value)) && cents(value) <= 1_000_000_000)
 }
 export function cap(value?: number | null) {
-  return value == null ? '不限' : money(value, true)
+  return value == null ? tr('Unlimited') : money(value, true)
 }
 export function filterBudget(input: RefundBudget | null, names: string[]): RefundBudget | null {
   const agent_cents = Object.fromEntries(
@@ -46,17 +47,21 @@ function BudgetRow({
       <div className="budget-heading">
         <div>
           <strong title={title}>{title}</strong>
-          {readOnly && <span className="badge gray">只读</span>}
-          <small>{data ? '当前上限 ' + cap(data.limit_cents) : '新增 Agent，生效后核算'}</small>
+          {readOnly && <span className="badge gray">{tr('Read only')}</span>}
+          <small>
+            {data
+              ? tr('Current limit ') + cap(data.limit_cents)
+              : tr('New agent · Usage calculated on activation')}
+          </small>
         </div>
         <label>
-          <span>24 小时上限（元）</span>
+          <span>{tr('24h limit (CNY)')}</span>
           <input
             inputMode="decimal"
-            aria-label={title + ' 24 小时上限'}
+            aria-label={title + tr(' 24h limit')}
             aria-invalid={!valid(draft)}
             disabled={disabled}
-            placeholder="不限"
+            placeholder={tr('Unlimited')}
             value={draft}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -65,27 +70,31 @@ function BudgetRow({
       {data && (
         <div className="budget-amounts">
           <span>
-            已核验<b>{money(data.confirmed_cents, true)}</b>
+            {tr('Verified')}
+            <b>{money(data.confirmed_cents, true)}</b>
           </span>
           <span>
-            预占中<b>{money(data.reserved_cents, true)}</b>
+            {tr('Reserved')}
+            <b>{money(data.reserved_cents, true)}</b>
           </span>
           <span>
-            {readOnly ? '退款权限' : '可用预算'}
-            <b>{readOnly ? '已禁用' : cap(data.remaining_cents)}</b>
+            {readOnly ? tr('Refund access') : tr('Available budget')}
+            <b>{readOnly ? tr('Disabled') : cap(data.remaining_cents)}</b>
           </span>
         </div>
       )}
       {!valid(draft) ? (
-        <small className="budget-issue">请输入 0 至 1,000 万元，最多 2 位小数。</small>
+        <small className="budget-issue">
+          {tr('Enter 0 to 10,000,000 CNY with up to two decimal places.')}
+        </small>
       ) : (
         changed &&
         data &&
         draft !== '' && (
           <small className={cents(draft) < used ? 'budget-issue' : ''}>
             {cents(draft) < used
-              ? '已使用金额超过新上限。保存后将拦截新的退款。'
-              : '按当前用量计算，变更后可用 ' + money(cents(draft) - used, true)}
+              ? tr('Usage exceeds the new limit. Saving blocks new refunds.')
+              : tr('Available after change at current usage · ') + money(cents(draft) - used, true)}
           </small>
         )
       )}
@@ -136,9 +145,9 @@ export function BudgetDialog({
   }
   return (
     <Modal
-      title="滚动 24 小时退款预算"
+      title={tr('Rolling 24-hour refund budget')}
       size="wide"
-      subtitle="跨订单累计计算，工作区和 Agent 的上限同时生效。"
+      subtitle={tr('Totals include all orders. Both workspace and agent limits apply.')}
       onClose={close}
     >
       <div className="modal-content">
@@ -150,13 +159,15 @@ export function BudgetDialog({
           <>
             <div className="budget-caption">
               <Wallet size={16} />
-              实际用量 · 策略 v{data.revision}
+              {tr('Actual usage · Policy v')}
+              {data.revision}
               <span className="spacer" />
-              {clock(data.as_of)} 更新
+              {clock(data.as_of)}
+              {tr(' updated')}
             </div>
             <BudgetRow
               workspace
-              title="工作区"
+              title={tr('Workspace')}
               data={data.workspace}
               draft={workspace}
               onChange={setWorkspace}
@@ -174,11 +185,14 @@ export function BudgetDialog({
               />
             ))}
             {stale ? (
-              <Callout tone="warn">工作区策略已变更，请重新加载后调整预算。</Callout>
+              <Callout tone="warn">
+                {tr('The workspace policy changed. Reload it before changing budgets.')}
+              </Callout>
             ) : (
               <Callout>
-                未核验的写入持续预占额度，核验成功后计入 24 小时用量。
-                {admin && '留空不限，填 0 暂停退款。应用后需保存策略。'}
+                {tr('Unverified writes reserve budget. Verified amounts count toward rolling 24-hour usage.')}
+                {admin &&
+                  tr('Leave blank for unlimited. Enter 0 to pause refunds. Save the policy after applying.')}
               </Callout>
             )}
           </>
@@ -186,12 +200,12 @@ export function BudgetDialog({
       </div>
       <footer className="modal-actions">
         <button type="button" className="btn" onClick={close}>
-          {admin ? '取消' : '返回'}
+          {admin ? tr('Cancel') : tr('Back')}
         </button>
         {admin && (
           <button type="button" className="btn primary" disabled={!ready} onClick={submit}>
             <Check size={16} />
-            应用到草稿
+            {tr('Apply to draft')}
           </button>
         )}
       </footer>
@@ -213,8 +227,13 @@ export function BudgetHint({
   const response = useApi<BudgetReport>('/v1/refund-budget', enabled, 8000)
   const data = response.data
   if (!enabled) return children ?? null
-  if (response.error) return <Callout tone="warn">暂时无法读取退款预算。执行前网关会重新核算。</Callout>
-  if (!data) return <Callout>正在核算可用预算</Callout>
+  if (response.error)
+    return (
+      <Callout tone="warn">
+        {tr('Refund budget unavailable. The gateway will recalculate it before execution.')}
+      </Callout>
+    )
+  if (!data) return <Callout>{tr('Calculating available budget')}</Callout>
   const workspace = data.workspace.remaining_cents
   const individual = Object.hasOwn(data.agents, agent) ? data.agents[agent].remaining_cents : null
   const available = Math.min(workspace ?? Infinity, individual ?? Infinity)
@@ -222,8 +241,12 @@ export function BudgetHint({
   return (
     <>
       <Callout tone={amount > available ? 'warn' : 'soft'}>
-        当前 24 小时可用预算 {money(available, true)} · {workspace === available ? '工作区' : 'Agent'}上限
-        {amount > available ? '。当前预算不足，执行前会再次核算。' : '。执行时会重新核算。'}
+        {tr('Available over 24 hours · ')}
+        {money(available, true)} · {workspace === available ? tr('Workspace') : 'Agent'}
+        {tr('Limit')}
+        {amount > available
+          ? tr('. Insufficient budget. It will be checked again before execution.')
+          : tr('. Recalculated at execution.')}
       </Callout>
       {amount <= available && children}
     </>

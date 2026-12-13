@@ -1,3 +1,4 @@
+import { tr, locale } from '../i18n'
 import {
   Activity,
   ArrowRight,
@@ -37,11 +38,11 @@ function Share({ count, all }: { count: number; all: number }) {
       ? '<0.1%'
       : ratio < 1 && ratio > 0.999
         ? '>99.9%'
-        : ratio.toLocaleString('zh-CN', { style: 'percent', maximumFractionDigits: 1 })
+        : ratio.toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 1 })
   return (
-    <span className="summary-ratio" title="占同一时段提交总数的比例">
+    <span className="summary-ratio" title={tr('Share of all submissions in this time window')}>
       <span>
-        <span className="sr-only">占提交总数 </span>
+        <span className="sr-only">{tr('Share of submissions ')}</span>
         {value}
       </span>
     </span>
@@ -49,6 +50,7 @@ function Share({ count, all }: { count: number; all: number }) {
 }
 
 type MetricProps = {
+  compact: string
   title: string
   tone: 'volume' | 'completed' | 'restricted' | 'session' | 'pending'
   count?: number
@@ -58,15 +60,16 @@ type MetricProps = {
   current?: boolean
 }
 
-function Metric({ title, tone, count, href, series, all, current }: MetricProps) {
+function Metric({ title, compact, tone, count, href, series, all, current }: MetricProps) {
   return (
-    <a href={href} className={'summary-cell ' + tone}>
+    <a href={href} className={'summary-cell ' + tone} title={title}>
       <span className="summary-label">
-        {title}
-        {current && <small>当前</small>}
+        <span className="metric-long">{title}</span>
+        <span className="metric-short">{locale() === 'en' ? compact : title}</span>
+        {current && <small>{tr('Now')}</small>}
       </span>
       <span className="summary-value">
-        <strong>{count?.toLocaleString('zh-CN') ?? '—'}</strong>
+        <strong>{count?.toLocaleString(locale()) ?? '—'}</strong>
         {series && <Bars series={series} />}
         {count !== undefined && !!all && <Share all={all} count={count} />}
       </span>
@@ -92,46 +95,64 @@ function ActivitySummary({ sessions, period }: { sessions: boolean; period: OpsW
     <>
       <section
         className={'summary-grid ' + (sessions ? 'live-numbers' : '')}
-        aria-label={sessions ? '业务会话统计' : '运行统计'}
+        aria-label={sessions ? tr('Live session metrics') : tr('Run metrics')}
       >
         <Metric
           tone="volume"
-          title={sessions ? '业务会话' : '业务订单'}
+          compact={sessions ? 'Sessions' : 'Orders'}
+          title={sessions ? tr('Live sessions') : tr('Live orders')}
           href={sessions ? destination() : insights}
           series={data}
           count={all}
         />
         <Metric
           tone="completed"
-          title="执行成功"
+          compact={'Verified'}
+          title={tr('Verified runs')}
           href={destination('succeeded')}
           count={data ? (data.counts.succeeded ?? 0) : undefined}
           all={all}
         />
         <Metric
           tone="restricted"
-          title="策略拦截"
+          compact={'Blocked'}
+          title={tr('Policy block')}
           href={destination('blocked')}
           count={data ? (data.counts.blocked ?? 0) : undefined}
           all={all}
         />
         {sessions ? (
-          <Metric tone="session" title="执行单位" href={sessionLink} count={agents.data?.spent} />
+          <Metric
+            tone="session"
+            compact={sessions ? 'Units' : 'Sessions'}
+            title={tr('Execution units')}
+            href={sessionLink}
+            count={agents.data?.spent}
+          />
         ) : (
           <Metric
             tone="session"
-            title="Agent 会话"
+            compact={sessions ? 'Units' : 'Sessions'}
+            title={tr('Agent sessions')}
             href={sessionLink}
             series={agents.data}
             count={agents.data ? total(agents.data.counts) : undefined}
           />
         )}
         {sessions ? (
-          <Metric tone="pending" title="待处理" current href={sessionLink} count={agents.data?.open_count} />
+          <Metric
+            tone="pending"
+            compact={'Pending'}
+            title={tr('Pending')}
+            current
+            href={sessionLink}
+            count={agents.data?.open_count}
+          />
         ) : (
           <Metric
             tone="pending"
-            title="等待审批"
+            compact={'Pending'}
+            title={tr('Awaiting review')}
             current
             href="#approvals"
             count={board.pending_count + board.session_pending}
@@ -150,29 +171,29 @@ export function OverviewSwitch({ sessions }: { sessions: boolean }) {
   return (
     <>
       <div className="overview-choose">
-        <nav aria-label="总览范围">
+        <nav aria-label={tr('Overview scope')}>
           <a href={inWindow('#overview', period)} aria-current={!sessions ? 'page' : undefined}>
             <ClipboardList size={16} />
-            订单任务
+            {tr('Orders')}
           </a>
           <a href={inWindow('#overview/sessions', period)} aria-current={sessions ? 'page' : undefined}>
             <Bot size={17} />
-            Agent 会话
+            {locale() === 'en' ? 'Sessions' : tr('Agent sessions')}
           </a>
         </nav>
 
         <div className="inline-filter period-choice">
           <CalendarDays size={14} />
-          <span>{windows[period]}</span>
+          <span>{windows()[period]}</span>
           <ChevronDown size={14} />
           <select
-            aria-label="统计时间范围"
+            aria-label={tr('Reporting window')}
             value={period}
             onChange={(event) => {
               location.hash = inWindow(location.hash || '#overview', event.target.value as OpsWindow)
             }}
           >
-            {Object.entries(windows).map(([k, name]) => (
+            {Object.entries(windows()).map(([k, name]) => (
               <option key={k} value={k}>
                 {name}
               </option>
@@ -182,7 +203,7 @@ export function OverviewSwitch({ sessions }: { sessions: boolean }) {
         <ActivitySummary sessions={sessions} period={period} />
         <a
           className="btn compact experiment-link"
-          aria-label={me.mode === 'demo' ? '恢复演练' : '运行洞察'}
+          aria-label={me.mode === 'demo' ? tr('Recovery drill') : tr('Run insights')}
           href={
             me.mode === 'demo'
               ? '#simulation/drill'
@@ -190,7 +211,7 @@ export function OverviewSwitch({ sessions }: { sessions: boolean }) {
           }
         >
           {me.mode === 'demo' ? <FlaskConical size={15} /> : <Activity size={15} />}
-          <span>{me.mode === 'demo' ? '恢复演练' : '运行洞察'}</span>
+          <span>{me.mode === 'demo' ? tr('Recovery drill') : tr('Run insights')}</span>
           <ArrowRight size={14} />
         </a>
       </div>

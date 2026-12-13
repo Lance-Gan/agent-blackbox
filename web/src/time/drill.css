@@ -857,12 +857,10 @@
     display: inline;
     font-weight: 600;
   }
-  .drill-score > svg,
-  .drill-score small {
+  .drill-score > svg {
     display: none;
   }
-  .drill-score b::after {
-    content: ' 单位';
+  .drill-score small {
     font-size: 11px;
     color: var(--muted);
   }

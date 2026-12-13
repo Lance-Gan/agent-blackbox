@@ -1,3 +1,4 @@
+import { byLocale, tr, type Message } from '../i18n'
 import type { AgentSession, SessionPreview, SessionRequest } from '../../../sdk/typescript/src/runtime'
 import type { RuntimeExperimentSpec, RuntimeExperimentReport } from '../../../sdk/typescript/src/experiments'
 import type { AuditEvent } from '../types'
@@ -7,24 +8,36 @@ export const drillHome = '#simulation/drill'
 export const route = (source: string, report?: string) =>
   drillHome + '/' + source + (report ? '/' + report : '')
 export const sequence = ['catalog.lookup', 'delivery.quote', 'inventory.check', 'inventory.reserve']
-const objective = '恢复演练 · 只采集商品、报价和库存，第三步后停止。'
+// The original objective is part of the evidence. Changing the display language must never
+// reinterpret a capture or change its case names and submission fingerprint.
+const objective =
+  'Recovery drill · Read product, shipping and stock only. Stop after step three.' satisfies Message
+function captureLocale(item: SessionPreview | AgentSession) {
+  const text = item.request.objective
+  if (text === tr(objective, 'en')) return 'en'
+  if (text === tr(objective, 'zh-CN')) return 'zh-CN'
+  return null
+}
 export const sourceRequest = (sku: string): SessionRequest => ({
   agent: 'fulfillment',
   model: 'local-v1',
   target: 'inventory.reserve',
-  objective,
+  objective: tr(objective),
   inputs: { sku, quantity: 1, region: 'east' },
   max_steps: 3,
   max_units: 5,
   timeout_seconds: 120,
 })
-export const enrollment =
-  '请先在工具中心确认 fulfillment 已启用内置四项授权，至少允许 4 步、10 个执行单位和 1 件预留。'
+export const enrollment = byLocale(() =>
+  tr(
+    'In the tool catalog, enable all four built-in tools for fulfillment and allow at least 4 steps, 10 units and one reservation.',
+  ),
+)
 
 export function approvedTemplate(item: SessionPreview | AgentSession) {
   const { request: req, binding: b } = item
   return (
-    req.objective === objective &&
+    captureLocale(item) !== null &&
     req.agent === 'fulfillment' &&
     req.target === 'inventory.reserve' &&
     req.model === 'local-v1' &&
@@ -59,7 +72,9 @@ export function planFor(
   units: number,
 ): RuntimeExperimentSpec {
   const base = { ...single(source, point, revision), max_steps: 4, max_units: 10 }
-  const cases = presets(source, base)
+  const language = captureLocale(source)
+  if (!language) throw new Error(tr('This record is not a recovery drill'))
+  const cases = presets(source, base, language)
   // A concurrent reservation might have emptied the selected SKU since it was listed.
   // Never silently replace the expected positive case with a different test.
   if (
@@ -71,9 +86,16 @@ export function planFor(
     point.kind !== 'runtime.blocked' ||
     point.data.reason !== 'runtime.step_limit'
   ) {
-    throw new Error('采集结果不再满足预留条件，请使用有库存的商品重新采集。')
+    throw new Error(
+      tr('Capture no longer supports a reservation. Choose an in-stock product and capture again.'),
+    )
   }
-  return { name: '恢复演练 · 库存预留', cases, max_candidate_units: units, min_pass_bps: 10000 }
+  return {
+    name: tr('Recovery drill · Stock reservation', language),
+    cases,
+    max_candidate_units: units,
+    min_pass_bps: 10000,
+  }
 }
 
 export function matches(report: RuntimeExperimentReport, source: AgentSession, point: AuditEvent) {

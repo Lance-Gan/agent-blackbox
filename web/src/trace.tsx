@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { RefundThreshold } from './design/RefundThreshold'
 import { useState } from 'react'
 import {
@@ -109,7 +110,9 @@ export function RunActions({ run, point }: { run: Run; point?: Observation }) {
     void act(async () => {
       await request('/v1/runs/' + run.id + (reconcile ? '/reconcile' : '/cancel'), 'POST')
       setConfirm(false)
-      notify(reconcile ? '已请求核对，系统不会重复写入。' : '任务已取消。')
+      notify(
+        reconcile ? tr('Reconciliation requested. This does not repeat the write.') : tr('Task cancelled.'),
+      )
       void refresh()
     })
   }
@@ -118,7 +121,7 @@ export function RunActions({ run, point }: { run: Run; point?: Observation }) {
       {point && canSubmit(me.role) && (
         <button className="btn compact" onClick={() => replay(run.id, point)}>
           <FlaskConical size={15} />
-          沙箱复测
+          {tr('Sandbox retest')}
         </button>
       )}
       {(cancel || reconcile) && (
@@ -126,25 +129,29 @@ export function RunActions({ run, point }: { run: Run; point?: Observation }) {
           className={'btn compact ' + (cancel ? 'destructive' : 'primary')}
           onClick={() => setConfirm(true)}
         >
-          {cancel ? '取消任务' : '重新核对'}
+          {cancel ? tr('Cancel run') : tr('Reconcile again')}
         </button>
       )}
       {confirm && (
-        <Modal onClose={() => setConfirm(false)} title={cancel ? '取消当前任务？' : '重新查询外部回执？'}>
+        <Modal
+          onClose={() => setConfirm(false)}
+          title={cancel ? tr('Cancel this run?') : tr('Check the external receipt again?')}
+        >
           <div className="modal-content">
             <Callout tone="warn">
               {cancel
-                ? '取消后系统将终止未执行的步骤，不再继续此任务。'
-                : '仅查询原操作的回执，不会重复提交退款。'}
+                ? tr('Cancellation stops all remaining steps. This run will not resume.')
+                : tr('Check the original receipt without resubmitting the refund.')}
             </Callout>
             {error != null && <ErrorNote error={error} />}
           </div>
           <footer className="modal-actions">
             <button className="btn" onClick={() => setConfirm(false)}>
-              返回
+              {tr('Back')}
             </button>
             <button className="btn primary" disabled={busy} onClick={operate}>
-              确认{cancel ? '取消' : '核对'}
+              {tr('Confirm')}
+              {cancel ? tr('Cancel') : tr('Check status')}
             </button>
           </footer>
         </Modal>
@@ -161,38 +168,38 @@ export function Inspector({ run }: { run: Run }) {
   const issue = !active(run) && !success
   const Icon = success ? BadgeCheck : needsReview ? ShieldCheck : issue ? ShieldX : Hourglass
   const title = needsReview
-    ? '等待人工审批'
+    ? tr('Awaiting approval')
     : success
       ? run.sandbox
-        ? '沙箱复测完成'
-        : '执行已核验'
+        ? tr('Sandbox retest complete')
+        : tr('Execution verified')
       : run.error === 'refund.declined'
-        ? '商户确认未退款'
+        ? tr('Merchant confirmed no refund')
         : run.status === 'needs_reconciliation'
-          ? '等待核对回执'
+          ? tr('Awaiting receipt check')
           : issue
-            ? '任务已停止'
-            : '正在执行'
+            ? tr('Execution stopped')
+            : tr('Executing')
   const threshold = limitsFor(pending?.evidence.policy ?? board.policy, run.intent.agent).auto
   const description = needsReview
     ? run.decision?.rule === 'evidence.changed'
-      ? '审批依据已变更，请重新核对。'
-      : '累计退款超出自动额度 ' + money(threshold, true) + '。'
+      ? tr('The approval evidence changed. Check it again.')
+      : tr('Cumulative refunds exceed the automatic limit of ') + money(threshold, true) + tr('. ')
     : success
       ? run.sandbox
-        ? '复测已通过，原账本未发生变动。'
+        ? tr('Retest passed. The original ledger is unchanged.')
         : run.intent.tool === 'orders.lookup'
-          ? '已安全读取订单与支付信息。'
-          : '回执与申请的订单、金额及版本一致。'
+          ? tr('Order and payment details were read safely.')
+          : tr('The receipt matches the requested order, amount and version.')
       : issue
         ? explain(run.error)
-        : '正在检查业务状态与执行权限。'
+        : tr('Checking business state and permissions.')
   return (
     <aside
       className={'inspector ' + (needsReview ? 'waiting' : success ? 'success' : issue ? 'issue' : 'working')}
     >
       <div className="decision-source">
-        <span>执行判定</span>
+        <span>{tr('Decision')}</span>
         <code title={run.intent.tool}>{run.intent.tool}</code>
       </div>
       <div className="inspector-heading">
@@ -207,7 +214,7 @@ export function Inspector({ run }: { run: Run }) {
       <div className="inspector-data">
         {run.intent.tool === 'payments.refund' && (
           <div className="big-money">
-            <span>{success && !run.sandbox ? '已退款金额' : '申请退款金额'}</span>
+            <span>{success && !run.sandbox ? tr('Already refunded') : tr('Refund requested')}</span>
             <strong>{money(run.intent.amount_cents)}</strong>
           </div>
         )}
@@ -220,29 +227,29 @@ export function Inspector({ run }: { run: Run }) {
         )}
         <Fields
           rows={[
-            ['订单编号', <code className="inspector-order">{run.intent.order_id}</code>],
-            ['执行主体', agentLabel(run.intent.agent)],
+            [tr('Order ID'), <code className="inspector-order">{run.intent.order_id}</code>],
+            [tr('Agent'), agentLabel(run.intent.agent)],
             ...(run.simulation
               ? [
-                  [success ? '剩余可退' : '预计剩余可退', money(run.simulation.after_cents, true)] as [
-                    string,
-                    string,
-                  ],
+                  [
+                    success ? tr('Refundable balance') : tr('Projected refundable balance'),
+                    money(run.simulation.after_cents, true),
+                  ] as [string, string],
                 ]
               : []),
-            ...(run.decision ? [['策略版本', 'v' + run.decision.version] as [string, string]] : []),
+            ...(run.decision ? [[tr('Policy version'), 'v' + run.decision.version] as [string, string]] : []),
           ]}
         />
       </div>
       <div className="inspector-bottom">
         {needsReview ? (
           <button className="btn primary full" onClick={() => review(run.approval_id!)}>
-            {canReview(me.role) ? '审核操作' : '查看审批依据'}
+            {canReview(me.role) ? tr('Review action') : tr('Review evidence')}
             <ArrowRight size={16} />
           </button>
         ) : (
           <a className="btn full" href={'#runs/' + run.id}>
-            查看运行详情
+            {tr('View run')}
             <ChevronRight size={16} />
           </a>
         )}

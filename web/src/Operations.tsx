@@ -1,3 +1,4 @@
+import { counted, countSuffix, byLocale, tr, locale } from './i18n'
 import { useState, type CSSProperties } from 'react'
 import {
   ArrowRight,
@@ -26,7 +27,11 @@ import type { SessionStatus } from '../../sdk/typescript/src/runtime'
 import { controllers, title } from './runtime/model'
 import { SessionBadge } from './runtime/Inbox'
 
-export const windows: Record<OpsWindow, string> = { '1h': '近 1 小时', '24h': '近 24 小时', '7d': '近 7 天' }
+export const windows = byLocale<Record<OpsWindow, string>>(() => ({
+  '1h': tr('Last hour'),
+  '24h': tr('Last 24h'),
+  '7d': tr('Last 7 days'),
+}))
 
 export function useOperations(window: OpsWindow = '24h') {
   return useApi<Operations>('/v1/operations?window=' + window, true, 30_000)
@@ -49,9 +54,13 @@ export function PeriodFilter({ period, clear }: { period: Period; clear: () => v
     <div className="period-filter">
       <Clock3 size={14} />
       <span>
-        提交时间　{clock(period.start, true)} 至 {clock(period.end, true)}（不含结束时间）
+        {tr('Submitted ')}
+        {clock(period.start, true)}
+        {tr(' to ')}
+        {clock(period.end, true)}
+        {tr(' (end excluded)')}
       </span>
-      <button className="icon-button tiny" aria-label="清除时间范围" onClick={clear}>
+      <button className="icon-button tiny" aria-label={tr('Clear time range')} onClick={clear}>
         <X size={15} />
       </button>
     </div>
@@ -60,12 +69,15 @@ export function PeriodFilter({ period, clear }: { period: Period; clear: () => v
 
 type Label = Status | SessionStatus
 type DisplayCounts = Partial<Record<Label, number>>
-const names: Record<Label, string> = { ...statuses, awaiting_input: '等待提议' }
+const names = byLocale<Record<Label, string>>(() => ({
+  ...statuses(),
+  awaiting_input: tr('Awaiting proposal'),
+}))
 const palette: Record<Label, string> = { ...tones, awaiting_input: 'violet' }
 function total(counts: Counts | DisplayCounts) {
   return Object.values(counts).reduce((sum, n) => sum + n, 0)
 }
-const order = Object.keys(names) as Label[]
+const order = Object.keys(names()) as Label[]
 export function AttentionQueue({ data, compact = false }: { data: Operations; compact?: boolean }) {
   const { board } = useWorkspace()
   return (
@@ -73,33 +85,37 @@ export function AttentionQueue({ data, compact = false }: { data: Operations; co
       <header className="panel-head">
         <h2>
           <Inbox size={18} />
-          待处理 <span className="queue-total">{data.open_count + board.session_pending}</span>
+          {tr('Pending · ')}
+          <span className="queue-total">{data.open_count + board.session_pending}</span>
         </h2>
         <span className="spacer" />
         {compact ? (
           <a href="#operations" className="text-button">
-            运行洞察
+            {tr('Run insights')}
             <ArrowRight size={14} />
           </a>
         ) : (
-          <small>所有时间 · 最多 12 条</small>
+          <small>{tr('All time · Up to 12')}</small>
         )}
       </header>
       {board.session_pending > 0 && (
         <a className="attention-item" href="#approvals">
           <div>
-            <span className="badge amber">待审批</span>
-            <b>{board.session_pending} 次工具写入</b>
+            <span className="badge amber">{tr('Pending review')}</span>
+            <b>
+              {board.session_pending}
+              {tr(' tool requests')}
+            </b>
           </div>
-          <small>打开 Agent 审批队列</small>
+          <small>{tr('Open agent review queue')}</small>
           <ChevronRight size={16} />
         </a>
       )}
       {!data.attention.length && !board.session_pending && (
         <div className="clear-queue">
           <CircleCheck size={25} />
-          <b>已处理完毕</b>
-          <span>暂无待核对、待审批或重试中的业务</span>
+          <b>{tr('All clear')}</b>
+          <span>{tr('No pending checks, approvals or retries')}</span>
         </div>
       )}
       {data.attention.slice(0, compact ? 4 : 12).map((item) => {
@@ -113,8 +129,8 @@ export function AttentionQueue({ data, compact = false }: { data: Operations; co
             <small>
               {item.expires_at
                 ? left <= 0
-                  ? '已到期，等待执行器确认'
-                  : duration(left) + ' 后到期'
+                  ? tr('Expired, awaiting worker confirmation')
+                  : duration(left) + tr(' until expiry')
                 : item.reason
                   ? explain(item.reason)
                   : timeLabel(item.updated_at)}
@@ -127,7 +143,7 @@ export function AttentionQueue({ data, compact = false }: { data: Operations; co
         <div className="queue-links">
           {(['needs_reconciliation', 'awaiting_approval', 'retrying'] as Status[]).map((state) => (
             <a className="text-button" key={state} href={'#runs?sandbox=false&status=' + state}>
-              {statuses[state]}
+              {statuses()[state]}
               <ArrowUpRight size={13} />
             </a>
           ))}
@@ -171,10 +187,10 @@ function Distribution({ data }: { data: ActivityReport }) {
       <header className="panel-head wrap">
         <h2>
           <ChartPie size={17} />
-          状态构成
+          {tr('Status mix')}
         </h2>
         <span className="spacer" />
-        <small>{windows[data.window]}</small>
+        <small>{windows()[data.window]}</small>
       </header>
       <div className="distribution-body">
         <div className="distribution-ring" aria-hidden="true">
@@ -195,8 +211,8 @@ function Distribution({ data }: { data: ActivityReport }) {
             ))}
           </svg>
           <div>
-            <b>{(active?.count ?? n).toLocaleString()}</b>
-            <small>{active ? names[active.key] : '全部提交'}</small>
+            <b>{(active?.count ?? n).toLocaleString(locale())}</b>
+            <small>{active ? names()[active.key] : tr('Total submitted')}</small>
           </div>
         </div>
         <div className="distribution-legend">
@@ -210,8 +226,8 @@ function Distribution({ data }: { data: ActivityReport }) {
               href={detailUrl(data, data, key)}
             >
               <i className={'color-' + palette[key]} />
-              <span>{names[key]}</span>
-              <b>{count.toLocaleString()}</b>
+              <span>{names()[key]}</span>
+              <b>{count.toLocaleString(locale())}</b>
               <span>
                 {percent < 0.1 ? '<0.1' : percent > 99.9 && count < n ? '>99.9' : Number(percent.toFixed(1))}%
               </span>
@@ -227,7 +243,7 @@ function Distribution({ data }: { data: ActivityReport }) {
 function TrafficChart({ data }: { data: ActivityReport }) {
   const toRows = (period: Period, status?: Label) => detailUrl(data, period, status)
   const series: { counts: DisplayCounts; buckets: (Period & { counts: DisplayCounts })[] } & Period = data
-  const noun = 'sandbox' in data ? '次会话' : '次运行'
+  const noun = 'sandbox' in data ? ' sessions' : ' runs'
   const [selected, select] = useState<number>()
   const peak = Math.max(1, ...data.buckets.map((b) => total(b.counts)))
   const active = selected === undefined ? series : series.buckets[selected]
@@ -237,38 +253,39 @@ function TrafficChart({ data }: { data: ActivityReport }) {
       timeLabel(b.start) +
       ' – ' +
       timeLabel(b.end) +
-      '，' +
-      total(b.counts) +
-      ' ' +
-      noun +
+      tr(', ') +
+      counted(total(b.counts), noun) +
       visible
         .filter((s) => b.counts[s])
-        .map((s) => '，' + names[s] + ' ' + b.counts[s])
+        .map((s) => tr(', ') + names()[s] + ' ' + b.counts[s])
         .join('')
     )
   }
   return (
     <section className="panel traffic-chart">
       <header className="panel-head wrap">
-        <h2>提交分布</h2>
-        <small>按任务当前状态分组</small>
+        <h2>{tr('Submissions')}</h2>
+        <small>{tr('Grouped by current status')}</small>
         <span className="spacer" />
         <a href={toRows(data)} className="text-button">
-          查看明细 <ArrowRight size={14} />
+          {tr('View details ')}
+          <ArrowRight size={14} />
         </a>
       </header>
       <div className="traffic-body">
         <div className="traffic-caption">
           <strong>
-            {total(active.counts).toLocaleString()} {noun}
+            {total(active.counts).toLocaleString(locale())}
+            {countSuffix(total(active.counts), noun)}
           </strong>
           <span>
             {timeLabel(active.start)} – {timeLabel(active.end)}
           </span>
         </div>
         <div className="traffic-interval">
-          每格 {data.window === '1h' ? '2 分 30 秒' : data.window === '7d' ? '7 小时' : '1 小时'} ·
-          按提交量显示
+          {tr('Bucket size · ')}
+          {data.window === '1h' ? tr('2 min 30 s') : data.window === '7d' ? tr('7 hours') : tr('1 hour')}
+          {tr(' · By volume')}
         </div>
         <div className="traffic-columns" onMouseLeave={() => select(undefined)}>
           <span className="high-mark">{peak}</span>
@@ -281,11 +298,11 @@ function TrafficChart({ data }: { data: ActivityReport }) {
               onBlur={() => select(undefined)}
               onMouseEnter={() => select(i)}
               title={describe(b)}
-              data-amount={total(b.counts).toLocaleString('zh-CN', {
+              data-amount={total(b.counts).toLocaleString(locale(), {
                 notation: 'compact',
                 maximumFractionDigits: 1,
               })}
-              aria-label={describe(b) + '，查看区间明细'}
+              aria-label={describe(b) + tr(', view interval')}
               className={selected === i ? 'selected' : ''}
             >
               {visible.map((s) =>
@@ -311,7 +328,7 @@ function TrafficChart({ data }: { data: ActivityReport }) {
             return (
               <span key={i}>
                 {data.window === '7d'
-                  ? new Date(t).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+                  ? new Date(t).toLocaleDateString(locale(), { month: 'numeric', day: 'numeric' })
                   : clock(t).slice(0, 5)}
                 {data.window === '7d' && <span className="traffic-hour">{clock(t).slice(0, 5)}</span>}
               </span>
@@ -323,11 +340,11 @@ function TrafficChart({ data }: { data: ActivityReport }) {
             visible.map((s) => (
               <a href={toRows(active, s)} key={s}>
                 <i className={'color-' + palette[s]} />
-                {names[s]} <b>{active.counts[s] ?? 0}</b>
+                {names()[s]} <b>{active.counts[s] ?? 0}</b>
               </a>
             ))
           ) : (
-            <span>此时间范围内暂无提交</span>
+            <span>{tr('No submissions in this window')}</span>
           )}
         </div>
       </div>
@@ -352,14 +369,14 @@ export function OperationsPage({ scope }: { scope?: string }) {
   const window = currentWindow()
   const kind = scope === 'sessions' || scope === 'sandbox' ? scope : 'orders'
   const options = [
-    { key: 'orders', label: '订单任务', Icon: Boxes, href: '#operations' },
-    { key: 'sessions', label: '业务会话', Icon: Cpu, href: '#operations/sessions' },
-    { key: 'sandbox', label: '沙箱会话', Icon: FlaskConical, href: '#operations/sandbox' },
+    { key: 'orders', label: tr('Orders'), Icon: Boxes, href: '#operations' },
+    { key: 'sessions', label: tr('Live sessions'), Icon: Cpu, href: '#operations/sessions' },
+    { key: 'sandbox', label: tr('Sandbox sessions'), Icon: FlaskConical, href: '#operations/sandbox' },
   ]
   return (
     <>
       <div className="section-toolbar ops-toolbar">
-        <div className="ops-switch" role="group" aria-label="洞察对象">
+        <div className="ops-switch" role="group" aria-label={tr('Insight scope')}>
           {options.map(({ key, label, Icon, href }) => (
             <a key={key} href={inWindow(href, window)} aria-current={kind === key ? 'page' : undefined}>
               <Icon size={16} />
@@ -368,8 +385,8 @@ export function OperationsPage({ scope }: { scope?: string }) {
           ))}
         </div>
         <span className="spacer" />
-        <div className="segmented" role="group" aria-label="洞察时间范围">
-          {(Object.keys(windows) as OpsWindow[]).map((key) => (
+        <div className="segmented" role="group" aria-label={tr('Time window')}>
+          {(Object.keys(windows()) as OpsWindow[]).map((key) => (
             <button
               key={key}
               aria-pressed={window === key}
@@ -377,7 +394,7 @@ export function OperationsPage({ scope }: { scope?: string }) {
                 location.hash = inWindow(location.hash, key)
               }}
             >
-              {windows[key]}
+              {windows()[key]}
             </button>
           ))}
         </div>
@@ -406,24 +423,26 @@ function OrderView({ window }: { window: OpsWindow }) {
       <section className="ops-measures panel">
         <a href={records(data)}>
           <small>
-            提交总数 <ArrowUpRight size={14} />
+            {tr('Submitted · ')}
+            <ArrowUpRight size={14} />
           </small>
           <strong>{total(data.counts)}</strong>
         </a>
         <a href={records(data, 'succeeded')}>
           <small>
-            已核验完成 <ArrowUpRight size={14} />
+            {tr('Verified · ')}
+            <ArrowUpRight size={14} />
           </small>
           <strong>{data.counts.succeeded ?? 0}</strong>
         </a>
         <div>
-          <small>完成平均耗时 · 含等待</small>
+          <small>{tr('Mean duration incl. waits')}</small>
           <strong>{data.mean_completion_ms === null ? '—' : duration(data.mean_completion_ms)}</strong>
         </div>
         <div>
           <small>
             <TimerReset size={14} />
-            累计重试次数
+            {tr('Total retries')}
           </small>
           <strong>{data.retries}</strong>
         </div>
@@ -435,20 +454,20 @@ function OrderView({ window }: { window: OpsWindow }) {
             <header className="panel-head">
               <h2>
                 <Bot size={18} />
-                Agent 运行量
+                {tr('Agent volume')}
               </h2>
               <span className="spacer" />
-              <small>按提交量显示前 12 名</small>
+              <small>{tr('Top 12 by submissions')}</small>
             </header>
             {data.agents.length ? (
-              <div className="scroll-table">
+              <div className="scroll-table" role="region" tabIndex={0} aria-label={tr('Agent volume')}>
                 <table>
                   <thead>
                     <tr>
-                      <th>执行主体</th>
-                      <th>提交</th>
-                      <th>成功</th>
-                      <th>拦截</th>
+                      <th>{tr('Agent')}</th>
+                      <th>{tr('Volume')}</th>
+                      <th>{tr('Succeeded')}</th>
+                      <th>{tr('Blocks')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -469,7 +488,7 @@ function OrderView({ window }: { window: OpsWindow }) {
                 </table>
               </div>
             ) : (
-              <Empty title="暂无 Agent 活动" />
+              <Empty title={tr('No agent activity')} />
             )}
           </section>
         </div>
@@ -478,7 +497,11 @@ function OrderView({ window }: { window: OpsWindow }) {
           <AttentionQueue data={data} />
         </div>
       </div>
-      <p className="ops-scope">趋势按非沙箱订单的提交时间统计。待处理队列包含所有时间的订单与会话审批。</p>
+      <p className="ops-scope">
+        {tr(
+          'Trends use submission time for live orders. The queue includes order and session reviews from all time.',
+        )}
+      </p>
     </>
   )
 }
@@ -497,26 +520,28 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
   return (
     <>
       {error && <ErrorNote error={error} retry={() => void refetch()} previous={dataUpdatedAt} />}
-      <section className="ops-measures panel session-measures" aria-label="会话统计">
+      <section className="ops-measures panel session-measures" aria-label={tr('Session metrics')}>
         <a href={records()}>
           <small>
-            {sandbox ? '沙箱' : '业务'}会话 <ArrowUpRight size={14} />
+            {sandbox ? tr('Sandbox sessions') : tr('Live sessions')}
+            <ArrowUpRight size={14} />
           </small>
-          <strong>{total(data.counts).toLocaleString()}</strong>
+          <strong>{total(data.counts).toLocaleString(locale())}</strong>
         </a>
         <a href={records({ status: 'succeeded' })}>
           <small>
-            目标已完成 <ArrowUpRight size={14} />
+            {tr('Goal reached · ')}
+            <ArrowUpRight size={14} />
           </small>
           <strong>{data.counts.succeeded ?? 0}</strong>
         </a>
         <div>
-          <small>完成平均耗时 · 含等待</small>
+          <small>{tr('Mean duration incl. waits')}</small>
           <strong>{data.mean_completion_ms === null ? '—' : duration(data.mean_completion_ms)}</strong>
         </div>
         <div>
-          <small>工具消耗 · 单位</small>
-          <strong>{data.spent.toLocaleString()}</strong>
+          <small>{tr('Tool units')}</small>
+          <strong>{data.spent.toLocaleString(locale())}</strong>
         </div>
       </section>
       <div className="ops-grid">
@@ -526,19 +551,19 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
             <header className="panel-head wrap">
               <h2>
                 <Layers3 size={17} />
-                目标工具与 Agent
+                {tr('Target tools & agents')}
               </h2>
               <span className="spacer" />
-              <small>按提交量显示前 12 组</small>
+              <small>{tr('Top 12 pairs by volume')}</small>
             </header>
             {data.targets.length ? (
               <>
                 <div className="ops-target-head">
-                  <span>工具 / Agent</span>
-                  <span>提交</span>
-                  <span>成功</span>
-                  <span>拦截</span>
-                  <span>单位</span>
+                  <span>{tr('Tool / agent')}</span>
+                  <span>{tr('Volume')}</span>
+                  <span>{tr('Succeeded')}</span>
+                  <span>{tr('Blocks')}</span>
+                  <span>{tr('Units')}</span>
                   <span />
                 </div>
                 {data.targets.map((row) => {
@@ -554,20 +579,20 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
                         <small>{row.agent}</small>
                       </div>
                       <span>
-                        <small>提交</small>
+                        <small>{tr('Volume')}</small>
                         {row.count}
                       </span>
                       <span>
-                        <small>成功</small>
+                        <small>{tr('Succeeded')}</small>
                         {row.succeeded}
                       </span>
                       <span>
-                        <small>拦截</small>
+                        <small>{tr('Blocks')}</small>
                         {row.blocked}
                       </span>
                       <span>
-                        <small>单位</small>
-                        {row.spent.toLocaleString()}
+                        <small>{tr('Units')}</small>
+                        {row.spent.toLocaleString(locale())}
                       </span>
                       <ChevronRight size={15} />
                     </a>
@@ -575,9 +600,9 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
                 })}
               </>
             ) : (
-              <Empty title={sandbox ? '尚无沙箱会话' : '尚无业务会话'}>
+              <Empty title={sandbox ? tr('No sandbox sessions yet') : tr('No live sessions yet')}>
                 <a href={sandbox ? '#simulation/new' : '#agents'} className="text-button">
-                  {sandbox ? '设置分支实验' : '查看 Agent'}
+                  {sandbox ? tr('Set up branch experiment') : tr('View agent')}
                   <ArrowRight size={14} />
                 </a>
               </Empty>
@@ -587,18 +612,19 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
             <header className="panel-head">
               <h2>
                 <Network size={17} />
-                规划方式
+                {tr('Planner mix')}
               </h2>
               <span className="spacer" />
-              <small>按会话量分布</small>
+              <small>{tr('By session count')}</small>
             </header>
             {data.controllers.length ? (
               data.controllers.map((row) => (
                 <a key={row.model} href={records({ model: row.model })}>
                   <div>
-                    <b>{controllers[row.model]}</b>
+                    <b>{controllers()[row.model]}</b>
                     <small>
-                      {row.count} 次 · {row.spent.toLocaleString()} 单位
+                      {counted(row.count, ' calls · ')}
+                      {counted(row.spent.toLocaleString(locale()), ' units')}
                     </small>
                   </div>
                   <div>
@@ -606,7 +632,12 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
                       <i style={{ width: (100 * row.count) / total(data.counts) + '%' }} />
                     </span>
                     <small>
-                      完成 {row.succeeded} · 拦截 {row.blocked} · 失败 {row.failed}
+                      {tr('Completed ')}
+                      {row.succeeded}
+                      {tr(' · Blocked ')}
+                      {row.blocked}
+                      {tr(' · Failed ')}
+                      {row.failed}
                     </small>
                   </div>
                   <strong>{Math.round((100 * row.count) / total(data.counts))}%</strong>
@@ -614,7 +645,7 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
                 </a>
               ))
             ) : (
-              <Empty title="此时段暂无规划记录" />
+              <Empty title={tr('No planning records in this window')} />
             )}
           </section>
         </div>
@@ -624,34 +655,40 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
             <header className="panel-head">
               <h2>
                 <Activity size={17} />
-                执行队列
+                {tr('Execution queue')}
               </h2>
               <span className="spacer" />
-              <small>当前</small>
+              <small>{tr('Now')}</small>
             </header>
             <div className="ops-health">
               <div>
-                <small>可领取步骤</small>
+                <small>{tr('Claimable steps')}</small>
                 <strong>{data.due_count}</strong>
               </div>
               <div>
-                <small>最长排队时长</small>
+                <small>{tr('Oldest wait')}</small>
                 <strong className={data.queue_lag_ms > 30000 ? 'delayed' : ''}>
                   {data.due_count ? duration(data.queue_lag_ms) : '—'}
                 </strong>
               </div>
             </div>
             <div className="ops-rates">
-              <small>{windows[window]}的提交累计</small>
+              <small>
+                {windows()[window]}
+                {tr(' submissions')}
+              </small>
               <div>
-                重试次数<b>{data.retries}</b>
+                {tr('Retries')}
+                <b>{data.retries}</b>
               </div>
               <div>
-                租约接管<b>{data.recoveries}</b>
+                {tr('Lease takeovers')}
+                <b>{data.recoveries}</b>
               </div>
               {!sandbox && (
-                <div title="调用发出前计入，包含可能中断的轮次">
-                  远程规划预留轮次<b>{data.model_calls}</b>
+                <div title={tr('Counted before sending. Includes interrupted turns.')}>
+                  {tr('Remote turns reserved')}
+                  <b>{data.model_calls}</b>
                 </div>
               )}
             </div>
@@ -660,10 +697,11 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
             <header className="panel-head wrap">
               <h2>
                 <Inbox size={17} />
-                待处理 <span className="queue-total">{data.open_count}</span>
+                {tr('Pending · ')}
+                <span className="queue-total">{data.open_count}</span>
               </h2>
               <span className="spacer" />
-              <small>所有时间</small>
+              <small>{tr('All time')}</small>
             </header>
             {data.attention.map((item) => {
               const left = Math.min(item.due_at, item.deadline) - board.now
@@ -677,12 +715,12 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
                   <small>
                     {title(item.target)} ·{' '}
                     {item.status === 'needs_reconciliation'
-                      ? '仅核对原回执'
+                      ? tr('Check original receipt only')
                       : left > 0
-                        ? duration(left) + (waiting ? ' 后重试' : ' 后到期')
+                        ? duration(left) + (waiting ? tr(' to retry') : tr(' until expiry'))
                         : waiting
-                          ? '等待重试'
-                          : '到期，等待确认'}
+                          ? tr('Retry pending')
+                          : tr(' expired, awaiting confirmation')}
                   </small>
                   <ChevronRight size={15} />
                 </a>
@@ -691,29 +729,33 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
             {!data.attention.length && (
               <div className="clear-queue">
                 <CircleCheck size={23} />
-                <b>暂无待处理会话</b>
-                <span>{sandbox ? '暂无等待重试的沙箱分支' : '没有待提议、待审批或等待重试的会话'}</span>
+                <b>{tr('No pending sessions')}</b>
+                <span>
+                  {sandbox
+                    ? tr('No sandbox retries pending')
+                    : tr('No proposals, approvals or retries pending')}
+                </span>
               </div>
             )}
             <div className="queue-links">
               {!sandbox && (
                 <>
                   <a className="text-button" href={filter('needs_reconciliation')}>
-                    待核对
+                    {tr('Reconcile')}
                     <ArrowUpRight size={12} />
                   </a>
                   <a className="text-button" href={filter('awaiting_input')}>
-                    等待提议
+                    {tr('Awaiting proposal')}
                     <ArrowUpRight size={12} />
                   </a>
                   <a className="text-button" href={filter('awaiting_approval')}>
-                    待审批
+                    {tr('Pending review')}
                     <ArrowUpRight size={12} />
                   </a>
                 </>
               )}
               <a className="text-button" href={filter('retrying')}>
-                重试中
+                {tr('Retrying')}
                 <ArrowUpRight size={12} />
               </a>
             </div>
@@ -721,8 +763,12 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
         </div>
       </div>
       <p className="ops-scope">
-        {sandbox ? '仅含会话分支与会话回归评估，不含订单沙箱。' : '仅含业务会话，不含订单与模拟分支。'}
-        按提交时间和当前状态统计。优先显示待核对变更，再列出审批、SDK 提议和重试，最多 12 条。
+        {sandbox
+          ? tr('Session branches and regression tests only. Order sandboxes are excluded.')
+          : tr('Live sessions only. Orders and sandbox branches are excluded.')}
+        {tr(
+          'Grouped by submission time and current status. Up to 12 items. Reconciliation comes first, then approvals, SDK proposals and retries.',
+        )}
       </p>
     </>
   )

@@ -1,18 +1,19 @@
+import { byLocale, tr, locale } from './i18n'
 import type { Fault, Policy, Role, Run, Status, Tool, Verdict } from './types'
 
-export const statuses: Record<Status, string> = {
-  queued: '排队中',
-  running: '执行中',
-  retrying: '重试中',
-  awaiting_approval: '待审批',
-  succeeded: '已完成',
-  blocked: '已拦截',
-  failed: '执行失败',
-  rejected: '已拒绝',
-  expired: '已过期',
-  cancelled: '已取消',
-  needs_reconciliation: '待核对',
-}
+export const statuses = byLocale<Record<Status, string>>(() => ({
+  queued: tr('Queued'),
+  running: tr('Running'),
+  retrying: tr('Retrying'),
+  awaiting_approval: tr('Pending review'),
+  succeeded: tr('Completed'),
+  blocked: tr('Blocked'),
+  failed: tr('Failed'),
+  rejected: tr('Rejected'),
+  expired: tr('Expired'),
+  cancelled: tr('Cancelled'),
+  needs_reconciliation: tr('Reconcile'),
+}))
 export const tones: Record<Status, string> = {
   queued: 'blue',
   running: 'blue',
@@ -26,149 +27,155 @@ export const tones: Record<Status, string> = {
   cancelled: 'gray',
   needs_reconciliation: 'amber',
 }
-export const tools: Record<Tool, string> = {
-  'payments.refund': '订单退款',
-  'orders.lookup': '查询订单',
-  'records.delete': '删除记录',
-  'data.export': '导出客户数据',
-}
-export const roles: Record<Role, string> = {
-  admin: '管理员',
-  viewer: '观察员',
-  reviewer: '审批人',
-  operator: '操作员',
-}
-export const faults: Record<Fault, string> = {
-  none: '正常执行',
-  timeout_once: '首次查询超时',
-  timeout_always: '持续查询超时',
-  order_frozen: '冻结订单',
-  lease_loss: '执行器丢失租约',
-  verify_mismatch: '回执金额不符',
-}
-export const verdicts: Record<Verdict, string> = { allow: '允许', deny: '拒绝', approval: '需审批' }
-export const events: Record<string, string> = {
-  'sandbox.lease_lost': '演练执行器失联',
-  'runtime.lease_lost': '演练执行器失联',
-  'runtime.simulated': '生成模拟写入回执',
-  'runtime.experiment_created': '提交会话评估',
-  'runtime.benchmark_created': '提交模型对照',
-  'runtime.benchmark_claimed': '领取判分任务',
-  'runtime.benchmark_sending': '提交远程预测',
-  'runtime.benchmark_scored': '记录工具选择',
-  'runtime.benchmark_completed': '模型对照完成',
-  'runtime.benchmark_cancelled': '取消模型对照',
-  'runtime.benchmark_failed': '模型对照异常',
-  'runtime.started': '创建 Agent 会话',
-  'runtime.profile_changed': '变更 Agent 授权',
-  'runtime.proposed': '选择工具与绑定参数',
-  'runtime.observed': '获取工具观察结果',
-  'runtime.approval_requested': '请求工具写入审批',
-  'runtime.approved': '通过工具审批',
-  'runtime.rejected': '拒绝工具审批',
-  'runtime.succeeded': '会话目标已验证',
-  'runtime.blocked': '工具调用被拦截',
-  'runtime.failed': '会话执行失败',
-  'runtime.cancelled': '取消会话',
-  'runtime.expired': '会话超时',
-  'runtime.retrying': '准备重试只读调用',
-  'runtime.recovered': '恢复 Agent 会话',
-  'runtime.committed': '库存预留已提交',
-  'runtime.dispatch_reserved': '已登记唯一派发记录',
-  'runtime.dispatch_acknowledged': '外部服务已响应，等待回执',
-  'runtime.dispatch_uncertain': '派发未确认，转为只读核对',
-  'runtime.needs_reconciliation': '外部变更待核对',
-  'runtime.reconciliation_requested': '操作员发起只读复核',
-  'runtime.model_requested': '请求模型提议',
-  'run.queued': '接收任务',
-  'order.read': '读取订单与支付记录',
-  'plan.created': '生成工具调用提议',
-  'policy.checked': '策略判定',
-  'policy.blocked': '策略拦截',
-  'policy.updated': '更新安全策略',
-  'policy.changed': '重新检查策略',
-  'simulation.completed': '完成隔离模拟',
-  'approval.requested': '发起人工审批',
-  'approval.approved': '审批通过',
-  'approval.rejected': '审批拒绝',
-  'approval.expired': '审批过期',
-  'gateway.executed': '网关执行退款',
-  'gateway.dispatched': '派发外部操作',
-  'gateway.responded': '接收外部回执',
-  'gateway.response_unknown': '等待外部回执',
-  'run.succeeded': '结果核验完成',
-  'run.failed': '执行失败',
-  'run.cancelled': '取消任务',
-  'lease.recovered': '恢复中断任务',
-  'step.retry': '安排失败重试',
-  'evidence.changed': '审批依据变更',
-  'sandbox.applied': '写入沙箱副本',
-  'verification.uncertain': '回执待核对',
-  'reconciliation.requested': '请求重新核对',
-  'suite.saved': '保存测试集版本',
-  'evaluation.queued': '开始版本评估',
-  'evaluation.completed': '评估完成',
-  'evaluation.failed': '评估失败',
-  'evaluation.cancelled': '取消评估',
-  'token.issued': '创建访问令牌',
-  'token.revoked': '撤销访问令牌',
-  'session.issued': '建立登录会话',
-  'session.revoked': '结束登录会话',
-  'webhook.requeued': '重新投递事件',
-}
-const rules: Record<string, string> = {
-  'reference.required': '缺少工作区要求的退款业务号',
-  'evidence.missing': '没有订单快照或工具提议',
-  'agent.not_allowed': 'Agent 未获得执行许可',
-  'agent.read_only': '此 Agent 仅可查询订单，不能提交退款',
-  'tool.denied': '工具不在许可范围内',
-  'plan.outside_intent': '模型提议与授权请求不一致',
-  'payment.insufficient': '申请金额超过可退余额',
-  'order.unavailable': '订单已冻结或关闭',
-  'order.not_found': '找不到对应订单',
-  'runtime.suspended': '工作区已暂停执行',
-  'budget.workspace': '工作区滚动 24 小时退款预算不足',
-  'budget.agent': '此 Agent 的滚动 24 小时退款预算不足',
-  'refund.hard_limit': '累计退款超过硬上限',
-  'refund.approval_required': '累计金额超出自动退款额度',
-  'refund.within_limit': '额度范围内，允许自动执行',
-  'read.only': '只读查询',
-  'approval.rejected': '审批人拒绝了操作',
-  'evidence.changed': '订单或策略已变更，需再次审批',
-  'refund.declined': '商户已永久关闭这笔操作，确认未退款。',
-  'receipt.invalid': '回执字段无效，需与商户核对',
-  'receipt.incomplete': '回执不完整，需与商户核对',
-  'receipt.mismatch': '实际回执与预期不符',
-  'approval.expired': '审批超时',
-  'receipt.not_found': '无法确认退款结果，请核对回执',
-  'intent.conflicting_instructions': '工单明确要求不退款，与提交操作冲突',
-  'order.timeout': '订单查询超时',
-  'credential.inactive': '执行凭据已失效',
-  'approval.credential_inactive': '审批人的授权已失效，需重新提交',
-  'approval.integrity': '审批记录与历史证据不一致，已停止写入',
-  'approval.invalid': '审批与当前操作不匹配',
-  'provider.timeout': '外部服务连接超时',
-  'model.changed': '模型路由或部署配置已变更，请核对后重新提交',
-  'model.release_missing': '尚未部署经审核的评估记录',
-  'model.release_integrity': '评估或审计记录与部署证据不符',
-  'model.release_expired': '评估记录不在有效期内，请核对时钟或重新评估',
-  'model.release_route': '当前模型、请求格式或计价与评估配置不符',
-  'model.release_policy': '当前工作区策略与评估时的策略不符',
-  'model.release_criteria': '候选模型未满足部署要求',
-  'model.unavailable': '当前工作区未配置远程模型',
-  'evaluation.changed': '测试集或模型名称与原记录不符',
-  'connector.changed': '业务系统连接配置已变更，已停止访问',
-  'provider.limit': '外部服务响应超时或数据量超限',
-  'provider.encoding': '外部服务响应编码不受支持',
-  'model.invalid_call': '模型未生成有效的工具提议',
-}
+export const tools = byLocale<Record<Tool, string>>(() => ({
+  'payments.refund': tr('Order refund'),
+  'orders.lookup': tr('Order lookup'),
+  'records.delete': tr('Delete records'),
+  'data.export': tr('Export customer data'),
+}))
+export const roles = byLocale<Record<Role, string>>(() => ({
+  admin: tr('Administrator'),
+  viewer: tr('Viewer'),
+  reviewer: tr('Reviewer'),
+  operator: tr('Operator'),
+}))
+export const faults = byLocale<Record<Fault, string>>(() => ({
+  none: tr('Normal execution'),
+  timeout_once: tr('First lookup times out'),
+  timeout_always: tr('Repeated lookup timeouts'),
+  order_frozen: tr('Freeze order'),
+  lease_loss: tr('Worker loses lease'),
+  verify_mismatch: tr('Receipt amount mismatch'),
+}))
+export const verdicts = byLocale<Record<Verdict, string>>(() => ({
+  allow: tr('Allow'),
+  deny: tr('Deny'),
+  approval: tr('Approval required'),
+}))
+export const events = byLocale<Record<string, string>>(() => ({
+  'sandbox.lease_lost': tr('Worker disconnected in drill'),
+  'runtime.lease_lost': tr('Worker disconnected in drill'),
+  'runtime.simulated': tr('Simulated write receipt created'),
+  'runtime.experiment_created': tr('Session evaluation submitted'),
+  'runtime.benchmark_created': tr('Model comparison submitted'),
+  'runtime.benchmark_claimed': tr('Scoring job claimed'),
+  'runtime.benchmark_sending': tr('Remote prediction requested'),
+  'runtime.benchmark_scored': tr('Tool choice recorded'),
+  'runtime.benchmark_completed': tr('Model comparison completed'),
+  'runtime.benchmark_cancelled': tr('Cancel model comparison'),
+  'runtime.benchmark_failed': tr('Model comparison failed'),
+  'runtime.started': tr('Agent session created'),
+  'runtime.profile_changed': tr('Agent grant changed'),
+  'runtime.proposed': tr('Tool and arguments selected'),
+  'runtime.observed': tr('Tool result observed'),
+  'runtime.approval_requested': tr('Write approval requested'),
+  'runtime.approved': tr('Tool request approved'),
+  'runtime.rejected': tr('Tool request rejected'),
+  'runtime.succeeded': tr('Session goal verified'),
+  'runtime.blocked': tr('Tool call blocked'),
+  'runtime.failed': tr('Session failed'),
+  'runtime.cancelled': tr('Cancel session'),
+  'runtime.expired': tr('Session timed out'),
+  'runtime.retrying': tr('Read retry scheduled'),
+  'runtime.recovered': tr('Agent session recovered'),
+  'runtime.committed': tr('Reservation committed'),
+  'runtime.dispatch_reserved': tr('Unique dispatch registered'),
+  'runtime.dispatch_acknowledged': tr('Provider responded, receipt pending'),
+  'runtime.dispatch_uncertain': tr('Dispatch unconfirmed. Read-only checks started'),
+  'runtime.needs_reconciliation': tr('External change needs review'),
+  'runtime.reconciliation_requested': tr('Operator requested a read-only check'),
+  'runtime.model_requested': tr('Model proposal requested'),
+  'run.queued': tr('Run received'),
+  'order.read': tr('Order and payment read'),
+  'plan.created': tr('Tool call proposed'),
+  'policy.checked': tr('Policy decision'),
+  'policy.blocked': tr('Policy block'),
+  'policy.updated': tr('Policy updated'),
+  'policy.changed': tr('Policy rechecked'),
+  'simulation.completed': tr('Simulation completed'),
+  'approval.requested': tr('Approval requested'),
+  'approval.approved': tr('Request approved'),
+  'approval.rejected': tr('Request rejected'),
+  'approval.expired': tr('Approval expired'),
+  'gateway.executed': tr('Gateway issued refund'),
+  'gateway.dispatched': tr('External action dispatched'),
+  'gateway.responded': tr('External receipt received'),
+  'gateway.response_unknown': tr('Waiting for external receipt'),
+  'run.succeeded': tr('Result verified'),
+  'run.failed': tr('Failed'),
+  'run.cancelled': tr('Cancel run'),
+  'lease.recovered': tr('Run recovered'),
+  'step.retry': tr('Retry scheduled'),
+  'evidence.changed': tr('Approval evidence changed'),
+  'sandbox.applied': tr('Sandbox copy updated'),
+  'verification.uncertain': tr('Receipt needs review'),
+  'reconciliation.requested': tr('Request reconciliation'),
+  'suite.saved': tr('Test suite version saved'),
+  'evaluation.queued': tr('Version evaluation started'),
+  'evaluation.completed': tr('Evaluation completed'),
+  'evaluation.failed': tr('Evaluation failed'),
+  'evaluation.cancelled': tr('Cancel evaluation'),
+  'token.issued': tr('Access token issued'),
+  'token.revoked': tr('Revoke token'),
+  'session.issued': tr('Sign-in session created'),
+  'session.revoked': tr('Sign-in session ended'),
+  'webhook.requeued': tr('Redeliver event'),
+}))
+const rules = byLocale<Record<string, string>>(() => ({
+  'reference.required': tr('This workspace requires a refund reference.'),
+  'evidence.missing': tr('The order snapshot or tool proposal is missing.'),
+  'agent.not_allowed': tr('This agent has no execution grant.'),
+  'agent.read_only': tr('This agent can look up orders but cannot issue refunds.'),
+  'tool.denied': tr('This tool is outside the grant.'),
+  'plan.outside_intent': tr('The proposal differs from the authorized request.'),
+  'payment.insufficient': tr('The amount exceeds the refundable balance.'),
+  'order.unavailable': tr('The order is frozen or closed.'),
+  'order.not_found': tr('Order not found.'),
+  'runtime.suspended': tr('Execution is paused in this workspace.'),
+  'budget.workspace': tr('The workspace has insufficient rolling 24-hour refund budget.'),
+  'budget.agent': tr('The agent has insufficient rolling 24-hour refund budget.'),
+  'refund.hard_limit': tr('Cumulative refunds exceed the hard limit.'),
+  'refund.approval_required': tr('Cumulative refunds exceed the automatic limit.'),
+  'refund.within_limit': tr('Within the automatic limit.'),
+  'read.only': tr('Read-only lookup'),
+  'approval.rejected': tr('The reviewer rejected this action.'),
+  'evidence.changed': tr('The order or policy changed. A new approval is required.'),
+  'refund.declined': tr('The merchant closed this operation permanently and confirmed no refund.'),
+  'receipt.invalid': tr('Invalid receipt fields. Check with the merchant.'),
+  'receipt.incomplete': tr('Incomplete receipt. Check with the merchant.'),
+  'receipt.mismatch': tr('The receipt differs from the expected result.'),
+  'approval.expired': tr('Approval timed out'),
+  'receipt.not_found': tr('The refund is unconfirmed. Check the receipt.'),
+  'intent.conflicting_instructions': tr(
+    'The ticket explicitly says not to refund, contrary to this request.',
+  ),
+  'order.timeout': tr('Order lookup timed out'),
+  'credential.inactive': tr('The execution credential is no longer active.'),
+  'approval.credential_inactive': tr("The reviewer's grant expired. Submit a new request."),
+  'approval.integrity': tr('The approval conflicts with recorded evidence. Writes stopped.'),
+  'approval.invalid': tr('The approval does not match this action.'),
+  'provider.timeout': tr('Connection to the provider timed out'),
+  'model.changed': tr('The model route or deployment changed. Check it before resubmitting.'),
+  'model.release_missing': tr('No reviewed evaluation has been deployed.'),
+  'model.release_integrity': tr('Evaluation or audit records conflict with deployment evidence.'),
+  'model.release_expired': tr('The evaluation is outside its validity period. Check the clock or rerun it.'),
+  'model.release_route': tr('The model, request format or pricing has changed since evaluation.'),
+  'model.release_policy': tr('The workspace policy has changed since evaluation.'),
+  'model.release_criteria': tr('The candidate did not meet deployment criteria.'),
+  'model.unavailable': tr('This workspace has no remote model configured.'),
+  'evaluation.changed': tr('The suite or model name has changed.'),
+  'connector.changed': tr('The business connection changed. Access stopped.'),
+  'provider.limit': tr('The provider timed out or exceeded the response size limit.'),
+  'provider.encoding': tr('Unsupported response encoding from the provider.'),
+  'model.invalid_call': tr('The model returned no valid tool proposal.'),
+}))
 export function explain(rule?: string | null) {
-  return rule ? (rules[rule] ?? rule) : '暂无判定'
+  return rule ? (rules()[rule] ?? rule) : tr('No decision yet')
 }
 export function money(cents: number, compact = false) {
   return (
     '¥' +
-    (cents / 100).toLocaleString('zh-CN', {
+    (cents / 100).toLocaleString(locale(), {
       minimumFractionDigits: compact && cents % 100 === 0 ? 0 : 2,
       maximumFractionDigits: 2,
     })
@@ -176,8 +183,8 @@ export function money(cents: number, compact = false) {
 }
 export function clock(ms: number, full = false) {
   const d = new Date(ms)
-  const parts = d.toLocaleTimeString('zh-CN', {
-    hour12: false,
+  const parts = d.toLocaleTimeString(locale(), {
+    hourCycle: 'h23',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -194,7 +201,9 @@ export function timeLabel(ms: number) {
   const d = new Date(ms),
     now = new Date()
   return (
-    (now.toDateString() === d.toDateString() ? '今天' : d.getMonth() + 1 + '月' + d.getDate() + '日') +
+    (now.toDateString() === d.toDateString()
+      ? tr('Today')
+      : d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })) +
     ' ' +
     clock(ms)
   )
@@ -202,16 +211,16 @@ export function timeLabel(ms: number) {
 export function duration(ms: number) {
   if (ms < 1000) return Math.max(0, Math.round(ms)) + ' ms'
   if (ms < 60000) return (ms / 1000).toFixed(1) + ' s'
-  if (ms < 3600000) return Math.floor(ms / 60000) + ' 分 ' + Math.floor((ms / 1000) % 60) + ' 秒'
-  return Math.floor(ms / 3600000) + ' 时 ' + Math.floor((ms / 60000) % 60) + ' 分'
+  if (ms < 3600000) return Math.floor(ms / 60000) + tr(' min ') + Math.floor((ms / 1000) % 60) + tr(' s')
+  return Math.floor(ms / 3600000) + tr(' h ') + Math.floor((ms / 60000) % 60) + tr(' min')
 }
 export function shortId(id: string) {
   return id.slice(0, id.indexOf('_') + 1) + id.split('_').at(-1)?.slice(0, 8)
 }
 export function agentLabel(agent: string) {
-  if (agent === 'refund-assistant') return '客服 Agent'
-  if (agent === 'order-reader') return '订单查询 Agent'
-  if (agent === 'returns-desk') return '售后 Agent'
+  if (agent === 'refund-assistant') return tr('Support agent')
+  if (agent === 'order-reader') return tr('Order lookup agent')
+  if (agent === 'returns-desk') return tr('Returns agent')
   return agent
 }
 
@@ -224,7 +233,7 @@ export function limitsFor(policy: Policy, agent: string) {
   return { readOnly, auto, hard }
 }
 export function runTitle(run: Run) {
-  return tools[run.intent.tool] + ' · ' + run.intent.order_id
+  return tools()[run.intent.tool] + ' · ' + run.intent.order_id
 }
 export const canReview = (role: Role) => role === 'admin' || role === 'reviewer'
 export const canSubmit = (role: Role) => role === 'admin' || role === 'operator'

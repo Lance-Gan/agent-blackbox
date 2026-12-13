@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useState } from 'react'
 import { isRecordChange, RecordImpact } from './RecordChange'
 import {
@@ -20,7 +21,7 @@ export function ValuesList({ values, native = true }: { values: Values; native?:
   return (
     <Fields
       rows={Object.entries(values).map(([key, value]) => [
-        native ? (fields[key] ?? key) : key,
+        native ? (fields()[key] ?? key) : key,
         <span key={key} title={key}>
           {native ? formatValue(key, value) : String(value)}
         </span>,
@@ -54,20 +55,20 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
       notify(
         external
           ? decision === 'approve'
-            ? '审批通过，执行前将复核权限和记录版本'
-            : '已拒绝外部变更'
+            ? tr('Approved. Permissions and record version will be rechecked before execution.')
+            : tr('External change rejected')
           : decision === 'approve'
-            ? '审批通过，执行前将复核库存和权限'
-            : '已拒绝预留申请',
+            ? tr('Approved. Stock and permissions will be rechecked before execution.')
+            : tr('Reservation request rejected'),
       )
       void refresh()
     })
   }
   return (
     <Modal
-      title={external ? '审核外部变更' : '审核库存预留'}
+      title={external ? tr('Review external change') : tr('Review reservation')}
       onClose={close}
-      subtitle={snapshot.agent + ' · ' + snapshot.submitter + ' 提交'}
+      subtitle={snapshot.agent + ' · ' + snapshot.submitter + tr(' submitted')}
     >
       <div className="modal-content">
         {external ? (
@@ -75,42 +76,57 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
         ) : (
           <div className="reservation-review">
             <span>
-              预留 {args.quantity} 件 · {args.sku}
+              {tr('Reserve ')}
+              {args.quantity}
+              {tr(' pcs · ')}
+              {args.sku}
             </span>
             <div>
               <strong>{args.available}</strong>
               <ArrowRight size={23} />
               <strong>{Number(args.available) - Number(args.quantity)}</strong>
-              <small>预计剩余件数</small>
+              <small>{tr('Projected stock')}</small>
             </div>
             <small>
-              库存快照 v{args.stock_version} · 授权上限 {snapshot.binding.profile.grant.max_reservation} 件
+              {tr('Stock snapshot v')}
+              {args.stock_version}
+              {tr(' · Grant limit ')}
+              {snapshot.binding.profile.grant.max_reservation}
+              {tr(' pcs')}
             </small>
           </div>
         )}
         <Fields
           rows={[
-            ['目标', snapshot.request.objective],
-            ['提议依据', pending.rationale],
+            [tr('Target'), snapshot.request.objective],
+            [tr('Proposal evidence'), pending.rationale],
             ...(external
-              ? [['授权版本', snapshot.agent + ' v' + snapshot.binding.profile.revision] as [string, string]]
+              ? [
+                  [tr('Grant version'), snapshot.agent + ' v' + snapshot.binding.profile.revision] as [
+                    string,
+                    string,
+                  ],
+                ]
               : [
-                  ['仓库', String(args.warehouse ?? '—')] as [string, string],
-                  ['运费试算', formatValue('fee_cents', args.fee_cents)] as [string, string],
+                  [tr('Location'), String(args.warehouse ?? '—')] as [string, string],
+                  [tr('Shipping quote'), formatValue('fee_cents', args.fee_cents)] as [string, string],
                 ]),
-            ['审批截止', timeLabel(review.expires_at)],
+            [tr('Review deadline'), timeLabel(review.expires_at)],
           ]}
         />
         <details className="runtime-proof">
           <summary>
             <Fingerprint size={15} />
-            核对审批指纹和完整参数
+            {tr('Inspect approval fingerprint and arguments')}
           </summary>
           <code>{review.fingerprint}</code>
-          <CopyButton value={review.fingerprint} label="复制审批指纹" />
+          <CopyButton value={review.fingerprint} label={tr('Copy approval fingerprint')} />
           {external ? (
             <>
-              <code>授权指纹 {snapshot.binding.profile.grant.action_pins?.[snapshot.target]}</code>
+              <code>
+                {tr('Grant fingerprint ')}
+                {snapshot.binding.profile.grant.action_pins?.[snapshot.target]}
+              </code>
               <Fields rows={Object.entries(args).map(([key, value]) => [key, String(value)])} />
             </>
           ) : (
@@ -118,34 +134,42 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
           )}
         </details>
         <label>
-          审批意见
+          {tr('Review note')}
           <textarea
             rows={2}
             maxLength={300}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="记录审批依据，不要填写敏感信息"
+            placeholder={tr('Explain your decision without sensitive data')}
           />
         </label>
         {invalid ? (
-          <Callout tone="warn">该审批已失效。请关闭后核对最新状态。</Callout>
+          <Callout tone="warn">
+            {tr('This approval is no longer valid. Close and check the latest status.')}
+          </Callout>
         ) : external ? (
           <Callout tone="warn">
-            批准后平台可向外部系统发出一次变更，派发后无法撤回。仅在回执内容和新版本均匹配时确认成功。
+            {tr(
+              'Approval allows one external change. Dispatch cannot be undone. Confirmation requires a matching receipt and new version.',
+            )}
           </Callout>
         ) : (
-          <Callout>通过后将实际减少工作区可用库存。库存版本或权限变动将使本次授权失效。</Callout>
+          <Callout>
+            {tr(
+              'Approval reduces available stock on execution. Stock version or permission changes invalidate this approval.',
+            )}
+          </Callout>
         )}
         {error != null && <ErrorNote error={error} />}
       </div>
       <footer className="modal-actions">
         <button className="btn destructive" onClick={() => decide('reject')} disabled={busy || invalid}>
           <X size={15} />
-          {external ? '拒绝变更' : '拒绝预留'}
+          {external ? tr('Reject change') : tr('Reject reservation')}
         </button>
         <button className="btn primary" onClick={() => decide('approve')} disabled={busy || invalid}>
           <Check size={15} />
-          {external ? '批准变更' : '批准预留'}
+          {external ? tr('Approve change') : tr('Approve reservation')}
         </button>
       </footer>
     </Modal>
@@ -154,7 +178,9 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
 
 function Propose({ row, candidate, close }: { row: AgentSession; candidate: Candidate; close: () => void }) {
   const [turn] = useState(row.turn)
-  const [reason, setReason] = useState('根据当前观察结果选择' + title(candidate.tool) + '，推进任务目标。')
+  const [reason, setReason] = useState(
+    tr('Use current observations to choose ') + title(candidate.tool) + tr(' and advance the objective.'),
+  )
   const { act, error, busy } = useAction()
   const valid = turn && row.turn === turn && row.status === 'awaiting_input'
   function send() {
@@ -172,8 +198,8 @@ function Propose({ row, candidate, close }: { row: AgentSession; candidate: Cand
   }
   return (
     <Modal
-      title={'提议调用' + title(candidate.tool)}
-      subtitle={candidate.tool + ' · ' + candidate.units + ' 执行单位'}
+      title={tr('Propose call') + title(candidate.tool)}
+      subtitle={candidate.tool + ' · ' + candidate.units + tr(' execution units')}
       onClose={close}
     >
       <div className="modal-content">
@@ -182,25 +208,25 @@ function Propose({ row, candidate, close }: { row: AgentSession; candidate: Cand
           native={row.binding.tools.find((t) => t.name === candidate.tool)?.driver === 'native'}
         />
         <label>
-          提议理由
+          {tr('Proposal rationale')}
           <textarea rows={3} value={reason} maxLength={240} onChange={(e) => setReason(e.target.value)} />
         </label>
         {!valid ? (
-          <Callout tone="warn">当前轮次已变化，请重新选择工具。</Callout>
+          <Callout tone="warn">{tr('The turn changed. Choose a tool again.')}</Callout>
         ) : (
           <Callout>
-            参数由运行时根据原始输入与已验证的观察结果绑定。
-            {candidate.effect === 'write' ? '此操作需要独立审批。' : ''}
+            {tr('The runtime binds arguments from original inputs and verified observations.')}
+            {candidate.effect === 'write' ? tr('This action requires independent review.') : ''}
           </Callout>
         )}
         {error != null && <ErrorNote error={error} />}
       </div>
       <footer className="modal-actions">
         <button className="btn" onClick={close}>
-          取消
+          {tr('Cancel')}
         </button>
         <button className="btn primary" disabled={!valid || busy || !reason.trim()} onClick={send}>
-          提交提议
+          {tr('Submit proposal')}
           <ArrowRight size={14} />
         </button>
       </footer>
@@ -221,33 +247,47 @@ export function SessionControls({ row }: { row: AgentSession }) {
         <section className="rt-gate">
           <h3>
             <ShieldCheck size={17} />
-            等待独立审批
+            {tr('Awaiting independent review')}
           </h3>
           {external ? (
             <RecordImpact row={row} compact />
           ) : (
             <>
               <p>
-                {String(row.pending.arguments.sku)} · 申请预留 <b>{row.pending.arguments.quantity} 件</b>
+                {String(row.pending.arguments.sku)}
+                {tr(' · Requested ')}
+                <b>
+                  {row.pending.arguments.quantity}
+                  {tr(' pcs')}
+                </b>
               </p>
               <div>
-                <span>当前可用 {row.pending.arguments.available}</span>
+                <span>
+                  {tr('Available now ')}
+                  {row.pending.arguments.available}
+                </span>
                 <ArrowDown size={14} />
                 <span>
-                  预计剩余 {Number(row.pending.arguments.available) - Number(row.pending.arguments.quantity)}
+                  {tr('Projected ')}
+                  {Number(row.pending.arguments.available) - Number(row.pending.arguments.quantity)}
                 </span>
               </div>
             </>
           )}
-          <small>{timeLabel(row.review.expires_at)} 前有效</small>
+          <small>
+            {timeLabel(row.review.expires_at)}
+            {tr(' validity deadline')}
+          </small>
           {independent ? (
             <button className="btn primary" onClick={() => setReview(true)}>
-              {external ? '审核外部变更' : '审核库存预留'}
+              {external ? tr('Review external change') : tr('Review reservation')}
               <ArrowRight size={15} />
             </button>
           ) : (
             <p>
-              {me.subject === row.submitter ? '提交人不能审批自己的申请。' : '需由其他审批人或管理员审核。'}
+              {me.subject === row.submitter
+                ? tr('Requesters cannot approve their own requests.')
+                : tr('Another reviewer or administrator must decide.')}
             </p>
           )}
         </section>
@@ -256,14 +296,18 @@ export function SessionControls({ row }: { row: AgentSession }) {
         <section className="rt-gate sdk">
           <h3>
             <SquareTerminal size={16} />
-            等待控制器选择
+            {tr('Awaiting controller')}
           </h3>
-          <p>{controller ? '选择本轮允许的操作，可先核对绑定参数。' : '仅原始提交凭证可提议下一步操作。'}</p>
+          <p>
+            {controller
+              ? tr('Choose an allowed action for this turn. Inspect bound arguments first.')
+              : tr('Only the original submitting credential can propose the next action.')}
+          </p>
           {row.candidates.map((c) => (
             <button className="btn" key={c.tool} disabled={!controller} onClick={() => pick(c)}>
               {title(c.tool)}
               <span className="spacer" />
-              {c.units} 单位
+              {counted(c.units, ' units')}
               <ArrowRight size={14} />
             </button>
           ))}
@@ -283,7 +327,7 @@ export function CancelSession({ row }: { row: AgentSession }) {
     void act(async () => {
       await request(sessions + '/' + row.id + '/cancel', 'POST')
       toggle(false)
-      notify('会话已取消')
+      notify(tr('Session cancelled'))
       void refresh()
     })
   }
@@ -293,21 +337,29 @@ export function CancelSession({ row }: { row: AgentSession }) {
     <>
       <button className="btn compact" onClick={() => toggle(true)}>
         <CircleStop size={15} />
-        取消会话
+        {tr('Cancel session')}
       </button>
       {open && (
-        <Modal title="取消这次会话？" onClose={() => toggle(false)}>
+        <Modal title={tr('Cancel this session?')} onClose={() => toggle(false)}>
           <div className="modal-content">
-            <p>后续工具调用和未完成的审批会停止，已记录的执行证据会保留。已派发的变更无法在此撤回。</p>
-            {!enabled && <Callout tone="warn">会话状态已更新，当前已不能取消。</Callout>}
+            <p>
+              {tr(
+                'Remaining calls and reviews will stop. Recorded evidence stays available. Dispatched changes cannot be reversed here.',
+              )}
+            </p>
+            {!enabled && (
+              <Callout tone="warn">
+                {tr('Session state changed. Cancellation is no longer available.')}
+              </Callout>
+            )}
             {error != null && <ErrorNote error={error} />}
           </div>
           <footer className="modal-actions">
             <button className="btn" onClick={() => toggle(false)}>
-              返回
+              {tr('Back')}
             </button>
             <button className="btn destructive" disabled={!enabled || busy} onClick={cancel}>
-              确认取消
+              {tr('Confirm cancellation')}
             </button>
           </footer>
         </Modal>

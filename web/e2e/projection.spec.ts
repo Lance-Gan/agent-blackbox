@@ -1,28 +1,42 @@
 import { expect, test } from '@playwright/test'
+import { setLocale } from '../src/i18n'
 import { approvalNode, executionNode } from '../src/monitoring/orderNodes'
 import { graph } from '../src/runtime/model'
 import { sessionAt } from '../src/time/model'
 import type { AgentSession, Manifest, Port } from '../../sdk/typescript/src/runtime'
 import type { AuditEvent } from '../src/types'
 
-test('an expired authorization supersedes the earlier approval even at the execute step', () => {
-  const approved = {
-    step: 'execute',
-    status: 'queued',
-    approval_id: 'apr_1',
-    sandbox: false,
-    error: null,
-    decision: { verdict: 'approval', rule: 'approval.required', fingerprint: 'test', version: 1 },
-  } as const
-  expect(approvalNode(approved)).toEqual({ state: 'done', sub: '审批通过' })
-  expect(executionNode(approved)).toEqual({ state: 'off', sub: '等待执行' })
-  const expired = { ...approved, status: 'expired', error: 'approval.expired' } as const
-  for (const frame of [expired, { ...expired, approval_id: null }]) {
-    expect(approvalNode(frame)).toEqual({ state: 'blocked', sub: '审批已过期' })
-    expect(executionNode(frame)).toEqual({ state: 'off', sub: '未执行' })
-  }
-  const uncertain = { ...approved, status: 'needs_reconciliation', step: 'verify' } as const
-  expect(executionNode(uncertain)).toEqual({ state: 'blocked', sub: '回执待核对' })
+for (const lang of ['en', 'zh-CN'] as const)
+  test('an expired authorization supersedes the earlier approval even at the execute step · ' + lang, () => {
+    setLocale(lang)
+    const english = lang === 'en'
+    const approved = {
+      step: 'execute',
+      status: 'queued',
+      approval_id: 'apr_1',
+      sandbox: false,
+      error: null,
+      decision: { verdict: 'approval', rule: 'approval.required', fingerprint: 'test', version: 1 },
+    } as const
+    expect(approvalNode(approved)).toEqual({ state: 'done', sub: english ? 'Request approved' : '审批通过' })
+    expect(executionNode(approved)).toEqual({ state: 'off', sub: english ? 'Waiting' : '等待执行' })
+    const expired = { ...approved, status: 'expired', error: 'approval.expired' } as const
+    for (const frame of [expired, { ...expired, approval_id: null }]) {
+      expect(approvalNode(frame)).toEqual({
+        state: 'blocked',
+        sub: english ? 'Review expired' : '审批已过期',
+      })
+      expect(executionNode(frame)).toEqual({ state: 'off', sub: english ? 'Not run' : '未执行' })
+    }
+    const uncertain = { ...approved, status: 'needs_reconciliation', step: 'verify' } as const
+    expect(executionNode(uncertain)).toEqual({
+      state: 'blocked',
+      sub: english ? 'Receipt needs review' : '回执待核对',
+    })
+  })
+
+test.afterEach(() => {
+  setLocale('en')
 })
 
 test('graph accepts shared literals and rejects conflicting, unbound and overly large graphs', () => {

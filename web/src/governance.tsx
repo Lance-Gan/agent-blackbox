@@ -1,3 +1,4 @@
+import { counted, tr } from './i18n'
 import { AuditIndex } from './monitoring/AuditIndex'
 import { Identifier, Fingerprint } from './design/Identifier'
 import { ApplicationHistory, ApprovalEvidence } from './monitoring/ApprovalEvidence'
@@ -94,31 +95,38 @@ function ApprovalRow({
         </button>
         <div className="queue-value">
           <b>{money(intent.amount_cents)}</b>
-          <small>自动额度 {money(limit, true)}</small>
+          <small>
+            {tr('Auto limit ')}
+            {money(limit, true)}
+          </small>
         </div>
         <div className="queue-rule">
           <span>
             <ShieldAlert size={14} /> {explain(decision.rule)}
           </span>
-          <small>{excess > 0 ? '累计超额 ' + money(excess, true) : '策略 v' + decision.version}</small>
+          <small>
+            {excess > 0 ? tr('Over limit by ') + money(excess, true) : tr('Policy v') + decision.version}
+          </small>
         </div>
         <div className="queue-state">
           <ApprovalState state={item.state} />
           <small title={clock(pending ? item.expires_at : item.created_at, true)}>
-            {pending ? timeLabel(item.expires_at) + ' 到期' : timeLabel(item.created_at) + ' 申请'}
+            {pending
+              ? timeLabel(item.expires_at) + tr(' expires at')
+              : timeLabel(item.created_at) + tr(' requested')}
           </small>
         </div>
         <div className="queue-actions">
           <a
             href={'#runs/' + item.run_id}
-            title="运行详情"
-            aria-label={'运行详情 ' + intent.order_id}
+            title={tr('Run details')}
+            aria-label={tr('Run details · ') + intent.order_id}
             className="icon-button"
           >
             <ArrowUpRight size={16} />
           </a>
           <button className={'btn compact ' + (reviewable ? 'primary' : '')} onClick={() => review(item.id)}>
-            {reviewable ? '审核操作' : '查看依据'}
+            {reviewable ? tr('Review action') : tr('Inspect evidence')}
             <ChevronRight size={14} />
           </button>
         </div>
@@ -127,26 +135,33 @@ function ApprovalRow({
         {expanded && (
           <div className="approval-facts">
             <div>
-              <span className="eyebrow">申请理由</span>
+              <span className="eyebrow">{tr('Reason for request')}</span>
               <p>{intent.reason}</p>
-              {item.comment && <p className="review-notes">审批意见 · {item.comment}</p>}
+              {item.comment && (
+                <p className="review-notes">
+                  {tr('Reviewer note · ')}
+                  {item.comment}
+                </p>
+              )}
               <div className="button-row">
                 <a href={'#runs/' + item.run_id} className="text-button">
-                  运行详情
+                  {tr('Run details')}
                   <ArrowUpRight size={13} />
                 </a>
                 <a href={atUrl('order', item.run_id)} className="text-button">
-                  时间回放
+                  {tr('Time Machine')}
                   <History size={13} />
                 </a>
               </div>
             </div>
             <Fields
               rows={[
-                ['申请时间', clock(item.created_at, true)],
-                ['已退金额', money(snapshot.refunded_cents, true)],
-                ['策略版本', 'v' + decision.version],
-                pending ? ['过期时间', clock(item.expires_at, true)] : ['审批人', item.reviewer ?? '—'],
+                [tr('Requested'), clock(item.created_at, true)],
+                [tr('Refunded'), money(snapshot.refunded_cents, true)],
+                [tr('Policy version'), 'v' + decision.version],
+                pending
+                  ? [tr('Expires'), clock(item.expires_at, true)]
+                  : [tr('Reviewer'), item.reviewer ?? '—'],
               ]}
             />
           </div>
@@ -173,16 +188,22 @@ export function Approvals() {
         <div className="panel-head wrap">
           <h2>
             <ShieldCheck size={18} />
-            退款审批队列
+            {tr('Refund review queue')}
           </h2>
-          {page.data && <small>本页 {page.data.length} 笔</small>}
+          {page.data && (
+            <small>
+              {tr('On this page · ')}
+              {page.data.length}
+              {tr(' requests')}
+            </small>
+          )}
           <span className="spacer" />
           <div className="segmented">
             {[
-              ['pending', '待处理'],
-              ['approved', '已通过'],
-              ['rejected', '已拒绝'],
-              ['all', '全部'],
+              ['pending', tr('Pending')],
+              ['approved', tr('Approved')],
+              ['rejected', tr('Rejected')],
+              ['all', tr('All')],
             ].map(([key, name]) => (
               <button
                 key={key}
@@ -203,20 +224,20 @@ export function Approvals() {
         ) : page.isPending ? (
           <Loading />
         ) : !page.data.length ? (
-          <Empty title="当前没有审批记录">
+          <Empty title={tr('No reviews yet')}>
             <a className="text-button" href="#overview">
-              返回运行总览
+              {tr('Back to overview')}
             </a>
           </Empty>
         ) : (
           <div className="approval-desk">
             <div className="approval-cards">
               <div className="approval-line approval-labels" aria-hidden="true">
-                <span>订单 / 申请人</span>
-                <span>退款金额</span>
-                <span>命中策略</span>
-                <span>审批状态</span>
-                <span>操作</span>
+                <span>{tr('Order / requester')}</span>
+                <span>{tr('Refund amount')}</span>
+                <span>{tr('Matched rule')}</span>
+                <span>{tr('Review status')}</span>
+                <span>{tr('Action')}</span>
               </div>
               {page.data.map((item) => (
                 <ApprovalRow
@@ -310,7 +331,7 @@ export function Policies() {
       })
       sync(data.policy, data.revision)
       setConfirm(null)
-      notify('策略 v' + data.revision + ' 已生效。')
+      notify(tr('Policy v') + data.revision + tr(' is now active.'))
       void refresh()
     })
   }
@@ -319,12 +340,13 @@ export function Policies() {
       <section className="panel panel-head wrap">
         <h2>
           <ShieldCheck size={18} />
-          执行策略 <span className="badge violet">v{board.revision}</span>
+          {tr('Execution policy ')}
+          <span className="badge violet">v{board.revision}</span>
         </h2>
         <span className="spacer" />
         <span className={'badge ' + (initial.suspended ? 'red' : 'green')}>
           <span className="badge-dot" />
-          {initial.suspended ? '已暂停' : '执行保护已启用'}
+          {initial.suspended ? tr('Paused') : tr('Safeguards active')}
         </span>
         <button
           type="button"
@@ -333,7 +355,8 @@ export function Policies() {
           onClick={() => setShowBudget(true)}
         >
           <Wallet size={15} />
-          退款预算{nextBudget ? ' · 已设置' : ''}
+          {tr('Refund budget')}
+          {nextBudget ? tr(' · Configured') : ''}
         </button>
         {admin && (
           <button
@@ -342,7 +365,7 @@ export function Policies() {
             disabled={stale}
           >
             {initial.suspended ? <Play size={14} /> : <Pause size={14} />}
-            {initial.suspended ? '恢复执行' : '暂停执行'}
+            {initial.suspended ? tr('Resume execution') : tr('Pause execution')}
           </button>
         )}
       </section>
@@ -356,37 +379,37 @@ export function Policies() {
           close={() => setShowBudget(false)}
           apply={(value) => {
             setBudget(value)
-            notify('退款预算已加入草稿，请保存策略后生效。')
+            notify(tr('Budget added to draft. Save the policy to apply it.'))
           }}
         />
       )}
       {stale && (
         <div className="alert warn">
-          策略已更新。
+          {tr('Policy updated.')}
           <button className="text-button" onClick={() => sync(initial, board.revision)}>
-            加载最新版本
+            {tr('Load latest version')}
           </button>
         </div>
       )}
       <PolicyLimits current={initial} draft={valid ? proposed : undefined} />
       <div className="governance-grid">
         <section className="panel pad form-panel">
-          <h2>退款授权范围</h2>
-          <p className="subtext">金额按同一订单的累计退款额计算，包含本次申请。</p>
+          <h2>{tr('Refund permissions')}</h2>
+          <p className="subtext">{tr('Limits apply to all refunds on the order, including this request.')}</p>
           <fieldset disabled={!admin}>
             <div className="form-row">
               <label>
-                自动退款上限（元）
+                {tr('Automatic limit (CNY)')}
                 <input inputMode="decimal" value={auto} onChange={(e) => setAuto(e.target.value)} />
               </label>
               <label>
-                退款硬上限（元）
+                {tr('Hard limit (CNY)')}
                 <input inputMode="decimal" value={hard} onChange={(e) => setHard(e.target.value)} />
               </label>
             </div>
             <div className="form-row">
               <label>
-                审批有效期（秒）
+                {tr('Approval lifetime (seconds)')}
                 <input
                   type="number"
                   min={30}
@@ -396,39 +419,50 @@ export function Policies() {
                 />
               </label>
               <label>
-                退款业务号
+                {tr('Refund reference')}
                 <select
                   value={requireReference ? 'required' : 'optional'}
                   onChange={(event) => setRequireReference(event.target.value === 'required')}
                 >
-                  <option value="optional">选填 · 提供时去重</option>
-                  <option value="required">必填 · 工作区内唯一</option>
+                  <option value="optional">{tr('Optional · Deduplicate if supplied')}</option>
+                  <option value="required">{tr('Required · Unique per workspace')}</option>
                 </select>
               </label>
             </div>
-            {requireReference && <small>缺少业务号的未派发退款会被拦截。已派发的操作继续核验。</small>}
+            {requireReference && (
+              <small>
+                {tr(
+                  'Refunds without a reference are blocked before dispatch. Dispatched writes still undergo verification.',
+                )}
+              </small>
+            )}
             <label>
-              允许调用的 Agent
+              {tr('Allowed agents')}
               <textarea value={agents} rows={2} onChange={(e) => setAgents(e.target.value)} />
-              <small>使用英文逗号分隔。只能包含字母、数字、点、下划线和短横线。</small>
+              <small>
+                {tr('Separate IDs with commas. Use letters, numbers, dots, underscores and hyphens.')}
+              </small>
             </label>
           </fieldset>
           {!valid && (
             <Callout tone="danger">
-              请检查金额、有效期（30 至 86400 秒）和 Agent 名单。自动额度不能高于硬上限。
+              {tr(
+                'Check amounts, lifetime (30–86,400 seconds) and agent IDs. The automatic limit cannot exceed the hard limit.',
+              )}
             </Callout>
           )}
           {(nextBudget || initial.refund_budget) && (
             <Callout>
-              工作区 24 小时预算 · {cap(nextBudget?.workspace_cents)} ·{' '}
-              {Object.keys(nextBudget?.agent_cents ?? {}).length} 个 Agent 单独限额
+              {tr('Workspace 24h budget · ')}
+              {cap(nextBudget?.workspace_cents)} · {Object.keys(nextBudget?.agent_cents ?? {}).length}
+              {tr(' agent limits')}
             </Callout>
           )}
           {admin ? (
             <div className="button-row policy-buttons">
               <span className="spacer" />
               <button className="btn" onClick={() => sync(initial, board.revision)}>
-                重置
+                {tr('Reset')}
               </button>
               <button
                 className="btn primary"
@@ -436,37 +470,55 @@ export function Policies() {
                 onClick={() => setConfirm('save')}
               >
                 <Save size={16} />
-                保存策略
+                {tr('Save policy')}
               </button>
             </div>
           ) : (
-            <Callout>只有管理员可以修改策略。</Callout>
+            <Callout>{tr('Only administrators can edit the policy.')}</Callout>
           )}
         </section>
         <GrantEditor policy={proposed} values={drafts} update={setDrafts} disabled={!admin} />
       </div>
       <section className="panel pad rules">
         <div className="rule-header">
-          <h2>策略判定顺序</h2>
-          <p className="subtext">各 Agent 可进一步收紧以下工作区限制。</p>
+          <h2>{tr('Decision order')}</h2>
+          <p className="subtext">{tr('Each agent can have stricter limits than the workspace.')}</p>
         </div>
         <div className="rule-steps">
           {[
-            ['01', '主体与工具', '仅允许授权 Agent 读取订单或申请退款。导出与删除始终被拒绝。'],
-            ['02', '订单与支付状态', '订单必须可退款，累计金额不能超过已付余额。'],
+            [
+              '01',
+              tr('Agent & tool'),
+              tr(
+                'Only authorized agents may read orders or request refunds. Exports and deletions are always denied.',
+              ),
+            ],
+            [
+              '02',
+              tr('Order & payment'),
+              tr('The order must allow refunds. Total refunds cannot exceed the amount paid.'),
+            ],
             [
               '03',
-              '自动授权',
-              valid ? '累计不超过 ' + money(cents(auto), true) + ' 时允许执行。' : '请输入有效金额。',
+              tr('Automatic approval'),
+              valid
+                ? tr('Execute automatically up to ') + money(cents(auto), true) + tr(' in total.')
+                : tr('Enter a valid amount.'),
             ],
             [
               '04',
-              '审批与硬拦截',
+              tr('Review & hard stop'),
               valid
-                ? '超出自动额度须独立审批，超过 ' + money(cents(hard), true) + ' 一律拦截。'
-                : '请输入有效金额。',
+                ? tr('Independent review above the automatic limit. Block anything over ') +
+                  money(cents(hard), true) +
+                  tr('.')
+                : tr('Enter a valid amount.'),
             ],
-            ['05', '写入前复核', '策略或订单版本变化后，旧审批不能直接用于执行。'],
+            [
+              '05',
+              tr('Pre-write check'),
+              tr('A prior approval cannot authorize a write after the order or policy version changes.'),
+            ],
           ].map(([n, title, text]) => (
             <div className="rule" key={n}>
               <span>{n}</span>
@@ -492,7 +544,7 @@ export function Policies() {
       )}
       {confirm === 'toggle' && (
         <Modal
-          title={initial.suspended ? '恢复工作区执行？' : '暂停工作区执行？'}
+          title={initial.suspended ? tr('Resume this workspace?') : tr('Pause this workspace?')}
           onClose={() => {
             if (!busy) setConfirm(null)
           }}
@@ -500,22 +552,28 @@ export function Policies() {
           <div className="modal-content">
             <Callout tone="warn">
               {initial.suspended
-                ? '恢复后可处理新任务，已拦截的任务不会重新启动。'
-                : '未执行的操作将被拦截。已派发的写入仍可能完成，平台会继续核验回执。'}
+                ? tr('New tasks can run after resuming. Blocked tasks stay stopped.')
+                : tr(
+                    'Pending actions will be blocked. Dispatched writes may still complete and their receipts will be checked.',
+                  )}
             </Callout>
-            {stale && <Callout tone="warn">策略已更新，请关闭并加载最新版本。</Callout>}
+            {stale && (
+              <Callout tone="warn">
+                {tr('Policy changed. Close this view and load the latest version.')}
+              </Callout>
+            )}
             {error != null && <ErrorNote error={error} />}
           </div>
           <footer className="modal-actions">
             <button className="btn" disabled={busy} onClick={() => setConfirm(null)}>
-              取消
+              {tr('Cancel')}
             </button>
             <button
               className="btn primary"
               disabled={busy || stale}
               onClick={() => save({ ...initial, suspended: !initial.suspended })}
             >
-              确认生效
+              {tr('Apply change')}
             </button>
           </footer>
         </Modal>
@@ -553,7 +611,7 @@ function AuditList() {
   if (cursors.length) params.set('through', String(cursors.at(-1)))
   if (term) {
     params.set('q', term)
-    for (const [kind, label] of Object.entries(events)) {
+    for (const [kind, label] of Object.entries(events())) {
       if (label.includes(term)) params.append('kind', kind)
     }
   }
@@ -570,7 +628,7 @@ function AuditList() {
         <header className="panel-head wrap">
           <h2>
             <BookCheck size={18} />
-            事件审计
+            {tr('Event audit')}
           </h2>
           <span className="spacer" />
           <div className="search-field">
@@ -579,8 +637,8 @@ function AuditList() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="事件、主体、序号或对象 ID"
-              aria-label="搜索全部审计事件"
+              placeholder={tr('Event, actor, sequence or object ID')}
+              aria-label={tr('Search the full audit log')}
               maxLength={128}
             />
           </div>
@@ -590,18 +648,18 @@ function AuditList() {
             onClick={() => exportJson('audit', list)}
           >
             <Download size={15} />
-            导出当前列表
+            {tr('Export current list')}
           </button>
           <button className="btn primary compact" disabled={busy} onClick={verify}>
             <ShieldCheck size={16} />
-            {busy ? '正在校验' : '校验完整性'}
+            {busy ? tr('Verifying') : tr('Verify integrity')}
           </button>
         </header>
         {error != null && <ErrorNote error={error} />}
-        <div className="filter-rail" role="group" aria-label="审计快捷搜索">
+        <div className="filter-rail" role="group" aria-label={tr('Quick audit filters')}>
           <Search size={14} />
-          <span>常用搜索</span>
-          {['审批', '策略', '拦截', '恢复', '模型'].map((word) => (
+          <span>{tr('Common searches')}</span>
+          {[tr('Reviews'), tr('Policy'), tr('Blocks'), tr('Recovery'), tr('Model')].map((word) => (
             <button
               key={word}
               className="quick-term"
@@ -613,11 +671,17 @@ function AuditList() {
           ))}
           {query && (
             <button className="text-button" onClick={() => setQuery('')}>
-              清除搜索
+              {tr('Clear search')}
             </button>
           )}
           <span className="spacer" />
-          {list.length > 0 && !searching && <small>本页 {list.length} 条 · 倒序</small>}
+          {list.length > 0 && !searching && (
+            <small>
+              {tr('On this page · ')}
+              {list.length}
+              {tr(' entries · Newest first')}
+            </small>
+          )}
         </div>
         {integrity && (
           <div className={'chain ' + (integrity.valid ? 'good' : 'bad')}>
@@ -625,10 +689,12 @@ function AuditList() {
             <span>
               <strong>
                 {integrity.valid
-                  ? '哈希链校验通过 · ' + integrity.checked + ' 条事件'
-                  : '事件 #' + integrity.first_invalid + ' 校验失败'}
+                  ? tr('Hash chain verified · ') + counted(integrity.checked, ' events')
+                  : tr('Event #') + integrity.first_invalid + tr(' failed verification')}
               </strong>
-              <small>验证到此次校验的末尾序号。建议将摘要另存至独立存储。</small>
+              <small>
+                {tr('Verified through the last sequence in this check. Store the digest independently.')}
+              </small>
             </span>
             {integrity.valid && integrity.hash && (
               <span className="copy-label">
@@ -649,7 +715,7 @@ function AuditList() {
                 }
               >
                 <Download size={14} />
-                保存校验摘要
+                {tr('Save verification summary')}
               </button>
             )}
           </div>
@@ -659,13 +725,13 @@ function AuditList() {
         ) : page.isPending || searching ? (
           <Loading />
         ) : !list.length ? (
-          <Empty title="没有匹配的事件">
+          <Empty title={tr('No matching events')}>
             {term ? (
               <button type="button" className="text-button" onClick={() => setQuery('')}>
-                显示所有事件
+                {tr('Show all events')}
               </button>
             ) : (
-              <span>开始运行任务后，执行和治理事件将出现在这里。</span>
+              <span>{tr('Execution and governance events appear here after your first run.')}</span>
             )}
           </Empty>
         ) : (
@@ -675,13 +741,13 @@ function AuditList() {
               <table className="audit-table">
                 <thead>
                   <tr>
-                    <th>序号</th>
-                    <th>事件</th>
-                    <th>操作主体</th>
-                    <th>关联对象</th>
-                    <th>记录时间</th>
-                    <th>摘要</th>
-                    <th aria-label="事件详情" />
+                    <th>{tr('Sequence')}</th>
+                    <th>{tr('Event')}</th>
+                    <th>{tr('Actor')}</th>
+                    <th>{tr('Related object')}</th>
+                    <th>{tr('Recorded')}</th>
+                    <th>{tr('Digest')}</th>
+                    <th aria-label={tr('Event details')} />
                   </tr>
                 </thead>
                 <tbody>
@@ -695,7 +761,7 @@ function AuditList() {
                         <td>
                           <button className="table-title" onClick={() => setSelected(event)}>
                             <span>
-                              <b>{events[event.kind] ?? event.kind}</b>
+                              <b>{events()[event.kind] ?? event.kind}</b>
                               <Identifier name={event.kind} />
                             </span>
                           </button>
@@ -726,8 +792,8 @@ function AuditList() {
                               className="icon-button"
                               href={entity.replay}
                               onClick={(e) => e.stopPropagation()}
-                              title="在此刻回放"
-                              aria-label={'在事件 #' + event.sequence + ' 回放'}
+                              title={tr('Replay here')}
+                              aria-label={tr('Replay event #') + event.sequence + tr(' in Time Machine')}
                             >
                               <History size={15} />
                             </a>
@@ -735,8 +801,8 @@ function AuditList() {
                           <a
                             className="icon-button"
                             href={auditUrl(event)}
-                            title="核对此事件"
-                            aria-label={'核对事件 #' + event.sequence}
+                            title={tr('Verify this event')}
+                            aria-label={tr('Verify event #') + event.sequence}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <ChevronRight size={15} />
@@ -763,17 +829,17 @@ function AuditList() {
       {selected && (
         <Modal
           size="inspector"
-          title={'#' + selected.sequence + ' · ' + (events[selected.kind] ?? selected.kind)}
+          title={'#' + selected.sequence + ' · ' + (events()[selected.kind] ?? selected.kind)}
           onClose={() => setSelected(null)}
           subtitle={clock(selected.at, true)}
         >
           <div className="modal-content">
             <Fields
               rows={[
-                ['操作主体', selected.actor],
-                ['事件类型', selected.kind],
+                [tr('Actor'), selected.actor],
+                [tr('Event type'), selected.kind],
                 [
-                  '关联对象',
+                  tr('Related object'),
                   origin ? (
                     <a className="text-button" href={origin.url}>
                       {origin.name} · {shortId(origin.id)}
@@ -783,21 +849,21 @@ function AuditList() {
                     '—'
                   ),
                 ],
-                ['前序摘要', <code>{selected.previous_hash}</code>],
-                ['当前摘要', <code>{selected.hash}</code>],
+                [tr('Previous digest'), <code>{selected.previous_hash}</code>],
+                [tr('Current digest'), <code>{selected.hash}</code>],
               ]}
             />
-            <Json label="审计内容" value={selected.data} />
+            <Json label={tr('Audit payload')} value={selected.data} />
           </div>
           <footer className="modal-actions">
             <a className="btn compact" href={auditUrl(selected)}>
               <BookCheck size={15} />
-              核对此事件
+              {tr('Verify this event')}
             </a>
             {origin?.replay && (
               <a className="btn compact primary" href={origin.replay}>
                 <ArrowUpRight size={15} />
-                在此刻回放
+                {tr('Replay here')}
               </a>
             )}
           </footer>

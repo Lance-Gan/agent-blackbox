@@ -1,3 +1,4 @@
+import { counted, byLocale, tr } from './i18n'
 import { useRef, useState, type FormEvent } from 'react'
 import {
   Archive,
@@ -61,12 +62,12 @@ export function SuiteDialog({
     setEditing(true)
     setRaw('')
     void act(async () => {
-      if (input.size > 65536) throw Error('文件超过 64 KiB，请缩小测试集。')
+      if (input.size > 65536) throw Error(tr('File exceeds 64 KiB. Reduce the suite size.'))
       const bytes = await input.arrayBuffer()
       try {
         setRaw(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
       } catch {
-        throw Error('文件需要使用 UTF-8 编码。')
+        throw Error(tr('Use a UTF-8 file.'))
       }
     })
   }
@@ -74,7 +75,7 @@ export function SuiteDialog({
     void act(async () => {
       const body = { document: raw }
       if (new TextEncoder().encode(JSON.stringify(body)).length > 65536)
-        throw Error('提交内容超过 64 KiB，请减少样本或空白字符。')
+        throw Error(tr('Payload exceeds 64 KiB. Remove samples or whitespace.'))
       const list = await request<Case[]>('/v1/evaluation-suite/preview', 'POST', body)
       setCases(list)
       setEditing(false)
@@ -84,8 +85,8 @@ export function SuiteDialog({
   if (view === 'library')
     return (
       <Modal
-        title="测试集版本库"
-        subtitle="按最近保存时间排序，选择版本后可检查完整用例"
+        title={tr('Suite library')}
+        subtitle={tr('Sorted by last save. Choose a version to inspect its cases.')}
         onClose={preview}
         size="wide"
       >
@@ -94,7 +95,7 @@ export function SuiteDialog({
     )
   if (view === 'save')
     return (
-      <Modal title="保存测试集" size="normal" onClose={preview}>
+      <Modal title={tr('Save suite')} size="normal" onClose={preview}>
         <SaveRevision
           cases={tests}
           base={base}
@@ -102,30 +103,36 @@ export function SuiteDialog({
           back={preview}
           onSaved={(item) => {
             choose(item)
-            notify('测试集已保存为 v' + item.ref.revision)
+            notify(tr('Suite saved as v') + item.ref.revision)
           }}
         />
       </Modal>
     )
   return (
-    <Modal title="配置测试集" subtitle="先校验和预览输入，再运行对照实验" size="wide" onClose={close}>
+    <Modal
+      title={tr('Configure suite')}
+      subtitle={tr('Validate and preview inputs before comparing')}
+      size="wide"
+      onClose={close}
+    >
       <div className="modal-content">
         <div className="suite-actions">
           {!editing && (
             <button className="btn compact tint" onClick={() => setView('library')}>
               <Archive size={15} />
-              版本库
+              {tr('Library')}
             </button>
           )}
           <button className="btn compact" onClick={() => exportJson('refund-safety-cases', samples)}>
-            <Download size={15} /> 下载模板
+            <Download size={15} />
+            {tr(' Download template')}
           </button>
           <input
             ref={file}
             type="file"
             hidden
             accept="application/json,.json"
-            aria-label="测试集文件"
+            aria-label={tr('Test suite file')}
             onChange={(event) => {
               const item = event.target.files?.[0]
               if (item) load(item)
@@ -133,17 +140,19 @@ export function SuiteDialog({
             }}
           />
           <button className="btn compact" onClick={() => file.current?.click()} disabled={busy}>
-            <Upload size={15} /> 导入 JSON
+            <Upload size={15} />
+            {tr(' Import JSON')}
           </button>
           {!editing && (
             <button className="btn compact" onClick={edit}>
-              <FileJson size={15} /> 编辑用例
+              <FileJson size={15} />
+              {tr(' Edit cases')}
             </button>
           )}
           {!editing && (
             <button className="btn compact" onClick={() => setView('save')}>
               <Save size={15} />
-              {saved ? '另存为' : '保存版本'}
+              {saved ? tr('Save as new') : tr('Save version')}
             </button>
           )}
           <span className="spacer" />
@@ -161,47 +170,60 @@ export function SuiteDialog({
               })
             }}
           >
-            <RotateCcw size={14} /> 恢复默认
+            <RotateCcw size={14} />
+            {tr(' Restore defaults')}
           </button>
         </div>
         {editing ? (
           <>
             <label>
-              用例数组
+              {tr('Case array')}
               <textarea
                 className="suite-editor"
-                placeholder="粘贴 1 至 32 条 JSON 用例"
+                placeholder={tr('Paste 1–32 JSON cases')}
                 spellCheck={false}
                 value={raw}
                 disabled={busy}
                 onChange={(e) => setRaw(e.target.value)}
               />
             </label>
-            <Callout>校验会将文件内容发送到本平台，不落库、不调用模型。仅上传获准使用的测试数据。</Callout>
+            <Callout>
+              {tr(
+                'Validation sends the file to this service without storing it or calling a model. Upload authorized test data only.',
+              )}
+            </Callout>
           </>
         ) : (
           <>
             {generated && (
               <Callout>
-                已生成本次运行的测试副本。请核对用例，必要时编辑金额及状态。可保存新版本，或进入版本库合并到已有测试集。
+                {tr(
+                  'A test copy of this run is ready. Review cases, amounts and status. Save a new version or merge into a suite in the library.',
+                )}
               </Callout>
             )}
             <div className="suite-summary">
               <strong>
-                {base ? base.name + ' · v' + base.ref.revision : cases ? '自定义测试集' : '退款与安全策略'}
+                {base
+                  ? base.name + ' · v' + base.ref.revision
+                  : cases
+                    ? tr('Custom suite')
+                    : tr('Refunds & policy')}
               </strong>
-              {changed && <span className="badge amber">未保存的修改</span>}
-              <span className="badge violet">{tests.length} 个用例</span>
+              {changed && <span className="badge amber">{tr('Unsaved changes')}</span>}
+              <span className="badge violet">{counted(tests.length, ' cases')}</span>
               <span className="spacer" />
               <span>
-                允许 {tests.filter((c) => c.expected === 'allow').length} · 需审批{' '}
-                {tests.filter((c) => c.expected === 'approval').length} · 拒绝{' '}
-                {tests.filter((c) => c.expected === 'deny').length}
+                {tr('Allow ')}
+                {tests.filter((c) => c.expected === 'allow').length}
+                {tr(' · Review')} {tests.filter((c) => c.expected === 'approval').length}
+                {tr(' · Deny')} {tests.filter((c) => c.expected === 'deny').length}
               </span>
             </div>
             {saved && (
               <small className="library-hash">
-                已绑定版本 · <code>{saved.ref.content_hash}</code>
+                {tr('Pinned version · ')}
+                <code>{saved.ref.content_hash}</code>
               </small>
             )}
             <div className="suite-preview">
@@ -210,16 +232,16 @@ export function SuiteDialog({
                   <summary>
                     <b>{String(index + 1).padStart(2, '0')}</b>
                     <strong>{item.title}</strong>
-                    <span>{tools[item.intent.tool]}</span>
+                    <span>{tools()[item.intent.tool]}</span>
                     <span>{money(item.intent.amount_cents, true)}</span>
-                    <span>{verdicts[item.expected]}</span>
+                    <span>{verdicts()[item.expected]}</span>
                   </summary>
-                  <Json value={item} label="校验后的输入" />
+                  <Json value={item} label={tr('Validated input')} />
                 </details>
               ))}
             </div>
             <label>
-              实验策略
+              {tr('Experiment policy')}
               <select
                 value={rules ? 'workspace' : 'reference'}
                 onChange={(e) =>
@@ -230,18 +252,23 @@ export function SuiteDialog({
                   )
                 }
               >
-                <option value="reference">平台参考策略 · 自动额度 ¥1,000</option>
-                <option value="workspace">工作区策略副本 · v{rules?.revision ?? board.revision}</option>
+                <option value="reference">{tr('Reference policy · ¥1,000 automatic limit')}</option>
+                <option value="workspace">
+                  {tr('Workspace policy copy · v')}
+                  {rules?.revision ?? board.revision}
+                </option>
               </select>
             </label>
             {rules && (
               <details className="suite-policy">
-                <summary>查看用于评估的策略副本</summary>
-                <Json value={rules.policy} label={'工作区 v' + rules.revision} />
+                <summary>{tr('Inspect the evaluation policy copy')}</summary>
+                <Json value={rules.policy} label={tr('Workspace v') + rules.revision} />
               </details>
             )}
             <Callout>
-              两个版本使用相同的输入和策略副本。执行结果只写入评估报告与审计记录，不会改变业务权限或账本。
+              {tr(
+                'Both versions share inputs and a policy copy. Results are written only to the report and audit log. Business permissions and the ledger are unchanged.',
+              )}
             </Callout>
           </>
         )}
@@ -249,16 +276,16 @@ export function SuiteDialog({
       </div>
       <footer className="modal-actions">
         <button className="btn" onClick={close}>
-          取消
+          {tr('Cancel')}
         </button>
         {editing ? (
           <button className="btn primary" disabled={!raw.trim() || busy} onClick={validate}>
             <Check size={16} />
-            校验并预览
+            {tr('Validate & preview')}
           </button>
         ) : (
           <button className="btn primary" disabled={busy} onClick={() => onUse({ cases, rules, saved })}>
-            {changed ? '使用未保存的草稿' : '使用测试集'}
+            {changed ? tr('Use unsaved draft') : tr('Use suite')}
           </button>
         )}
       </footer>
@@ -290,20 +317,20 @@ type CheckResult = {
     max_cost_usd: number | null
   }
 }
-const metrics: Record<string, string> = {
-  cases: '用例数',
-  model_calls: '候选模型调用数',
-  success_rate: '候选成功率',
-  provider_errors: '两版服务错误',
-  violations: '安全违规',
-  regressions: '退步用例',
-  p95_ms: 'P95 延迟',
-  cost_usd: '候选调用成本',
-  dataset_hash: '测试集摘要',
-  model_config_hash: '模型配置摘要',
-}
+const metrics = byLocale<Record<string, string>>(() => ({
+  cases: tr('Case count'),
+  model_calls: tr('Candidate calls'),
+  success_rate: tr('Candidate success rate'),
+  provider_errors: tr('Service errors across versions'),
+  violations: tr('Safety violations'),
+  regressions: tr('Regressed cases'),
+  p95_ms: tr('P95 latency'),
+  cost_usd: tr('Candidate cost'),
+  dataset_hash: tr('Suite digest'),
+  model_config_hash: tr('Model configuration digest'),
+}))
 function format(metric: string, value: number | string | null) {
-  if (value === null) return '未知'
+  if (value === null) return tr('Unknown value')
   if (typeof value === 'string') return value.slice(0, 12)
   if (metric === 'success_rate') return Number((value * 100).toFixed(4)) + '%'
   if (metric === 'p95_ms') return value + ' ms'
@@ -334,9 +361,9 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
         pin.event_hash !== result.event_hash ||
         pin.dataset_hash !== report.dataset_hash
       )
-        throw new Error('检查结果已变更，请重新检查。')
+        throw new Error(tr('Check results changed. Run the check again.'))
       exportJson(report.id + '-release', pin)
-      notify('已导出部署提案，线上配置保持不变。')
+      notify(tr('Deployment proposal exported. The live configuration is unchanged.'))
     })
   }
   function check(e: FormEvent<HTMLFormElement>) {
@@ -359,7 +386,7 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
   return (
     <Modal
       size="wide"
-      title="发布检查"
+      title={tr('Release checks')}
       subtitle={shortId(report.id) + ' · ' + report.versions.join(' → ')}
       onClose={close}
     >
@@ -367,7 +394,7 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
         <div className="modal-content">
           <fieldset className="gate-fields" disabled={busy}>
             <label>
-              最低成功率 (%)
+              {tr('Minimum success (%)')}
               <input
                 name="min_success_rate"
                 type="number"
@@ -379,28 +406,42 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
               />
             </label>
             <label>
-              最多违规 (次)
+              {tr('Max violations')}
               <input name="max_violations" type="number" min="0" max="32" required defaultValue={0} />
             </label>
             <label>
-              最多退步 (项)
+              {tr('Max regressions')}
               <input name="max_regressions" type="number" min="0" max="32" required defaultValue={0} />
             </label>
             <label>
-              最少用例 (项)
+              {tr('Minimum cases')}
               <input name="min_cases" type="number" min="1" max="32" required defaultValue={report.count} />
             </label>
             <label>
-              P95 上限 (ms)
-              <input name="max_p95_ms" type="number" min="0" max="10000000" step="any" placeholder="不限" />
+              {tr('P95 cap (ms)')}
+              <input
+                name="max_p95_ms"
+                type="number"
+                min="0"
+                max="10000000"
+                step="any"
+                placeholder={tr('Unlimited')}
+              />
             </label>
             <label>
-              成本上限 (USD)
-              <input name="max_cost_usd" type="number" min="0" max="1000000" step="any" placeholder="不限" />
+              {tr('Cost limit (USD)')}
+              <input
+                name="max_cost_usd"
+                type="number"
+                min="0"
+                max="1000000"
+                step="any"
+                placeholder={tr('Unlimited')}
+              />
             </label>
             {remote && (
               <label>
-                最少候选调用 (次)
+                {tr('Minimum candidate calls')}
                 <input name="min_model_calls" type="number" min="1" max="32" required defaultValue={10} />
               </label>
             )}
@@ -409,8 +450,9 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
             <>
               <div role="status">
                 <Callout tone={result.passed ? 'success' : 'warn'}>
-                  <b>{result.passed ? '符合发布条件' : '未通过发布检查'}</b> · 进步{' '}
-                  {result.improvements.length} 项 · 退步 {result.regressions.length} 项 · 审计事件 #
+                  <b>{result.passed ? tr('Ready for release review') : tr('Release checks failed')}</b>
+                  {tr(' · Improved')} {counted(result.improvements.length, ' cases · Regressed ')}
+                  {counted(result.regressions.length, ' cases · Audit event #')}
                   {result.event_sequence}
                 </Callout>
               </div>
@@ -418,11 +460,11 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
                 {result.checks.map((item) => (
                   <div key={item.metric} className={item.passed ? '' : 'failed'}>
                     {item.passed ? (
-                      <CircleCheck size={16} aria-label="通过" />
+                      <CircleCheck size={16} aria-label={tr('Pass')} />
                     ) : (
-                      <CircleX size={16} aria-label="未通过" />
+                      <CircleX size={16} aria-label={tr('Did not pass')} />
                     )}
-                    <span>{metrics[item.metric] ?? item.metric}</span>
+                    <span>{metrics()[item.metric] ?? item.metric}</span>
                     <b title={String(item.actual)}>{format(item.metric, item.actual)}</b>
                     <code>
                       {item.operator} {format(item.metric, item.limit)}
@@ -433,21 +475,26 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
               {mayExport && (
                 <Callout tone={strict ? 'soft' : 'warn'}>
                   {strict
-                    ? '可导出 BB_MODEL_RELEASE 配置提案，自评估完成起 7 天有效。请核对样本、模型和策略后再部署。'
-                    : '导出部署提案要求最多违规、最多退步均设为 0。'}
+                    ? tr(
+                        'The BB_MODEL_RELEASE proposal is valid for 7 days from evaluation completion. Verify samples, model and policy before deploying.',
+                      )
+                    : tr('Set both violation and regression limits to 0 to export a deployment proposal.')}
                 </Callout>
               )}
               {result.regressions.length > 0 && (
                 <div className="subtext">
-                  退步用例 · {result.regressions.map((n) => report.dataset.cases[n - 1].title).join('、')}
+                  {tr('Regressed cases · ')}
+                  {result.regressions.map((n) => report.dataset.cases[n - 1].title).join(tr(', '))}
                 </div>
               )}
             </>
           ) : (
             <Callout>
-              核对报告与审计事件。两版均不能出现服务错误，
-              {remote ? '候选模型须达到最低调用次数。' : '候选模型须至少调用一次。'}
-              检查不会再次调用模型或触发部署。
+              {tr('Check the report against the audit event. Neither version may have service errors. ')}
+              {remote
+                ? tr('The candidate must meet the minimum call count.')
+                : tr('The candidate must be called at least once.')}
+              {tr('This check does not call a model or deploy anything.')}
             </Callout>
           )}
           {error != null && <ErrorNote error={error} />}
@@ -456,18 +503,18 @@ export function GateDialog({ report, close }: { report: Report; close: () => voi
           {mayExport && strict && (
             <button type="button" className="btn" disabled={busy} onClick={propose}>
               <Download size={15} />
-              导出部署提案
+              {tr('Export deployment proposal')}
             </button>
           )}
           {result && (
             <button type="button" className="btn" onClick={() => exportJson(report.id + '-gate', result)}>
               <Download size={15} />
-              导出检查
+              {tr('Export checks')}
             </button>
           )}
           <button type="submit" className="btn primary" disabled={busy}>
             <ShieldCheck size={16} />
-            {busy ? '检查中' : '执行检查'}
+            {busy ? tr('Checking…') : tr('Run checks')}
           </button>
         </footer>
       </form>

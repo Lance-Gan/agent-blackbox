@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { ArrowUpRight, Workflow } from 'lucide-react'
 import type { Manifest } from '../../../sdk/typescript/src/runtime'
 import { symbol, title } from './model'
@@ -67,14 +68,14 @@ export function Bindings({ tool, tools, follow }: { tool: Manifest; tools: Manif
   const Icon = symbol(tool.name)
   if (!sources.size && !consumers.size) return null
   return (
-    <section className="tool-bindings" aria-label="工具字段依赖">
+    <section className="tool-bindings" aria-label={tr('Tool field dependencies')}>
       <header>
         <Workflow size={15} />
-        <b>字段流向</b>
-        <small>当前目录 · 直接依赖</small>
+        <b>{tr('Field flow')}</b>
+        <small>{tr('Current catalog · Direct links')}</small>
       </header>
       <div className="binding-map">
-        <Neighbors links={sources} empty="无上游工具" follow={follow} />
+        <Neighbors links={sources} empty={tr('No upstream tools')} follow={follow} />
         <Flow connected={sources.size > 0} />
         <div className="binding-self">
           <span>
@@ -82,11 +83,13 @@ export function Bindings({ tool, tools, follow }: { tool: Manifest; tools: Manif
             <ToolLabel name={tool.name} />
           </span>
           <small>
-            {Object.keys(tool.inputs).length} 个输入 · {Object.keys(tool.outputs).length} 个输出
+            {counted(Object.keys(tool.inputs).length, ' inputs · ')}
+            {Object.keys(tool.outputs).length}
+            {tr(' outputs')}
           </small>
         </div>
         <Flow connected={consumers.size > 0} />
-        <Neighbors links={consumers} empty="无下游工具" follow={follow} />
+        <Neighbors links={consumers} empty={tr('No downstream tools')} follow={follow} />
       </div>
     </section>
   )

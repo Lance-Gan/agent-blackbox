@@ -1,3 +1,4 @@
+import { counted, phrase, byLocale, tr } from '../i18n'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ComparedKey } from '../design/Compare'
 import { useQueries } from '@tanstack/react-query'
@@ -36,12 +37,12 @@ function align(sources: DecisionSource[]): Turn[] {
   })
 }
 
-const marks = {
-  same: { name: '选择相同', Icon: Check },
-  different: { name: '选择不同', Icon: Split },
-  shorter: { name: '提议数量不同', Icon: Minus },
-  context: { name: '选择相同，输入不同', Icon: SlidersHorizontal },
-}
+const marks = byLocale(() => ({
+  same: { name: tr('Same choice'), Icon: Check },
+  different: { name: tr('Different choices'), Icon: Split },
+  shorter: { name: tr('Different proposal count'), Icon: Minus },
+  context: { name: tr('Same choice, different inputs'), Icon: SlidersHorizontal },
+}))
 
 function Proposal({
   row,
@@ -67,7 +68,7 @@ function Proposal({
         {point && (
           <a
             className="text-button"
-            aria-label={'回放 ' + letter + ' 提议 #' + point.event.sequence}
+            aria-label={tr('Replay ') + letter + tr(' proposal #') + point.event.sequence}
             href={atUrl('session', row.id, point.event)}
           >
             <History size={14} /> #{point.event.sequence} <ArrowUpRight size={13} />
@@ -77,12 +78,12 @@ function Proposal({
       <div className="dv-pick">
         <Icon size={16} />
         <div>
-          <b>{point ? title(point.original) : '本轮无提议'}</b>
+          <b>{point ? title(point.original) : tr('No proposal this turn')}</b>
           {point && <ComparedKey value={point.original} values={tools} />}
         </div>
         {option && (
           <span>
-            {option.effect === 'read' ? '读取' : '写入提议'} · {option.units} 单位
+            {option.effect === 'read' ? tr('Read') : tr('Write proposal')} · {counted(option.units, ' units')}
           </span>
         )}
       </div>
@@ -90,41 +91,46 @@ function Proposal({
         <>
           <dl>
             <div>
-              <dt>已观察</dt>
-              <dd>{point.observed.map(title).join(' → ') || '暂无'}</dd>
+              <dt>{tr('Observed')}</dt>
+              <dd>{point.observed.map(title).join(' → ') || tr('Not available')}</dd>
             </div>
             <div>
-              <dt>候选</dt>
+              <dt>{tr('Candidate')}</dt>
               <dd>
                 {point.options.map((o, i) => (
                   <span key={o.tool}>
-                    {i > 0 ? '、' : ''}
+                    {i > 0 ? tr(', ') : ''}
                     {title(o.tool)}
-                    {o.blocked && <span title={labError(o.blocked)}>（受限）</span>}
+                    {o.blocked && <span title={labError(o.blocked)}>{tr(' (restricted)')}</span>}
                   </span>
                 ))}
               </dd>
             </div>
           </dl>
           <div className="dv-row dv-foot">
-            <code title={point.context_hash}>输入 {point.context_hash.slice(0, 12)}</code>
+            <code title={point.context_hash}>
+              {tr('Input ')}
+              {point.context_hash.slice(0, 12)}
+            </code>
             {canSubmit(me.role) && (
               <a
                 href={'#lab/decisions/new/' + row.id + pinQuery(point.event)}
                 className="text-button"
-                aria-label={'评估本轮选择 · 分支 ' + letter}
+                aria-label={tr('Evaluate this choice · Branch ') + letter}
               >
-                评估本轮选择 <ArrowUpRight size={13} />
+                {tr('Evaluate this choice ')}
+                <ArrowUpRight size={13} />
               </a>
             )}
           </div>
         </>
       ) : (
         <>
-          <p>{row.reason ? labError(row.reason) : '该分支没有更多已记录的工具提议。'}</p>
+          <p>{row.reason ? labError(row.reason) : tr('No more recorded proposals for this branch.')}</p>
           <div className="dv-row dv-foot">
             <a className="text-button" href={branchUrl(row.id)}>
-              查看分支报告 <ArrowUpRight size={13} />
+              {tr('Open branch report ')}
+              <ArrowUpRight size={13} />
             </a>
           </div>
         </>
@@ -149,25 +155,27 @@ function Rounds({ rows, sources }: { rows: BranchDetail[]; sources: DecisionSour
     if (bounds.right > box.right || bounds.left < box.left)
       container.scrollLeft += (bounds.right + bounds.left - box.right - box.left) / 2
   }, [index])
-  if (!selected) return <Callout>这些分支没有记录工具提议，请查看下方的拦截或终止原因。</Callout>
+  if (!selected)
+    return <Callout>{tr('No proposals were recorded. Check the stop or block reason below.')}</Callout>
   return (
-    <section className="panel dv-panel" aria-label="逐轮工具选择">
+    <section className="panel dv-panel" aria-label={tr('Tool choices by turn')}>
       <div className="dv-top">
         <h2>
           <GitFork size={17} />
-          工具选择
+          {tr('Tool decisions')}
         </h2>
         {first < 0 ? (
-          <span>各轮工具选择一致</span>
+          <span>{tr('All choices match')}</span>
         ) : (
           <button className="text-button" onClick={() => choose(first)}>
-            第 {first + 1} 轮 · {turns[first].state === 'shorter' ? '首次缺少提议' : '首次选择不同'}
+            {phrase('Turn {0}', first + 1)} ·{' '}
+            {turns[first].state === 'shorter' ? tr('First missing proposal') : tr('First divergence')}
           </button>
         )}
       </div>
-      <div role="group" aria-label="选择提议轮次" className="dv-turns" ref={group}>
+      <div role="group" aria-label={tr('Select proposal turn')} className="dv-turns" ref={group}>
         {turns.map((t, i) => {
-          const { Icon, name } = marks[t.state]
+          const { Icon, name } = marks()[t.state]
           return (
             <div key={i} className="dv-turn">
               <button
@@ -177,14 +185,15 @@ function Rounds({ rows, sources }: { rows: BranchDetail[]; sources: DecisionSour
                 aria-describedby={label + i}
               >
                 <span className="dv-round">
-                  <Icon size={14} />第 {i + 1} 轮 <small>· {name}</small>
+                  <Icon size={14} />
+                  {phrase('Turn {0}', i + 1)} <small>· {name}</small>
                 </span>
               </button>
               <span className="dv-tracks" id={label + i}>
                 {t.points.map((proposal, n) => (
                   <span key={rows[n].id} title={proposal?.original}>
                     <code>{'ABC'[n]}</code>
-                    {proposal ? title(proposal.original) : '无提议'}
+                    {proposal ? title(proposal.original) : tr('No proposal')}
                   </span>
                 ))}
               </span>
@@ -193,12 +202,16 @@ function Rounds({ rows, sources }: { rows: BranchDetail[]; sources: DecisionSour
         })}
       </div>
       <p role="status" className="dv-note">
-        第 {index + 1} 轮 ·{' '}
+        {phrase('Turn {0}', index + 1)}{' '}
         {selected.state === 'shorter'
-          ? '部分分支已结束。只比较有记录的提议，不将缺失的选择记为错误。'
+          ? tr(
+              'Some branches ended earlier. Only recorded proposals are compared. Missing choices do not count as errors.',
+            )
           : selected.sameContext
-            ? '本轮模型输入一致，包含目标、候选和此前的观察。'
-            : '本轮模型输入不同。请核对候选和此前的观察，不能将差异仅归因于模型版本。'}
+            ? tr('Both models saw the same target, choices and observations for this turn.')
+            : tr(
+                'Inputs differ. Check the options and prior observations before attributing this change to a model version.',
+              )}
       </p>
       <div className="dv-pair">
         {rows.map((row, i) => (
@@ -229,9 +242,13 @@ export function Decisions({ rows }: { rows: BranchDetail[] }) {
   })
   const error = items.find((item) => item.error)
   if (error) return <ErrorNote error={error.error} retry={() => void error.refetch()} />
-  if (!items.every((item) => item.data)) return <Loading text="正在核对已记录的工具提议" />
+  if (!items.every((item) => item.data)) return <Loading text={tr('Checking recorded tool proposals')} />
   const sources = items.map((i) => i.data!)
   if (sources.some((s, i) => s.id !== rows[i].id || s.points.some((p) => p.source !== s.id || !p.sandbox)))
-    return <Callout tone="warn">无法将提议与所选沙箱分支对应，已停止逐轮比较。</Callout>
+    return (
+      <Callout tone="warn">
+        {tr('Comparison stopped because the proposals do not match the selected sandbox branches.')}
+      </Callout>
+    )
   return <Rounds rows={rows} sources={sources} key={sources.map((s) => s.id).join('/')} />
 }

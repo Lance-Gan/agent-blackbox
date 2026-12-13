@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { useState } from 'react'
 import type { RuntimeCatalog } from '../../sdk/typescript/src/runtime'
 import {
@@ -67,12 +68,16 @@ export function Settings() {
           <Workflow size={23} />
         </span>
         <div>
-          <h2>接入多步 Agent</h2>
-          <p>从工具契约生成请求，先核对依赖、审批和预算。在预检中下载 JSON 和对应的 SDK 调用示例。</p>
+          <h2>{tr('Integrate a multistep agent')}</h2>
+          <p>
+            {tr(
+              'Generate a request from tool contracts. Check dependencies, approvals and budgets, then download JSON and SDK examples from preflight.',
+            )}
+          </p>
         </div>
         <div>
           <a className="btn" href="#tools">
-            工具目录
+            {tr('Browse tools')}
           </a>
           {canSubmit(me.role) && (
             <button
@@ -80,7 +85,8 @@ export function Settings() {
               type="button"
               onClick={() => launch(demo ? 'stock-reader' : undefined, demo ? 'inventory.check' : undefined)}
             >
-              配置并预检 <ArrowRight size={15} />
+              {tr('Configure & preview ')}
+              <ArrowRight size={15} />
             </button>
           )}
         </div>
@@ -89,19 +95,23 @@ export function Settings() {
         <section className="panel pad">
           <h2>
             <SquareTerminal size={18} />
-            开发者接入
+            {tr('Developer setup')}
           </h2>
           <p className="subtext">
             {demo
-              ? '订单示例向本地账本提交 ¥5,000 退款。重试同一请求时请复用原幂等键。'
+              ? tr(
+                  'The order example requests a ¥5,000 refund on the local ledger. Reuse the idempotency key when retrying.',
+                )
               : snippet.label === 'MCP'
-                ? '使用绑定单个 Agent 的令牌启动只读 stdio 服务。'
-                : '将示例订单号替换为已授权的订单，使用操作员令牌发起只读查询。'}
+                ? tr('Start a read-only stdio server with a token scoped to one agent.')
+                : tr(
+                    'Replace the example order ID with an authorized order. Use an operator token for a read-only lookup.',
+                  )}
           </p>
           <div className="api-address">
-            <small>服务地址</small>
+            <small>{tr('Service URL')}</small>
             <code>{location.origin}</code>
-            <CopyButton value={location.origin} label="复制服务地址" />
+            <CopyButton value={location.origin} label={tr('Copy service URL')} />
           </div>
           <div className="segmented snippet-tabs">
             {choices.map(({ label }, i) => (
@@ -121,26 +131,32 @@ export function Settings() {
           </section>
           <a className="text-button" href="/openapi.json" target="_blank" rel="noreferrer">
             <FileJson size={15} />
-            OpenAPI 定义
+            {tr('OpenAPI schema')}
             <ArrowUpRight size={13} />
           </a>
         </section>
         <section className="panel pad">
           <h2>
             <LockKeyhole size={18} />
-            运行环境
+            {tr('Environment details')}
           </h2>
           <Fields
             rows={[
-              ['组织', board.workspace],
-              ['租户 ID', me.tenant],
-              ['运行时版本', me.version ?? '服务端未报告'],
-              ['部署模式', me.mode === 'demo' ? '演示环境' : '自托管'],
-              ['当前角色', roles[me.role]],
-              ['业务连接', me.target === 'ledger' ? '本地账本' : me.target.split(':')[0].toUpperCase()],
-              ['订单规划器', me.remote_model ?? '本地分类器 v2'],
-              ['单点登录', me.sso ? 'OIDC 已配置' : '未配置'],
-              ['执行器心跳', board.worker_seen ? clock(board.worker_seen, true) : '尚未接收'],
+              [tr('Organization'), board.workspace],
+              [tr('Tenant ID'), me.tenant],
+              [tr('Runtime version'), me.version ?? tr('Unavailable from server')],
+              [tr('Deployment mode'), me.mode === 'demo' ? tr('Demo environment') : tr('Self-hosted')],
+              [tr('Current role'), roles()[me.role]],
+              [
+                tr('Business connection'),
+                me.target === 'ledger' ? tr('Local demo ledger') : me.target.split(':')[0].toUpperCase(),
+              ],
+              [tr('Order planner'), me.remote_model ?? tr('Local classifier v2')],
+              [tr('Single sign-on'), me.sso ? tr('OIDC configured') : tr('Not configured')],
+              [
+                tr('Worker heartbeat'),
+                board.worker_seen ? clock(board.worker_seen, true) : tr('None received'),
+              ],
             ]}
           />
           {me.remote_model ? (
@@ -148,8 +164,8 @@ export function Settings() {
           ) : (
             <Callout>
               {me.mode === 'demo'
-                ? '演示工作区不启用外部业务连接、付费模型及令牌签发。'
-                : '模型、网关和 Webhook 端点由部署环境配置。'}
+                ? tr('Demo workspaces disable external business connections, paid models and token issuance.')
+                : tr('Model, gateway and webhook endpoints are configured at deployment.')}
             </Callout>
           )}
         </section>
@@ -168,25 +184,33 @@ function ReleaseNotice() {
   const release = useApi<ReleaseStatus>('/v1/model-release', true, 15000)
   if (release.error) return <ErrorNote error={release.error} />
   const state = release.data
-  if (!state) return <Callout>正在核对模型上线条件</Callout>
+  if (!state) return <Callout>{tr('Checking release criteria')}</Callout>
   return (
     <Callout tone={state.state === 'approved' ? 'success' : 'warn'}>
       <strong>
         {state.state === 'approved'
-          ? '远程模型已通过上线检查'
+          ? tr('Remote model passed release checks')
           : state.state === 'open'
-            ? '远程模型未启用强制检查'
-            : '远程模型暂停使用'}
+            ? tr('Remote model checks optional')
+            : tr('Remote model paused')}
       </strong>
       {state.reason && <div>{explain(state.reason)}</div>}
-      {state.failed_checks?.length ? <div>未通过 · {state.failed_checks.join('、')}</div> : null}
+      {state.failed_checks?.length ? (
+        <div>
+          {tr('Failed · ')}
+          {state.failed_checks.join(tr(', '))}
+        </div>
+      ) : null}
       {state.pin && (
         <div title={state.pin.event_hash}>
-          评估 {shortId(state.pin.evaluation_id)}
-          {state.expires_at ? ' · ' + clock(state.expires_at, true) + ' 到期' : ''}
+          {tr('Evaluation ')}
+          {shortId(state.pin.evaluation_id)}
+          {state.expires_at ? ' · ' + clock(state.expires_at, true) + tr(' expires at') : ''}
         </div>
       )}
-      {!state.required && state.state === 'open' && <div>可在部署配置中要求验证已审核的评估记录。</div>}
+      {!state.required && state.state === 'open' && (
+        <div>{tr('You can require a reviewed evaluation in the deployment configuration.')}</div>
+      )}
     </Callout>
   )
 }
@@ -213,16 +237,16 @@ function AccessPanel() {
   }
   const session = kind === 'session'
   return (
-    <section className="panel" aria-label="凭据管理">
+    <section className="panel" aria-label={tr('Credentials')}>
       <header className="panel-head wrap">
         <h2>
           <KeyRound size={17} />
-          凭据管理
+          {tr('Credentials')}
         </h2>
         <div className="segmented">
           {(['token', 'session'] as const).map((k) => (
             <button key={k} aria-pressed={kind === k} onClick={() => reset(k)}>
-              {k === 'token' ? '访问令牌' : '登录会话'}
+              {k === 'token' ? tr('Access token') : tr('Sign-in sessions')}
             </button>
           ))}
         </div>
@@ -230,8 +254,8 @@ function AccessPanel() {
         <div className="search-field">
           <Search size={15} />
           <input
-            aria-label="筛选凭据主体"
-            placeholder="搜索主体 ID"
+            aria-label={tr('Filter by subject')}
+            placeholder={tr('Search subject ID')}
             maxLength={64}
             value={query}
             onChange={(e) => {
@@ -242,22 +266,22 @@ function AccessPanel() {
         </div>
         <select
           className="compact-select"
-          aria-label="凭据状态"
+          aria-label={tr('Credential status')}
           value={state}
           onChange={(e) => {
             setState(e.target.value)
             setOffset(0)
           }}
         >
-          <option value="">全部状态</option>
-          <option value="active">有效</option>
-          <option value="expired">已过期</option>
-          <option value="revoked">已撤销</option>
+          <option value="">{tr('Any status')}</option>
+          <option value="active">{tr('Active')}</option>
+          <option value="expired">{tr('Expired')}</option>
+          <option value="revoked">{tr('Revoked')}</option>
         </select>
         {!session && (
           <button className="btn compact" onClick={() => setDialog('issue')}>
             <Plus size={15} />
-            创建令牌
+            {tr('Create token')}
           </button>
         )}
       </header>
@@ -266,18 +290,18 @@ function AccessPanel() {
       ) : tokens.isPending ? (
         <Loading />
       ) : !rows.length ? (
-        <Empty title={session ? '未找到登录会话' : '未找到访问令牌'} />
+        <Empty title={session ? tr('No sign-in sessions found') : tr('No access tokens found')} />
       ) : (
         <div className="scroll-table">
           <table>
             <thead>
               <tr>
-                <th>主体</th>
-                <th>权限</th>
-                {!session && <th>绑定 Agent</th>}
-                <th>创建时间</th>
-                <th>到期时间</th>
-                <th>操作</th>
+                <th>{tr('Principal')}</th>
+                <th>{tr('Role')}</th>
+                {!session && <th>{tr('Bound agent')}</th>}
+                <th>{tr('Created')}</th>
+                <th>{tr('Expiration')}</th>
+                <th>{tr('Action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -286,26 +310,26 @@ function AccessPanel() {
                   <td>
                     <div className="key-subject">
                       <span title={item.subject}>{item.subject}</span>
-                      <CopyButton value={item.subject} label="复制主体 ID" />
+                      <CopyButton value={item.subject} label={tr('Copy subject ID')} />
                     </div>
                     <small className="table-detail" title={item.id}>
                       {shortId(item.id)}
                     </small>
                   </td>
-                  <td>{roles[item.role]}</td>
+                  <td>{roles()[item.role]}</td>
                   {!session && <td>{item.agent ?? '—'}</td>}
                   <td>{clock(item.created_at, true)}</td>
-                  <td>{item.expires_at ? clock(item.expires_at, true) : '未设置'}</td>
+                  <td>{item.expires_at ? clock(item.expires_at, true) : tr('Not set')}</td>
                   <td>
                     {item.revoked_at ? (
-                      '已撤销'
+                      tr('Revoked')
                     ) : item.expires_at && item.expires_at <= board.now ? (
-                      '已过期'
+                      tr('Expired')
                     ) : item.current ? (
-                      <span className="badge green">当前登录</span>
+                      <span className="badge green">{tr('Current sign-in')}</span>
                     ) : (
                       <button className="text-button red-text" onClick={() => setDialog(item)}>
-                        {session ? '结束会话' : '撤销'}
+                        {session ? tr('End session') : tr('Revoke')}
                       </button>
                     )}
                   </td>
@@ -364,7 +388,7 @@ function CredentialDialog({
         created()
       } else {
         await request('/v1/tokens/' + dialog.id, 'DELETE')
-        notify(session ? '已结束登录会话。' : '访问令牌已撤销。')
+        notify(session ? tr('Sign-in session ended.') : tr('Access token revoked.'))
         close()
       }
       void refresh()
@@ -372,7 +396,13 @@ function CredentialDialog({
   }
   return (
     <Modal
-      title={dialog === 'issue' ? '创建访问令牌' : session ? '结束登录会话' : '撤销访问令牌'}
+      title={
+        dialog === 'issue'
+          ? tr('Access token issued')
+          : session
+            ? tr('Sign-in session ended')
+            : tr('Revoke token')
+      }
       onClose={() => {
         if (!busy) close()
       }}
@@ -380,7 +410,7 @@ function CredentialDialog({
       <div className="modal-content">
         {secret ? (
           <>
-            <Callout tone="warn">仅展示一次。请立即将令牌保存在密钥管理系统中。</Callout>
+            <Callout tone="warn">{tr('Shown once. Save this token in a secret manager now.')}</Callout>
             <div className="secret">
               <code>{secret}</code>
               <CopyButton value={secret} />
@@ -389,7 +419,7 @@ function CredentialDialog({
         ) : dialog === 'issue' ? (
           <>
             <label>
-              主体 ID
+              {tr('Subject ID')}
               <input
                 value={subject}
                 maxLength={64}
@@ -398,36 +428,39 @@ function CredentialDialog({
               />
             </label>
             {subject && !valid && (
-              <small className="red-text">使用字母或数字开头，只允许字母、数字、下划线、连字符和句点。</small>
+              <small className="red-text">
+                {tr('Start with a letter or digit. Use only letters, digits, underscores, hyphens and dots.')}
+              </small>
             )}
             <div className="form-row">
               <label>
-                角色
+                {tr('Access role')}
                 <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
                   {(['viewer', 'operator', 'reviewer'] as const).map((item) => (
                     <option key={item} value={item}>
-                      {roles[item]}
+                      {roles()[item]}
                     </option>
                   ))}
                 </select>
               </label>
               <label>
-                有效期
+                {tr('Lifetime')}
                 <select value={ttl} onChange={(e) => setTtl(Number(e.target.value))}>
-                  <option value={3600}>1 小时</option>
-                  <option value={86400}>24 小时</option>
-                  <option value={604800}>7 天</option>
-                  <option value={2592000}>30 天</option>
+                  <option value={3600}>{tr('1 hour')}</option>
+                  <option value={86400}>{tr('24 hours')}</option>
+                  <option value={604800}>{tr('7 days')}</option>
+                  <option value={2592000}>{tr('30 days')}</option>
                 </select>
               </label>
             </div>
             {role === 'operator' && (
               <label>
-                限制 Agent
+                {tr('Restrict to agent')}
                 <select value={agent} onChange={(e) => setAgent(e.target.value)}>
                   {missing && (
                     <option value={agent} disabled>
-                      {agent} · 已停用
+                      {agent}
+                      {tr(' · Disabled')}
                     </option>
                   )}
                   {names.map((name) => (
@@ -435,37 +468,45 @@ function CredentialDialog({
                       {name} ·{' '}
                       {board.policy.allowed_agents.includes(name)
                         ? toolAgents.includes(name)
-                          ? '订单和会话'
-                          : '订单'
-                        : '会话'}
+                          ? tr('Orders & sessions')
+                          : tr('Order')
+                        : tr('Session')}
                     </option>
                   ))}
-                  <option value="">不限制</option>
+                  <option value="">{tr('Unrestricted')}</option>
                 </select>
               </label>
             )}
             {role === 'operator' && catalog.error && (
               <ErrorNote error={catalog.error} retry={() => void catalog.refetch()} />
             )}
-            {missing && <Callout tone="warn">该授权已失效，请重新选择 Agent。</Callout>}
+            {missing && <Callout tone="warn">{tr('This grant expired. Choose an agent again.')}</Callout>}
             <Callout>
               {role === 'operator' && agent
-                ? '此令牌只允许指定 Agent 通过 SDK 或 API 调用，无法登录控制台。'
-                : '此令牌可登录控制台。服务接入建议使用绑定单个 Agent 的操作员令牌。'}
+                ? tr(
+                    'Only the specified agent can use this token through the SDK or API. Console access is disabled.',
+                  )
+                : tr(
+                    'This token allows console access. For integrations, use an operator token scoped to one agent.',
+                  )}
             </Callout>
           </>
         ) : (
           <>
             <Fields
               rows={[
-                ['主体', dialog.subject],
-                ['权限', roles[dialog.role]],
-                ['创建时间', clock(dialog.created_at, true)],
+                [tr('Principal'), dialog.subject],
+                [tr('Role'), roles()[dialog.role]],
+                [tr('Created'), clock(dialog.created_at, true)],
               ]}
             />
             <Callout tone="warn">
-              {session ? '结束此会话后需重新通过企业身份登录。' : '撤销后，使用此令牌的请求将被拒绝。'}
-              尚未派发的业务写入会重新检查凭据。此操作无法撤回。
+              {session
+                ? tr('Ending this session requires signing in through your organization again.')
+                : tr('Requests using this token will be denied.')}
+              {tr(
+                'The gateway checks credentials before dispatching pending writes. This action cannot be undone.',
+              )}
             </Callout>
           </>
         )}
@@ -473,7 +514,7 @@ function CredentialDialog({
       </div>
       <footer className="modal-actions">
         <button className="btn" disabled={busy} onClick={close}>
-          {secret ? '关闭' : '取消'}
+          {secret ? tr('Close') : tr('Cancel')}
         </button>
         {!secret && (
           <button
@@ -481,7 +522,11 @@ function CredentialDialog({
             disabled={busy || missing || (dialog === 'issue' && !valid)}
             onClick={submit}
           >
-            {dialog === 'issue' ? '确认创建' : session ? '确认结束' : '确认撤销'}
+            {dialog === 'issue'
+              ? tr('Confirm creation')
+              : session
+                ? tr('Confirm end')
+                : tr('Confirm revocation')}
           </button>
         )}
       </footer>

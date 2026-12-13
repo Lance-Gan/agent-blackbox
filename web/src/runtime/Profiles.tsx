@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -79,7 +80,7 @@ export function Editor({
         grant,
       })
       void refresh()
-      notify('授权已更新 · ' + result.agent + ' v' + result.revision)
+      notify(tr('Grant updated · ') + result.agent + ' v' + result.revision)
       close()
     })
   }
@@ -89,8 +90,8 @@ export function Editor({
   return (
     <Modal
       onClose={close}
-      title={confirm ? '确认授权变更' : profile ? '编辑 Agent 授权' : '注册 Agent'}
-      subtitle="此授权仅作用于通用会话。退款额度与订单访问在安全策略中管理。"
+      title={confirm ? tr('Confirm grant changes') : profile ? tr('Edit agent grant') : tr('Register agent')}
+      subtitle={tr('This grant applies to general sessions. Manage refunds and order access in Policies.')}
       size="wide"
     >
       <form
@@ -107,28 +108,42 @@ export function Editor({
             <>
               <div className="grant-review">
                 <h3>
-                  {name} · {grant.enabled ? '启用' : '停用'}
+                  {name} · {grant.enabled ? tr('Enable') : tr('Disable')}
                 </h3>
                 <p>
-                  新版本 v{(profile?.revision ?? 0) + 1} · {grant.max_steps} 步 · {grant.max_units} 单位 ·{' '}
-                  {grant.timeout_seconds} 秒
+                  {tr('New version v')}
+                  {(profile?.revision ?? 0) + 1} · {counted(grant.max_steps, ' steps · ')}
+                  {counted(grant.max_units, ' units ·')} {grant.timeout_seconds}
+                  {tr(' s')}
                 </p>
                 <p>
-                  {grant.allow_sdk ? '允许 SDK 控制' : '禁用 SDK 控制'} ·{' '}
-                  {grant.allow_remote ? '允许远程模型' : '仅本地规划'}
-                  {write ? ' · 单次最多 ' + grant.max_reservation + ' 件' : ''}
+                  {grant.allow_sdk ? tr('Allow SDK control') : tr('Disable SDK control')} ·{' '}
+                  {grant.allow_remote ? tr('Allow remote model') : tr('Local planning only')}
+                  {write ? tr(' · Per action up to ') + grant.max_reservation + tr(' pcs') : ''}
                 </p>
-                {gained.length > 0 && <p>新增　{gained.join('、')}</p>}
-                {lost.length > 0 && <p>移除　{lost.join('、')}</p>}
+                {gained.length > 0 && (
+                  <p>
+                    {tr('Add · ')}
+                    {gained.join(tr(', '))}
+                  </p>
+                )}
+                {lost.length > 0 && (
+                  <p>
+                    {tr('Remove · ')}
+                    {lost.join(tr(', '))}
+                  </p>
+                )}
               </div>
               {grant.enabled &&
                 actions.map((tool) => <ActionGrant key={tool.manifest.name} grant={grant} tool={tool} />)}
               <Callout tone="warn">
                 {profile
-                  ? '正在执行或待审批的旧会话将无法通过下一次权限复核。'
-                  : '获得这个身份的操作员可在上述范围内启动任务。'}
-                {write ? ' 库存预留仍需独立审批。' : ''}
-                {grant.enabled && actions.length > 0 && ' 外部工具可在独立审批后更改实际业务记录。'}
+                  ? tr('Older running or pending sessions will fail the next permission check.')
+                  : tr('Operators with this identity can start tasks within the scope above.')}
+                {write ? tr(' Reservations still require independent review.') : ''}
+                {grant.enabled &&
+                  actions.length > 0 &&
+                  tr(' External tools can change live records after independent review.')}
               </Callout>
             </>
           ) : (
@@ -141,25 +156,32 @@ export function Editor({
                     disabled={!!profile}
                     maxLength={64}
                     pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,63}"
-                    placeholder="例如 supply-reader"
+                    placeholder={tr('e.g. supply-reader')}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />
                 </label>
                 <label>
-                  授权状态
+                  {tr('Grant status')}
                   <select
                     value={String(grant.enabled)}
                     onChange={(e) => setGrant({ ...grant, enabled: e.target.value === 'true' })}
                   >
-                    <option value="true">已启用</option>
-                    <option value="false">已停用</option>
+                    <option value="true">{tr('Enabled for use')}</option>
+                    <option value="false">{tr('Inactive')}</option>
                   </select>
                 </label>
               </div>
-              {used && <Callout tone="warn">该 Agent 已注册，请从列表打开已有授权。</Callout>}
+              {used && (
+                <Callout tone="warn">
+                  {tr('This agent already exists. Open its grant from the list.')}
+                </Callout>
+              )}
               <fieldset className="grant-tools">
-                <legend>已授权工具 · {grant.tools.length}</legend>
+                <legend>
+                  {tr('Granted tools · ')}
+                  {grant.tools.length}
+                </legend>
                 {registry.map((tool) => {
                   const Icon = symbol(tool.name)
                   const checked = grant.tools.includes(tool.name)
@@ -175,26 +197,28 @@ export function Editor({
                         {title(tool.name)}
                         <small>{tool.name}</small>
                       </span>
-                      {tool.effect === 'write' && <span className="badge amber">写入</span>}
+                      {tool.effect === 'write' && <span className="badge amber">{tr('Write')}</span>}
                     </label>
                   )
                 })}
                 {unknown.map((tool) => (
                   <label key={tool}>
                     <input type="checkbox" checked onChange={() => toggle(tool, false)} />
-                    {tool} · 已下线
+                    {tool}
+                    {tr(' · Offline')}
                   </label>
                 ))}
               </fieldset>
               {!!missing.length && (
                 <Callout tone="warn">
-                  缺少依赖工具　{missing.join('、')}{' '}
+                  {tr('Missing dependencies · ')}
+                  {missing.join(tr(', '))}{' '}
                   <button
                     className="text-button"
                     type="button"
                     onClick={() => setGrant({ ...grant, tools: [...grant.tools, ...missing] })}
                   >
-                    加入所需读取权限
+                    {tr('Add required reads')}
                   </button>
                 </Callout>
               )}
@@ -204,7 +228,7 @@ export function Editor({
                 ))}
               <div className="form-row grant-budget">
                 <label>
-                  最大步数
+                  {tr('Step limit')}
                   <input
                     type="number"
                     min={1}
@@ -215,7 +239,7 @@ export function Editor({
                   />
                 </label>
                 <label>
-                  执行单位
+                  {tr('Execution units')}
                   <input
                     type="number"
                     min={1}
@@ -226,7 +250,7 @@ export function Editor({
                   />
                 </label>
                 <label>
-                  有效期（秒）
+                  {tr('Lifetime (seconds)')}
                   <input
                     type="number"
                     min={10}
@@ -238,7 +262,7 @@ export function Editor({
                 </label>
                 {write && (
                   <label>
-                    预留上限（件）
+                    {tr('Reservation limit (items)')}
                     <input
                       type="number"
                       min={1}
@@ -251,14 +275,14 @@ export function Editor({
                 )}
               </div>
               <fieldset className="observations">
-                <legend>规划方式</legend>
+                <legend>{tr('Planner mix')}</legend>
                 <label>
                   <input
                     type="checkbox"
                     checked={grant.allow_sdk}
                     onChange={(e) => setGrant({ ...grant, allow_sdk: e.target.checked })}
                   />
-                  允许 SDK 提议
+                  {tr('Allow SDK proposals')}
                 </label>
                 <label>
                   <input
@@ -267,7 +291,8 @@ export function Editor({
                     checked={grant.allow_remote}
                     onChange={(e) => setGrant({ ...grant, allow_remote: e.target.checked })}
                   />
-                  远程模型 · {catalog.remote_model ?? '未配置'}
+                  {tr('Remote model · ')}
+                  {catalog.remote_model ?? tr('Not configured')}
                 </label>
               </fieldset>
             </>
@@ -276,17 +301,17 @@ export function Editor({
         </div>
         <footer className="modal-actions">
           <button className="btn" type="button" onClick={confirm ? () => preview(false) : close}>
-            {confirm ? '返回编辑' : '取消'}
+            {confirm ? tr('Back to edit') : tr('Cancel')}
           </button>
           <button className="btn primary" disabled={invalid || busy}>
             {confirm ? (
               <>
                 <Check size={15} />
-                确认保存
+                {tr('Confirm save')}
               </>
             ) : (
               <>
-                核对授权
+                {tr('Review grant')}
                 <ArrowRight size={15} />
               </>
             )}
@@ -305,23 +330,23 @@ export function Profiles({ catalog }: { catalog: RuntimeCatalog }) {
       <header className="panel-head wrap">
         <h2>
           <SlidersHorizontal size={17} />
-          运行时授权
+          {tr('Runtime grants')}
         </h2>
         <span className="spacer" />
         <a className="text-button" href="#policies">
-          退款策略
+          {tr('Refund policies')}
           <ArrowRight size={14} />
         </a>
         {me.role === 'admin' && (
           <button className="btn compact" onClick={() => edit('new')}>
             <Plus size={15} />
-            注册 Agent
+            {tr('Register agent')}
           </button>
         )}
       </header>
       {!catalog.profiles.length && (
         <div className="modal-content">
-          <Callout>暂未开放会话执行。请先由管理员创建授权。</Callout>
+          <Callout>{tr('Sessions are disabled. Ask an administrator to grant access first.')}</Callout>
         </div>
       )}
       {catalog.profiles.map((p) => (
@@ -333,13 +358,16 @@ export function Profiles({ catalog }: { catalog: RuntimeCatalog }) {
             <h3>
               {p.agent}
               <span className={'badge ' + (p.grant.enabled ? 'green' : 'gray')}>
-                {p.grant.enabled ? '已启用' : '已停用'}
+                {p.grant.enabled ? tr('Enabled for use') : tr('Inactive')}
               </span>
-              <small>{p.revision ? 'v' + p.revision : '内置'}</small>
+              <small>{p.revision ? 'v' + p.revision : tr('Built-in')}</small>
             </h3>
             <p>
-              {p.grant.max_steps} 步 · {p.grant.max_units} 执行单位 · {p.grant.timeout_seconds} 秒 ·{' '}
-              {p.grant.allow_remote ? '已启用远程模型' : '本地策略'}
+              {counted(p.grant.max_steps, ' steps · ')}
+              {p.grant.max_units}
+              {tr(' execution units · ')}
+              {p.grant.timeout_seconds}
+              {tr(' s ·')} {p.grant.allow_remote ? tr('Remote model enabled') : tr('Local strategy')}
               {p.grant.allow_sdk ? ' / SDK' : ''}
             </p>
             <div className="grant-pills">
@@ -354,36 +382,42 @@ export function Profiles({ catalog }: { catalog: RuntimeCatalog }) {
             {p.grant.action_pins ? (
               <>
                 <ShieldAlert size={15} />
-                外部变更 · 需审批
+                {tr('External change · Review required')}
               </>
             ) : p.grant.max_reservation ? (
               <>
                 <ShieldAlert size={15} />
-                每次 {p.grant.max_reservation} 件 · 需审批
+                {tr('Per request ')}
+                {p.grant.max_reservation}
+                {tr(' pcs · Review required')}
               </>
             ) : (
               <>
                 <ShieldCheck size={15} />
-                只读
+                {tr('Read only')}
               </>
             )}
           </div>
           <div className="button-row">
             {me.role === 'admin' && (
-              <button className="btn compact" onClick={() => edit(p)} aria-label={'编辑授权 ' + p.agent}>
+              <button
+                className="btn compact"
+                onClick={() => edit(p)}
+                aria-label={tr('Edit grant ') + p.agent}
+              >
                 <Pencil size={14} />
-                编辑
+                {tr('Edit')}
               </button>
             )}
             {canSubmit(me.role) && (
               <button
                 className="btn compact"
-                aria-label={'发起会话 ' + p.agent}
+                aria-label={tr('Start session ') + p.agent}
                 disabled={catalog.suspended || !p.grant.enabled}
                 onClick={() => launch(p.agent)}
               >
                 <Play size={14} />
-                运行
+                {tr('Run')}
               </button>
             )}
           </div>

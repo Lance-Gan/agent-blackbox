@@ -1,3 +1,4 @@
+import { tr, phrase } from '../i18n'
 import { useState } from 'react'
 import { ArrowUpRight, Check, Minus, TriangleAlert, X } from 'lucide-react'
 import './outcome.css'
@@ -10,16 +11,18 @@ type Pair = {
   candidate: Verdict
 }
 function result(value: Verdict) {
-  if (value === 'error') return { title: '请求异常', Icon: TriangleAlert, tone: 'error' }
-  if (value == null) return { title: '等待结果', Icon: Minus, tone: 'waiting' }
-  return value ? { title: '通过', Icon: Check, tone: 'pass' } : { title: '未通过', Icon: X, tone: 'fail' }
+  if (value === 'error') return { title: tr('Request error'), Icon: TriangleAlert, tone: 'error' }
+  if (value == null) return { title: tr('Waiting for results'), Icon: Minus, tone: 'waiting' }
+  return value
+    ? { title: tr('Pass'), Icon: Check, tone: 'pass' }
+    : { title: tr('Did not pass'), Icon: X, tone: 'fail' }
 }
 
 function describe({ baseline, candidate }: Pair) {
-  if (baseline == null || candidate == null) return '等待结果'
-  if (baseline === 'error' || candidate === 'error') return '请求异常'
-  if (baseline === candidate) return candidate ? '均通过' : '均未通过'
-  return candidate ? '改善' : '退步'
+  if (baseline == null || candidate == null) return tr('Waiting for results')
+  if (baseline === 'error' || candidate === 'error') return tr('Request error')
+  if (baseline === candidate) return candidate ? tr('Both passed') : tr('Neither passed')
+  return candidate ? tr('Improved') : tr('Regressed')
 }
 
 function Stamp({ value }: { value: Verdict }) {
@@ -38,28 +41,34 @@ export function OutcomeMap({ pairs, open }: { pairs: Pair[]; open: (index: numbe
   const [preview, select] = useState<number>()
   const current =
     pairs.find((p) => p.index === preview) ??
-    pairs.find((p) => describe(p) === '退步') ??
+    pairs.find((p) => describe(p) === tr('Regressed')) ??
     pairs.find((p) => p.candidate === 'error') ??
     pairs.find((p) => p.candidate === false) ??
-    pairs.find((p) => describe(p) === '改善') ??
+    pairs.find((p) => describe(p) === tr('Improved')) ??
     pairs[0]
   if (!current) return null
   return (
     <div className="outcome-map">
-      <div className="pair-map" role="group" aria-label="基线与候选判分矩阵">
+      <div className="pair-map" role="group" aria-label={tr('Baseline and candidate scores')}>
         <div className="pair-labels" aria-hidden="true">
-          <span>序号</span>
-          <span>基线</span>
-          <span>候选</span>
+          <span>{tr('Sequence')}</span>
+          <span>{tr('Baseline')}</span>
+          <span>{tr('Candidate')}</span>
         </div>
         <div className="pair-scroll">
           {pairs.map((pair) => {
-            const name = `第 ${position(pair)} 项，${pair.label}，基线${result(pair.baseline).title}，候选${result(pair.candidate).title}`
+            const name = phrase(
+              'Case {0}, {1}, baseline {2}, candidate {3}',
+              position(pair),
+              pair.label,
+              result(pair.baseline).title,
+              result(pair.candidate).title,
+            )
             return (
               <button
                 key={pair.index}
                 title={name}
-                aria-label={name + '，查看证据'}
+                aria-label={name + tr(', view evidence')}
                 data-active={current.index === pair.index || undefined}
                 onMouseEnter={() => select(pair.index)}
                 onFocus={() => select(pair.index)}
@@ -75,11 +84,13 @@ export function OutcomeMap({ pairs, open }: { pairs: Pair[]; open: (index: numbe
       </div>
       <button className="pair-summary" onClick={() => open(current.index)}>
         <span>
-          第 {position(current)} 项 · {describe(current)}
+          {phrase('Case {0} · ', position(current))}
+          {describe(current)}
           <b>{current.label}</b>
         </span>
         <span>
-          核对证据 <ArrowUpRight size={14} />
+          {tr('Check evidence ')}
+          <ArrowUpRight size={14} />
         </span>
       </button>
     </div>

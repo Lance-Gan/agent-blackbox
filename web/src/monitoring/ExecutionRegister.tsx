@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useState } from 'react'
 import { ArrowUpRight, ChevronUp, ChevronDown } from 'lucide-react'
 import { Identifier, Fingerprint } from '../design/Identifier'
@@ -36,24 +37,28 @@ export function ExecutionRegister({
   onInspect?: (value?: string) => void
 }) {
   const [all, toggle] = useState(false)
-  if (!trace.length) return <Loading text="正在读取执行事件" />
+  if (!trace.length) return <Loading text={tr('Loading execution events')} />
   const start = trace[0].at
   const end = trace.at(-1)!.at
   const span = Math.max(0, end - start)
   const limit = session ? 4 : 9
   const from = all ? 0 : Math.max(0, trace.length - limit)
   return (
-    <section className="event-register" aria-label="执行事件">
+    <section className="event-register" aria-label={tr('Execution events')}>
       <header>
-        <h3>{throughRequest ? '截至申请时' : '事件序列'}</h3>
+        <h3>{throughRequest ? tr('At submission') : tr('Event sequence')}</h3>
         <b>{trace.length}</b>
-        <span className="reg-elapsed" title="首末两条事件的时间差，包含其间的等待时间">
-          记录跨度 <code>{span ? duration(span) : '0 ms'}</code>
+        <span
+          className="reg-elapsed"
+          title={tr('Elapsed time between first and last events, including waits')}
+        >
+          {tr('Span ')}
+          <code>{span ? duration(span) : '0 ms'}</code>
         </span>
         <span className="spacer" />
         {trace.length > limit && (
           <button className="text-button" aria-expanded={all} onClick={() => toggle(!all)}>
-            {all ? '只看最近 ' + limit + ' 条' : '展开全部'}{' '}
+            {all ? tr('Recent ') + counted(limit, ' results') : tr('Expand all')}{' '}
             {all ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
         )}
@@ -67,18 +72,20 @@ export function ExecutionRegister({
                 : '#runs/' + id + '/replay'
           }
         >
-          逐帧回放
+          {tr('Replay events')}
           <ArrowUpRight size={13} />
         </a>
       </header>
       <div className="reg-labels" aria-hidden>
-        <span>事件号</span>
-        <span>执行时间</span>
-        <span>动作</span>
-        <span>事件类型</span>
-        <span title="上一事件至此事件的记录间隔，按首末记录的总跨度绘制">相邻事件间隔</span>
-        <span>间隔</span>
-        <span>事件哈希</span>
+        <span>{tr('Event no.')}</span>
+        <span>{tr('Time')}</span>
+        <span>{tr('Operation')}</span>
+        <span>{tr('Event type')}</span>
+        <span title={tr('Interval since the previous event, scaled to the full span')}>
+          {tr('Between events')}
+        </span>
+        <span>{tr('Gap')}</span>
+        <span>{tr('Event hash')}</span>
       </div>
       <div className={session ? 'reg-rows live-rail' : 'reg-rows'} onPointerLeave={() => onInspect?.()}>
         {trace.slice(from).map((event, i) => {
@@ -96,7 +103,7 @@ export function ExecutionRegister({
               onBlur={() => onInspect?.()}
             >
               <code>
-                <span className="sr-only">回到事件 </span>#{event.sequence}
+                <span className="sr-only">{tr('Return to event ')}</span>#{event.sequence}
               </code>
               <time dateTime={new Date(event.at).toISOString()} title={clock(event.at, true)}>
                 {clock(event.at)}

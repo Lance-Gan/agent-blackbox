@@ -20,6 +20,7 @@ import './time/drill.css'
 import './experiments/experiments.css'
 import './monitoring/station.css'
 import './design/workspace.css'
+import './i18n/locale.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -58,12 +59,12 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
     const order = 'intent' in row
     const name = order ? runTitle(row) : title(row.target) + ' · ' + row.agent
     const Icon = order ? Box : Bot
-    const hint = order ? row.intent.agent : controllers[row.model]
+    const hint = order ? row.intent.agent : controllers()[row.model]
     const activity = order
       ? row.intent.amount_cents
         ? money(row.intent.amount_cents)
         : '—'
-      : row.count + ' 次调用'
+      : counted(row.count, ' calls')
     const present = order ? !!row.snapshot : row.count > 0
     const target = order ? 'order' : 'session'
     return (
@@ -78,7 +79,7 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
         <div>
           <b>
             {name}
-            {row.sandbox && <span className="badge violet">沙箱</span>}
+            {row.sandbox && <span className="badge violet">{tr('Sandbox')}</span>}
           </b>
           <code>{shortId(row.id)}</code>
         </div>
@@ -90,7 +91,7 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
         {order ? <StatusPill status={row.status} /> : <SessionBadge status={row.status} />}
         <span>{timeLabel(row.created_at)}</span>
         <span className="tm-go">
-          {fork && (present && canSubmit(me.role) ? '配置分支' : '查看历史')}
+          {fork && (present && canSubmit(me.role) ? tr('Configure branch') : tr('View history'))}
           <ChevronRight size={16} />
         </span>
       </a>
@@ -102,9 +103,9 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
       <header className="panel-head wrap">
         <h2>
           <FileClock size={17} />
-          {fork ? '选择实验来源' : '历史记录'}
+          {fork ? tr('Choose experiment source') : tr('History')}
         </h2>
-        <div className="segmented" role="group" aria-label="记录类型">
+        <div className="segmented" role="group" aria-label={tr('Record type')}>
           <button
             aria-pressed={kind === 'order'}
             onClick={() => {
@@ -113,7 +114,7 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
               search('')
             }}
           >
-            订单任务
+            {tr('Orders')}
           </button>
           <button
             aria-pressed={kind === 'session'}
@@ -123,7 +124,7 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
               search('')
             }}
           >
-            Agent 会话
+            {tr('Agent sessions')}
           </button>
         </div>
         <span className="spacer" />
@@ -133,8 +134,10 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
             type="search"
             maxLength={128}
             value={query}
-            aria-label="搜索历史记录"
-            placeholder={kind === 'order' ? '订单号、Agent 或运行 ID' : '会话、工具、SKU 或任务目标'}
+            aria-label={tr('Search history')}
+            placeholder={
+              kind === 'order' ? tr('Order, agent or run ID') : tr('Session, tool, SKU or objective')
+            }
             onChange={(e) => {
               search(e.target.value)
               reset()
@@ -144,16 +147,16 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
         <label className="tm-scope">
           <ListFilter size={15} />
           <select
-            aria-label="记录环境"
+            aria-label={tr('Record environment')}
             value={scope}
             onChange={(e) => {
               filter(e.target.value)
               reset()
             }}
           >
-            <option value="all">全部环境</option>
-            <option value="live">业务执行</option>
-            <option value="sim">沙箱</option>
+            <option value="all">{tr('Any environment')}</option>
+            <option value="live">{tr('Live execution')}</option>
+            <option value="sim">{tr('Sandbox')}</option>
           </select>
         </label>
       </header>
@@ -162,10 +165,10 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
       ) : page.isPending || !page.data ? (
         <Loading />
       ) : !page.data.items.length ? (
-        <Empty title={query ? '没有匹配的记录' : '当前条件下暂无执行记录'}>
+        <Empty title={query ? tr('No matching records') : tr('No executions for these filters')}>
           {!!canSubmit(me.role) && (
             <button className="btn" onClick={() => (kind === 'order' ? create() : launch())}>
-              {kind === 'order' ? '创建订单任务' : '发起 Agent 会话'}
+              {kind === 'order' ? tr('Create order task') : tr('Start agent session')}
             </button>
           )}
         </Empty>
@@ -173,11 +176,14 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
         <>
           <div className="tm-record headings">
             <span />
-            <span>执行对象</span>
-            <span>{kind === 'order' ? 'Agent' : '规划方式'} / 提交人</span>
-            <span>{kind === 'order' ? '金额' : '进度'}</span>
-            <span>当前状态</span>
-            <span>发起时间</span>
+            <span>{tr('Execution target ID')}</span>
+            <span>
+              {kind === 'order' ? 'Agent' : tr('Planner mix')}
+              {tr(' / Requester')}
+            </span>
+            <span>{kind === 'order' ? tr('Amount') : tr('Progress')}</span>
+            <span>{tr('Current state')}</span>
+            <span>{tr('Submitted')}</span>
             <span />
           </div>
           {page.data.items.map(entry)}
@@ -202,19 +208,19 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
 function RecordingStrip({ run }: { run: Run }) {
   const trace = useTrace(run.id)
   if (trace.error) return <ErrorNote error={trace.error} retry={() => void trace.refetch()} />
-  if (!trace.data) return <Loading text="正在读取事件索引" />
+  if (!trace.data) return <Loading text={tr('Loading event index')} />
   const entries = trace.data.slice(-6)
   if (!entries.length) return null
   return (
-    <section className="recording-strip" aria-label="快速定位历史事件">
+    <section className="recording-strip" aria-label={tr('Find a past event')}>
       <header>
         <b>{run.intent.order_id}</b>
         <span>
-          {trace.data.length > entries.length ? '最近 ' : ''}
-          {entries.length} 条事件
+          {trace.data.length > entries.length ? tr('Latest ') : ''}
+          {counted(entries.length, ' events')}
         </span>
         <span className="spacer" />
-        <span>按记录顺序</span>
+        <span>{tr('Recorded order')}</span>
       </header>
       <div>
         {entries.map((event) => (
@@ -250,13 +256,18 @@ export function TimeHome() {
             <History size={16} />
             TIME MACHINE
           </span>
-          <h2>回到一次决策发生的时刻</h2>
-          <p>按事件查看当时的输入、权限判断和工具结果，选定快照后可以创建隔离分支。</p>
+          <h2>{tr('Revisit the moment of a decision')}</h2>
+          <p>
+            {tr(
+              'Inspect inputs, permission checks and tool results at each event. Choose a snapshot to start an isolated branch.',
+            )}
+          </p>
           <div className="instrument-actions">
             {interesting && (
               <a className="btn primary" href={atUrl('order', interesting.id)}>
                 <Play size={14} />
-                回放 {interesting.intent.order_id}
+                {tr('Replay ')}
+                {interesting.intent.order_id}
               </a>
             )}
             <a className="btn" href="#simulation">
@@ -272,8 +283,12 @@ export function TimeHome() {
               <Layers3 size={18} />
             </span>
             <div>
-              <b>回看工具调用</b>
-              <small>过去 24 小时 · {board.session_count} 次业务会话</small>
+              <b>{tr('Replay tool calls')}</b>
+              <small>
+                {tr('Past 24 hours · ')}
+                {board.session_count}
+                {tr(' live sessions')}
+              </small>
             </div>
             <ArrowRight size={16} />
           </a>
@@ -283,7 +298,10 @@ export function TimeHome() {
                 <RotateCcw size={18} />
               </span>
               <div>
-                <b>最近分支 · {branch.label}</b>
+                <b>
+                  {tr('Latest branches · ')}
+                  {branch.label}
+                </b>
                 <small>
                   {branch.model} · {timeLabel(branch.created_at)}
                 </small>
@@ -296,8 +314,8 @@ export function TimeHome() {
                 <StepForward size={18} />
               </span>
               <div>
-                <b>试验另一条路径</b>
-                <small>调整额度、预算或注入故障</small>
+                <b>{tr('Test another path')}</b>
+                <small>{tr('Change limits, budgets or inject faults')}</small>
               </div>
               <ArrowRight size={16} />
             </a>
@@ -307,8 +325,8 @@ export function TimeHome() {
               <FlaskConical size={18} />
             </span>
             <div>
-              <b>评估实验室</b>
-              <small>把订单快照加入模型回归测试</small>
+              <b>{tr('Evaluation Lab')}</b>
+              <small>{tr('Add an order snapshot to model regression tests')}</small>
             </div>
             <ChartNoAxesCombined size={17} />
           </a>

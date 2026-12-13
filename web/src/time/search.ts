@@ -30,7 +30,7 @@ export function useSessionSearch(
     return () => clearTimeout(timer)
   }, [text, term])
   const pending = text !== term
-  const tool = Object.entries(tools).find(([, row]) => row[0] === term)?.[0]
+  const tool = Object.entries(tools()).find(([, row]) => row[0] === term)?.[0]
   const body = { ...options, limit, q: tool || term || undefined }
   const path = sessions + '/search'
   const result = useQuery<SessionResults>({

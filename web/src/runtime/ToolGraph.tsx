@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { dependencyRoute } from './route'
 import { useRef, useLayoutEffect, useState } from 'react'
 import { CheckCircle2, Clock3, CircleDashed, Loader2, OctagonAlert, Radio, LockKeyhole } from 'lucide-react'
@@ -18,7 +19,7 @@ function layout(tools: Manifest[], space: number) {
   }
   const height = Math.max(248, ...groups.map((group) => group.length * 124))
   const gap = space < 480 ? 24 : space < 640 ? 36 : 62
-  const card = Math.max(77, Math.min(172, Math.floor((space + gap) / groups.length) - gap))
+  const card = Math.max(77, Math.min(198, Math.floor((space + gap) / groups.length) - gap))
   const width = groups.length * (card + gap) - gap
   const points = new Map<string, { x: number; y: number }>()
   groups.forEach((group, i) =>
@@ -31,14 +32,15 @@ function layout(tools: Manifest[], space: number) {
 
 function preview(row: AgentSession, tool: Manifest, seen?: Observation) {
   if (!seen && tool.effect === 'write') {
-    if (row.sandbox) return '仅模拟'
-    if (row.status === 'needs_reconciliation') return '仅查回执'
-    if (row.step === 'verify') return row.error === 'runtime.action_declined' ? '未生效' : '查验回执'
-    if (row.review?.state === 'approved' && activeSession(row.status)) return '已批准'
-    if (!activeSession(row.status)) return '未派发'
-    return '需独立审批'
+    if (row.sandbox) return tr('Simulation only')
+    if (row.status === 'needs_reconciliation') return tr('Receipt only')
+    if (row.step === 'verify')
+      return row.error === 'runtime.action_declined' ? tr('Not applied') : tr('Inspect receipt')
+    if (row.review?.state === 'approved' && activeSession(row.status)) return tr('Granted')
+    if (!activeSession(row.status)) return tr('Not dispatched')
+    return tr('Independent review required')
   }
-  if (!seen) return tool.units + ' 单位'
+  if (!seen) return counted(tool.units, ' units')
   if (tool.driver === 'https-action') return 'v' + seen.output.version
   if (tool.driver !== 'native') return String(Object.values(seen.output)[0])
   const output: Values = seen.output
@@ -52,7 +54,12 @@ function preview(row: AgentSession, tool: Manifest, seen?: Observation) {
           : tool.name === 'inventory.reserve'
             ? 'reserved'
             : Object.keys(output)[0]
-  const label = tool.name === 'inventory.check' ? '可用 ' : tool.name === 'inventory.reserve' ? '已预留 ' : ''
+  const label =
+    tool.name === 'inventory.check'
+      ? tr('Available ')
+      : tool.name === 'inventory.reserve'
+        ? tr('Reserved ')
+        : ''
   return label + formatValue(key, output[key])
 }
 
@@ -93,7 +100,13 @@ export function ToolGraph({
   const available = new Set(row.candidates.map((item) => item.tool))
   return (
     <div className="rt-graph">
-      <div ref={scroller} className="rt-scroll" role="region" tabIndex={0} aria-label="工具依赖图">
+      <div
+        ref={scroller}
+        className="rt-scroll"
+        role="region"
+        tabIndex={0}
+        aria-label={tr('Tool dependency graph')}
+      >
         <div
           className={'rt-world' + (card < 150 ? ' condensed' : '') + (card < 101 ? ' narrow' : '')}
           style={{ width, height }}
@@ -156,12 +169,12 @@ export function ToolGraph({
                       ? Radio
                       : CircleDashed
             const label = {
-              done: '已完成',
-              failed: '已停止',
-              waiting: row.status === 'needs_reconciliation' ? '待核对' : '待审批',
-              pending: '运行中',
-              ready: '可提议',
-              idle: '未调用',
+              done: tr('Completed'),
+              failed: tr('Stopped'),
+              waiting: row.status === 'needs_reconciliation' ? tr('Reconcile') : tr('Pending review'),
+              pending: tr('Enabled'),
+              ready: tr('Eligible'),
+              idle: tr('Not called'),
             }[state]
             return (
               <button
@@ -180,14 +193,16 @@ export function ToolGraph({
               >
                 <span>
                   <Icon size={18} />
-                  <b>{title(name)}</b>
+                  <b data-native={tool.driver === 'native' || undefined}>{title(name)}</b>
                   <StateIcon className={pending && !waiting && !failed ? 'spin' : ''} size={16} />
                 </span>
                 {tool.driver === 'native' ? (
                   <Identifier name={name} />
                 ) : (
                   <code>
-                    {tool.driver === 'https-action' ? 'HTTPS · 变更' : tool.driver.toUpperCase() + ' · 读取'}
+                    {tool.driver === 'https-action'
+                      ? tr('HTTPS · Update')
+                      : tool.driver.toUpperCase() + tr(' · Read')}
                   </code>
                 )}
                 <small>
@@ -202,11 +217,11 @@ export function ToolGraph({
       <footer>
         <LockKeyhole size={13} />
         <span>
-          {row.binding.profile.revision ? '授权 v' + row.binding.profile.revision : '内置授权'} · 已绑定{' '}
-          {tools.length} 个工具
+          {row.binding.profile.revision ? tr('Grant v') + row.binding.profile.revision : tr('Built-in grant')}
+          {tr(' · Bound')} {counted(tools.length, ' tools')}
         </span>
         <span className="spacer" />
-        <span>点选工具查看调用依据</span>
+        <span>{tr('Choose a tool to inspect its evidence')}</span>
       </footer>
     </div>
   )

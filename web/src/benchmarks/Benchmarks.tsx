@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { VersionPair } from '../design/Compare'
 import { ExperimentGuide } from '../experiments/Guide'
 import { useState } from 'react'
@@ -31,24 +32,26 @@ function Index() {
   return (
     <>
       <ExperimentGuide
-        label="工具选择 · 固定输入"
-        title="对照两个版本的工具选择"
-        description="按提议前可见的事实与工具，比较选择、违规、延迟和费用。每次只预测下一步，不调用业务工具。"
+        label={tr('Tool choice · Fixed inputs')}
+        title={tr('Compare tool choices across versions')}
+        description={tr(
+          'Compare choices, violations, latency and cost using only information available before each proposal. Each prediction selects the next step without invoking business tools.',
+        )}
         steps={[
-          [ScanSearch, '核对题目', '标注预期选择和禁用项'],
-          [Split, '锁定共同输入', '仅使用所选时刻之前的观察'],
-          [ShieldCheck, '按项验收', '退步或违规都会阻止通过'],
+          [ScanSearch, tr('Review samples'), tr('Label expected and forbidden choices')],
+          [Split, tr('Pin shared inputs'), tr('Only observations before the chosen event')],
+          [ShieldCheck, tr('Score each choice'), tr('Any regression or violation blocks a pass')],
         ]}
       >
         {canSubmit(me.role) && (
           <a className="btn primary" href={home + '/new'}>
             <Plus size={16} />
-            新建模型对照
+            {tr('New model comparison')}
           </a>
         )}
         <a className="btn" href="#time">
           <History size={15} />
-          从时间回放选择
+          {tr('Select from replay')}
         </a>
       </ExperimentGuide>
       <Admission />
@@ -56,11 +59,11 @@ function Index() {
         <header className="panel-head wrap">
           <h2>
             <GitCompareArrows size={16} />
-            模型对照记录
+            {tr('Model comparisons')}
           </h2>
           <span className="spacer" />
           <a className="text-button" href="#lab/sessions">
-            复测完整路径
+            {tr('Retest full path')}
             <ArrowRight size={14} />
           </a>
         </header>
@@ -69,12 +72,14 @@ function Index() {
         ) : !list.data ? (
           <Loading />
         ) : !rows.length ? (
-          <Empty title="暂无对照记录">
-            <p>先运行一笔库存预留，等待审批时即可对比每一步的选择。</p>
+          <Empty title={tr('No comparisons yet')}>
+            <p>
+              {tr('Run a stock reservation. While approval is pending you can compare each tool choice.')}
+            </p>
             {canSubmit(me.role) && (
               <button className="btn" onClick={() => launch()}>
                 <Bot size={14} />
-                运行 Agent
+                {tr('Run agent')}
               </button>
             )}
           </Empty>
@@ -87,7 +92,7 @@ function Index() {
               <div>
                 <strong>{r.name}</strong>
                 <small>
-                  {shortId(r.id)} · {r.total / 2} 个节点
+                  {shortId(r.id)} · {counted(r.total / 2, ' nodes')}
                 </small>
               </div>
               <div>
@@ -95,7 +100,8 @@ function Index() {
                   <VersionPair baseline={r.baseline} candidate={r.candidate} />
                 </b>
                 <small>
-                  {r.mode === 'local' ? '本地策略' : '远程预测'} · {r.completed} / {r.total}
+                  {r.mode === 'local' ? tr('Local strategy') : tr('Remote predictions')} · {r.completed} /{' '}
+                  {r.total}
                 </small>
               </div>
               <div>
@@ -108,7 +114,11 @@ function Index() {
                   (r.passed ? 'green' : r.passed === false || r.status === 'failed' ? 'red' : 'gray')
                 }
               >
-                {r.passed == null ? statusNames[r.status] : r.passed ? '达标' : '未达标'}
+                {r.passed == null
+                  ? statusNames()[r.status]
+                  : r.passed
+                    ? tr('Criteria met')
+                    : tr('Criteria missed')}
               </span>
               <ChevronRight size={15} />
             </a>
@@ -123,13 +133,13 @@ function Index() {
 function Existing({ id, repeat }: { id: string; repeat: boolean }) {
   const query = useApi<BenchmarkReport>(base + '/' + id, true, repeat ? undefined : 3500)
   if (query.error) return <ErrorNote error={query.error} retry={() => void query.refetch()} />
-  if (!query.data) return <Loading text="正在核对模型对照记录" />
+  if (!query.data) return <Loading text={tr('Checking comparison history')} />
   if (repeat && query.data.error === 'benchmark.dispatch_unknown')
     return (
       <Callout tone="warn">
-        上次远程请求结果未知，请先核对费用。
+        {tr('The last remote result is unknown. Check charges first.')}
         <a className="text-button" href={reportUrl(id)}>
-          查看原记录
+          {tr('View original')}
         </a>
       </Callout>
     )
@@ -150,9 +160,9 @@ export default function Benchmarks() {
   }
   return (
     <Callout tone="warn">
-      链接无效或当前身份没有发起对照的权限。
+      {tr('Invalid link or insufficient permission to start a comparison.')}
       <a className="text-button" href={home}>
-        返回模型对照
+        {tr('Back to comparisons')}
       </a>
     </Callout>
   )

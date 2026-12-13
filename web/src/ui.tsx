@@ -1,3 +1,4 @@
+import { phrase, byLocale, tr } from './i18n'
 import {
   createContext,
   useContext,
@@ -49,13 +50,13 @@ export function StatusPill({ status }: { status: Status }) {
   return (
     <span className={'badge ' + tones[status]}>
       <span className="badge-dot" />
-      {statuses[status]}
+      {statuses()[status]}
     </span>
   )
 }
 export function Logo({ onSelect }: { onSelect?: () => void }) {
   return (
-    <a className="brand" onClick={onSelect} href="#overview" aria-label="Blackbox 运行总览">
+    <a className="brand" onClick={onSelect} href="#overview" aria-label={tr('Blackbox overview')}>
       <img width="34" height="34" className="brand-light" src={mark} alt="" />
       <img width="34" height="34" className="brand-dark" src={darkMark} alt="" />
       <span>Blackbox</span>
@@ -132,7 +133,7 @@ export function Modal({
           <h2 id={id}>{title}</h2>
           {subtitle && <small>{subtitle}</small>}
         </div>
-        <button type="button" className="icon-button" aria-label="关闭对话框" onClick={onClose}>
+        <button type="button" className="icon-button" aria-label={tr('Close dialog')} onClick={onClose}>
           <X size={19} />
         </button>
       </header>
@@ -140,7 +141,7 @@ export function Modal({
     </DialogSurface>
   )
 }
-export function Loading({ text = '正在读取数据' }: { text?: string }) {
+export function Loading({ text = tr('Loading data') }: { text?: string }) {
   return (
     <div className="empty" role="status">
       <LoaderCircle size={22} className="spin" />
@@ -169,13 +170,14 @@ function RetryAction({ until, retry }: { until?: number; retry?: () => void }) {
     <>
       {waiting && (
         <span>
-          可重试时间 <time dateTime={new Date(until).toISOString()}>{localTime(until, true)}</time>
+          {tr('Retry at ')}
+          <time dateTime={new Date(until).toISOString()}>{localTime(until, true)}</time>
         </span>
       )}
       {retry && (
         <button type="button" disabled={waiting} className="text-button" onClick={retry}>
           <RefreshCw size={14} />
-          重试
+          {tr('Retry')}
         </button>
       )}
     </>
@@ -198,10 +200,14 @@ export function ErrorNote({
       <span>
         {limited && <code>HTTP 429 · </code>}
         {error instanceof TypeError && /fetch|network|load failed/i.test(error.message)
-          ? '无法连接服务，请检查网络后重试。'
+          ? tr('Cannot reach the service. Check your connection and try again.')
           : message(error)}
         {previous && (
-          <span className="last-reading">刷新未完成，以下统计保留自 {localTime(previous, true)}。</span>
+          <span className="last-reading">
+            {tr('Refresh failed. Showing the last results from ')}
+            {localTime(previous, true)}
+            {tr('. ')}
+          </span>
         )}
       </span>
       <RetryAction until={limited ? error.retryAt : undefined} retry={retry} />
@@ -228,7 +234,7 @@ export function Callout({
     </div>
   )
 }
-export function CopyButton({ value, label = '复制' }: { value: string; label?: string }) {
+export function CopyButton({ value, label = tr('Copy') }: { value: string; label?: string }) {
   const workspace = useContext(Context)
   const [state, set] = useState<'ready' | 'copied' | 'denied'>('ready')
   useEffect(() => set('ready'), [value])
@@ -237,7 +243,7 @@ export function CopyButton({ value, label = '复制' }: { value: string; label?:
     const timer = window.setTimeout(() => set('ready'), state === 'copied' ? 1600 : 3200)
     return () => window.clearTimeout(timer)
   }, [state])
-  const blocked = '剪贴板不可用，请手动选择并复制'
+  const blocked = tr('Clipboard unavailable. Select and copy the text manually.')
   async function copy() {
     try {
       await navigator.clipboard.writeText(value)
@@ -247,7 +253,7 @@ export function CopyButton({ value, label = '复制' }: { value: string; label?:
       workspace?.notify(blocked, true)
     }
   }
-  const hint = state === 'copied' ? '已复制' : state === 'denied' ? blocked : label
+  const hint = state === 'copied' ? tr('Copied') : state === 'denied' ? blocked : label
   return (
     <button type="button" className="icon-button tiny" aria-label={hint} title={hint} onClick={copy}>
       {state === 'copied' ? (
@@ -268,7 +274,7 @@ export function Json({ value, label }: { value: unknown; label?: string }) {
         <span>{label ?? 'JSON'}</span>
         <CopyButton value={json} />
       </header>
-      <pre tabIndex={0} role="region" aria-label={(label ?? 'JSON') + ' 内容'}>
+      <pre tabIndex={0} role="region" aria-label={(label ?? 'JSON') + tr(' content')}>
         {json}
       </pre>
     </section>
@@ -302,17 +308,17 @@ export function Pager({
   if (offset === 0 && !hasNext) return null
   return (
     <div className="pager">
-      <span>第 {Math.floor(offset / size) + 1} 页</span>
+      <span>{phrase('Page {0}', Math.floor(offset / size) + 1)}</span>
       <button
         className="btn compact"
         disabled={offset === 0}
         onClick={() => onPage(Math.max(0, offset - size))}
       >
         <ChevronLeft size={15} />
-        上一页
+        {tr('Previous page')}
       </button>
       <button className="btn compact" disabled={!hasNext} onClick={() => onPage(offset + size)}>
-        下一页
+        {tr('Next page')}
         <ChevronRight size={15} />
       </button>
     </div>
@@ -347,17 +353,17 @@ export function useAction() {
   return { busy, error, act }
 }
 
-const reviewLabels: Record<string, string> = {
-  pending: '待审批',
-  approved: '已通过',
-  rejected: '已拒绝',
-  expired: '已过期',
-  invalidated: '已失效',
-  cancelled: '已取消',
-}
+const reviewLabels = byLocale<Record<string, string>>(() => ({
+  pending: tr('Pending review'),
+  approved: tr('Approved'),
+  rejected: tr('Rejected'),
+  expired: tr('Expired'),
+  invalidated: tr('Invalidated'),
+  cancelled: tr('Cancelled'),
+}))
 
 export function ApprovalState({ state }: { state: string }) {
   const tone =
     state === 'pending' ? 'amber' : state === 'approved' ? 'green' : state === 'rejected' ? 'red' : 'gray'
-  return <span className={'badge ' + tone}>{reviewLabels[state] ?? state}</span>
+  return <span className={'badge ' + tone}>{reviewLabels()[state] ?? state}</span>
 }

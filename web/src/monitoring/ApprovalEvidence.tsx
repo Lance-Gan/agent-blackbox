@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useTrace } from '../api'
 import { ErrorNote, Loading, Callout } from '../ui'
 import { ExecutionRegister } from './ExecutionRegister'
@@ -14,9 +15,9 @@ export function ApprovalEvidence({ item, priority }: { item: Approval; priority:
   const { intent, policy, snapshot, simulation, decision, proposal } = item.evidence
   const limit = limitsFor(policy, intent.agent).auto
   return (
-    <aside className="approval-evidence" aria-label="订单审批依据">
+    <aside className="approval-evidence" aria-label={tr('Refund evidence')}>
       <header>
-        <span>{priority ? '本页最早到期' : '所选申请'}</span>
+        <span>{priority ? tr('Expires first on page') : tr('Selected request')}</span>
         <code>{intent.order_id}</code>
       </header>
       <div className="evidence-limit">
@@ -24,44 +25,47 @@ export function ApprovalEvidence({ item, priority }: { item: Approval; priority:
           <ShieldAlert size={16} />
           <h3>{explain(decision.rule)}</h3>
         </div>
-        <small>本次申请</small>
+        <small>{tr('This request')}</small>
         <strong>{money(intent.amount_cents)}</strong>
         <RefundThreshold limit={limit} requested={intent.amount_cents} prior={snapshot.refunded_cents} />
       </div>
       <section>
-        <h3>提交时的模拟结果</h3>
-        <p>可退余额 · 业务写入 {simulation.writes} 次</p>
+        <h3>{tr('Simulation at submission')}</h3>
+        <p>
+          {tr('Refundable balance · Writes ')}
+          {counted(simulation.writes, ' times')}
+        </p>
         <div className="evidence-balance">
           <span>
-            <span className="sr-only">原可退 </span>
+            <span className="sr-only">{tr('Before ')}</span>
             {money(simulation.before_cents, true)}
           </span>
           <ArrowRight size={16} aria-hidden />
           <strong>
-            <span className="sr-only">预计剩余 </span>
+            <span className="sr-only">{tr('Projected ')}</span>
             {money(simulation.after_cents, true)}
           </strong>
         </div>
       </section>
       <dl>
         <div>
-          <dt>提议工具</dt>
+          <dt>{tr('Proposed tool')}</dt>
           <dd>
             <Identifier name={proposal.tool} />
           </dd>
         </div>
         <div>
-          <dt>策略版本</dt>
+          <dt>{tr('Policy version')}</dt>
           <dd>
             <code>v{decision.version}</code>
           </dd>
         </div>
         <div>
-          <dt>申请时间</dt>
+          <dt>{tr('Requested')}</dt>
           <dd>{clock(item.created_at, true)}</dd>
         </div>
         <div>
-          <dt>申请指纹</dt>
+          <dt>{tr('Request fingerprint')}</dt>
           <dd>
             <Fingerprint hash={item.fingerprint} />
           </dd>
@@ -69,7 +73,7 @@ export function ApprovalEvidence({ item, priority }: { item: Approval; priority:
       </dl>
       <a className="text-button" href={atUrl('order', item.run_id)}>
         <History size={14} />
-        回放审批过程
+        {tr('Replay review')}
         <ArrowRight size={13} />
       </a>
     </aside>
@@ -81,16 +85,16 @@ export function ApprovalEvidence({ item, priority }: { item: Approval; priority:
 export function ApplicationHistory({ item }: { item: Approval }) {
   const trace = useTrace(item.run_id)
   if (trace.error) return <ErrorNote error={trace.error} retry={() => void trace.refetch()} />
-  if (!trace.data) return <Loading text="正在定位申请事件" />
+  if (!trace.data) return <Loading text={tr('Finding the request event')} />
   const index = trace.data.findIndex(
     (event) => event.kind === 'approval.requested' && event.data.approval_id === item.id,
   )
   if (index < 0)
     return (
       <Callout tone="warn">
-        未定位到这次申请的事件，已停止展示历史片段。
+        {tr('No matching request event. The history excerpt is hidden.')}
         <button className="text-button" onClick={() => void trace.refetch()}>
-          重新读取
+          {tr('Reload evidence')}
         </button>
       </Callout>
     )

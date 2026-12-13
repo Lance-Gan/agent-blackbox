@@ -1,5 +1,5 @@
 // Non-sensitive UI values only. Storage may be denied or full in managed browsers.
-type Preference = 'bb:mini' | 'bb:theme' | 'bb:demo-run' | 'bb:demo-key'
+type Preference = 'bb:mini' | 'bb:theme' | 'bb:locale' | 'bb:demo-run' | 'bb:demo-key'
 
 export function readPreference(name: Preference) {
   try {

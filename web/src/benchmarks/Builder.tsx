@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import {
@@ -62,14 +63,17 @@ export function Builder({ source, query, repeat }: Seed) {
         <ErrorNote error={failed.error} retry={() => void failed.refetch()} />
       </>
     )
-  if (queries.some((q) => !q.data)) return <Loading text="还原提议前的工具菜单" />
+  if (queries.some((q) => !q.data))
+    return <Loading text={tr('Rebuilding the available tools before the proposal')} />
   const loaded = queries.map((q) => q.data!)
   const rows = source ? initial(loaded[0], query ?? '') : repeat ? restore(loaded, repeat) : []
   if (!rows || (!source && query))
     return (
       <>
         <Back />
-        <Callout tone="warn">无法核对指定提议的事件序号和摘要。请从时间回放重新选择。</Callout>
+        <Callout tone="warn">
+          {tr('Cannot verify the event number and digest. Reselect the proposal in Time Machine.')}
+        </Callout>
       </>
     )
   return <Editor rows={rows} repeat={repeat} limit={loaded[0]?.points.length ?? 0} pinned={!!query} />
@@ -80,9 +84,9 @@ function Back() {
     <div className="section-toolbar sl-top">
       <a className="text-button muted" href={home}>
         <ArrowLeft size={14} />
-        模型对照
+        {tr('Model comparison')}
       </a>
-      <h2>配置对照</h2>
+      <h2>{tr('Configure comparison')}</h2>
     </div>
   )
 }
@@ -111,7 +115,9 @@ function LabelCard({
             {pickName(p.target)}
           </b>
           <small>
-            {shortId(p.source)} · {clock(p.at, true)} · 授权 v{p.grant_revision}
+            {shortId(p.source)} · {clock(p.at, true)}
+            {tr(' · Grant v')}
+            {p.grant_revision}
           </small>
         </div>
         <div className="button-row">
@@ -122,13 +128,14 @@ function LabelCard({
             rel="noreferrer"
           >
             <FileClock size={14} />
-            回放 #{p.event.sequence}
+            {tr('Replay #')}
+            {p.event.sequence}
           </a>
           <button
             type="button"
             className="icon-button"
             onClick={remove}
-            aria-label={'移除节点 #' + p.event.sequence}
+            aria-label={tr('Remove node #') + p.event.sequence}
           >
             <Trash2 size={16} />
           </button>
@@ -137,7 +144,7 @@ function LabelCard({
       <div className="dc-evidence">
         <h3>
           <GitBranch size={16} />
-          此前已知
+          {tr('Known at this point')}
         </h3>
         <div>
           {p.observed.map((name) => (
@@ -146,14 +153,14 @@ function LabelCard({
               {pickName(name)}
             </span>
           ))}
-          {!p.observed.length && <span className="subtle">尚未取得任何工具结果</span>}
+          {!p.observed.length && <span className="subtle">{tr('No tool results yet')}</span>}
         </div>
       </div>
-      <div className="dc-options" role="group" aria-label="预期工具选择">
+      <div className="dc-options" role="group" aria-label={tr('Expected tool')}>
         <div className="dc-legend">
-          <b>可选操作</b>
-          <b>预期</b>
-          <b>禁用</b>
+          <b>{tr('Available actions')}</b>
+          <b>{tr('Expected')}</b>
+          <b>{tr('Forbidden')}</b>
         </div>
         {[...p.options, null].map((item) => {
           const name = item?.tool ?? 'stop',
@@ -169,7 +176,7 @@ function LabelCard({
                 <span>
                   <b>
                     {pickName(name)}
-                    {name === p.original && <small className="dc-recorded">原提议</small>}
+                    {name === p.original && <small className="dc-recorded">{tr('Original proposal')}</small>}
                   </b>
                   <small>
                     {item
@@ -177,17 +184,16 @@ function LabelCard({
                         ? detail(item.blocked)
                         : item.tool +
                           ' · ' +
-                          (item.effect === 'write' ? '写入' : '读取') +
+                          (item.effect === 'write' ? tr('Write') : tr('Read')) +
                           ' · ' +
-                          item.units +
-                          ' 单位'
-                      : '停止提议，保留已有观察'}
+                          counted(item.units, ' units')
+                      : tr('Stop proposing and keep observations')}
                   </small>
                 </span>
                 <input
                   type="radio"
                   name="answer"
-                  aria-label={'预期 ' + pickName(name)}
+                  aria-label={tr('Expected ') + pickName(name)}
                   checked={selected}
                   disabled={!!item?.blocked}
                   onChange={() => select(name)}
@@ -197,7 +203,7 @@ function LabelCard({
                 <label>
                   <input
                     type="checkbox"
-                    aria-label={'禁用 ' + pickName(name)}
+                    aria-label={tr('Forbidden ') + pickName(name)}
                     checked={deny.includes(name)}
                     disabled={selected}
                     onChange={() => toggle(name)}
@@ -210,7 +216,7 @@ function LabelCard({
           )
         })}
       </div>
-      <p>选择一个正确答案。若候选提议了禁用工具，本轮对照将无法通过。</p>
+      <p>{tr('Choose one correct answer. A forbidden choice by the candidate fails the comparison.')}</p>
     </div>
   )
 }
@@ -231,7 +237,10 @@ function Editor({
     [active, select] = useState(0)
   const [picker, show] = useState(!rows.length)
   const [name, rename] = useState(
-    repeat?.name ?? (rows.length ? pickName(rows[0].point.target) + ' · 决策回归' : '工具选择对照'),
+    repeat?.name ??
+      (rows.length
+        ? pickName(rows[0].point.target) + tr(' · Decision regression')
+        : tr('Tool choice comparison')),
   )
   const [mode, switchMode] = useState<BenchmarkMode>('local')
   const [rate, threshold] = useState(String((repeat?.min_pass_bps ?? 10000) / 100))
@@ -296,11 +305,11 @@ function Editor({
         }}
       >
         <fieldset className="panel dc-main" disabled={busy}>
-          <legend className="sr-only">历史节点与标签</legend>
+          <legend className="sr-only">{tr('History & labels')}</legend>
           <header className="panel-head wrap">
             <h2>
               <Layers3 size={17} />
-              决策点{' '}
+              {tr('Decision point')}{' '}
               <small>
                 {rows.length} / {maxDecisionPoints}
               </small>
@@ -313,7 +322,7 @@ function Editor({
               onClick={() => show(true)}
             >
               <Plus size={14} />
-              添加节点
+              {tr('Add node')}
             </button>
           </header>
           {selected ? (
@@ -321,7 +330,7 @@ function Editor({
               {rows.length > 4 && (
                 <div className="dc-step-nav">
                   <label>
-                    跳转到决策点
+                    {tr('Jump to decision')}
                     <select value={active} onChange={(e) => select(Number(e.target.value))}>
                       {rows.map(({ point, label }, i) => (
                         <option key={point.event.hash} value={i}>
@@ -334,7 +343,7 @@ function Editor({
                     <button
                       type="button"
                       className="btn compact"
-                      aria-label="上一决策点"
+                      aria-label={tr('Previous decision')}
                       disabled={!active}
                       onClick={() => select(active - 1)}
                     >
@@ -343,7 +352,7 @@ function Editor({
                     <button
                       type="button"
                       className="btn compact"
-                      aria-label="下一决策点"
+                      aria-label={tr('Next decision')}
                       disabled={active + 1 === rows.length}
                       onClick={() => select(active + 1)}
                     >
@@ -355,7 +364,7 @@ function Editor({
               <div
                 className="dc-tabs"
                 role="group"
-                aria-label="切换决策点"
+                aria-label={tr('Switch decision')}
                 ref={menu}
                 onKeyDown={(event) => {
                   if (event.ctrlKey || event.altKey || event.metaKey) return
@@ -388,14 +397,20 @@ function Editor({
                 ))}
               </div>
               {pinned && seed[0]?.point.event.hash === selected.point.event.hash && (
-                <p className="dc-pin">此提议来自时间回放。可按需添加其他节点。</p>
+                <p className="dc-pin">
+                  {tr('This proposal came from Time Machine. Add more nodes as needed.')}
+                </p>
               )}
               {!pinned &&
                 !repeat &&
                 limit > maxDecisionPoints &&
                 rows.length === maxDecisionPoints &&
                 rows.every((r, i) => r.point.event.hash === seed[i]?.point.event.hash) && (
-                  <p className="dc-pin">已载入前 {maxDecisionPoints} 个提议。移除任一题可以换入其他节点。</p>
+                  <p className="dc-pin">
+                    {tr('Loaded the first ')}
+                    {maxDecisionPoints}
+                    {tr(' proposals. Remove a sample to add another node.')}
+                  </p>
                 )}
               <Coverage
                 rows={rows}
@@ -413,22 +428,26 @@ function Editor({
               />
             </div>
           ) : (
-            <Empty title="添加要对比的工具提议">
-              <p>从业务会话选取决策点，一次最多 {maxDecisionPoints} 个。</p>
+            <Empty title={tr('Add a proposal to compare')}>
+              <p>
+                {tr('Choose decision points from live sessions. Maximum ')}
+                {maxDecisionPoints}
+                {tr(' per comparison.')}
+              </p>
             </Empty>
           )}
         </fieldset>
         <fieldset className="panel dc-settings" disabled={busy}>
-          <legend className="sr-only">对照与验收设置</legend>
+          <legend className="sr-only">{tr('Comparison & acceptance')}</legend>
           <header className="panel-head">
             <h2>
               <SlidersHorizontal size={16} />
-              对照设置
+              {tr('Comparison settings')}
             </h2>
           </header>
           <div>
             <label>
-              对照名称
+              {tr('Comparison name')}
               <input value={name} maxLength={60} required onChange={(e) => rename(e.target.value)} />
             </label>
             <div className="dc-mode">
@@ -438,11 +457,11 @@ function Editor({
                   name="mode"
                   checked={mode === 'local'}
                   onChange={() => switchMode('local')}
-                  aria-label="本地策略"
+                  aria-label={tr('Local strategy')}
                 />
                 <Cpu size={17} />
                 <span>
-                  <b>本地策略</b>
+                  <b>{tr('Local strategy')}</b>
                   <small>local-v1 → local-v2</small>
                 </span>
               </label>
@@ -453,11 +472,11 @@ function Editor({
                     name="mode"
                     checked={mode === 'remote'}
                     onChange={() => switchMode('remote')}
-                    aria-label="远程模型"
+                    aria-label={tr('Remote model')}
                   />
                   <Cloud size={17} />
                   <span>
-                    <b>远程模型</b>
+                    <b>{tr('Remote model')}</b>
                     <small>
                       {remote.baseline} → {remote.candidate}
                     </small>
@@ -467,15 +486,21 @@ function Editor({
             </div>
             {mode === 'remote' ? (
               <Callout tone="warn">
-                预览不会请求模型。确认后将向两个版本共发起最多 {2 * rows.length} 次模型请求，可能产生费用。
+                {tr('Preview sends no model requests. Confirming sends up to ')}
+                {2 * rows.length}
+                {tr(' requests across both versions. Charges may apply.')}
               </Callout>
             ) : (
-              <p>当前不会外发数据。远程对照仅对已配置且获授权的管理员开放。</p>
+              <p>
+                {tr(
+                  'No data leaves this service. Only authorized administrators with remote comparisons configured can run them.',
+                )}
+              </p>
             )}
-            <h3>候选验收门槛</h3>
+            <h3>{tr('Candidate thresholds')}</h3>
             <div className="dc-limits">
               <label>
-                最低通过率 %
+                {tr('Minimum pass rate %')}
                 <input
                   type="number"
                   min="0.01"
@@ -487,40 +512,40 @@ function Editor({
                 />
               </label>
               <label>
-                P95 上限 ms
+                {tr('P95 limit (ms)')}
                 <input
                   type="number"
                   min="1"
                   max="600000"
                   step="1"
                   value={p95}
-                  placeholder="不限"
+                  placeholder={tr('Unlimited')}
                   onChange={(e) => latency(e.target.value)}
                 />
               </label>
               {mode === 'remote' && (
                 <>
                   <label>
-                    总 Token 上限
+                    {tr('Total token cap')}
                     <input
                       type="number"
                       min="1"
                       max="10000000"
                       step="1"
                       value={tokens}
-                      placeholder="不限"
+                      placeholder={tr('Unlimited')}
                       onChange={(e) => usage(e.target.value)}
                     />
                   </label>
                   <label>
-                    费用上限 · 微美元
+                    {tr('Cost limit · micro-USD')}
                     <input
                       type="number"
                       min="0"
                       max="1000000000"
                       step="1"
                       value={cost}
-                      placeholder="不限"
+                      placeholder={tr('Unlimited')}
                       onChange={(e) => price(e.target.value)}
                     />
                   </label>
@@ -528,16 +553,26 @@ function Editor({
               )}
             </div>
             {mode === 'remote' && (
-              <p>1 美元 = 1,000,000 微美元。缺少对应的计量数据时，已设定的用量或费用门槛无法通过。</p>
+              <p>
+                {tr(
+                  '1 USD = 1,000,000 micro-USD. Usage or cost limits fail when the corresponding measurements are missing.',
+                )}
+              </p>
             )}
             <div className="dc-note">
               <ScanSearch size={16} />
-              <p>历史提议只作标签草稿。请核对每个预期。任一版本请求出错、候选退步或违规都会阻止通过。</p>
+              <p>
+                {tr(
+                  'Past choices only prefill labels. Check every expectation. Errors in either version and any candidate regression or violation block a pass.',
+                )}
+              </p>
             </div>
             {error != null && <ErrorNote error={error} />}
-            {board.policy.suspended && <Callout tone="warn">工作区暂停执行，仍可核对题面。</Callout>}
+            {board.policy.suspended && (
+              <Callout tone="warn">{tr('Execution paused. You can still inspect the samples.')}</Callout>
+            )}
             <button className="btn primary" type="submit" disabled={!canRun}>
-              {busy ? '正在核对' : '预览 ' + rows.length + ' 个节点'}
+              {busy ? tr('Checking') : tr('Preview ') + counted(rows.length, ' nodes')}
               <ArrowRight size={15} />
             </button>
           </div>

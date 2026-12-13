@@ -1,3 +1,4 @@
+import { byLocale, tr } from '../i18n'
 import type {
   BenchmarkSpec,
   BenchmarkStatus,
@@ -18,7 +19,7 @@ export const base = '/v1/runtime/benchmarks'
 export const reportUrl = (id: string) => home + '/report/' + id
 export const sourceUrl = (id: string) => '/v1/runtime/sessions/' + id + '/decisions'
 export const pickName = (name: string | null | undefined) =>
-  name === 'stop' ? '主动停止' : name ? title(name) : '未选择'
+  name === 'stop' ? tr('Voluntary stop') : name ? title(name) : tr('No choice')
 export type Entry = {
   point: DecisionPoint
   label: DecisionCase
@@ -57,47 +58,49 @@ export function sharedRoute(rows: Entry[]) {
   return first && rows.every((r) => r.remote?.fingerprint === first.fingerprint) ? first : null
 }
 export const finished = (s: BenchmarkStatus) => ['failed', 'completed', 'cancelled'].includes(s)
-export const statusNames: Record<BenchmarkStatus, string> = {
-  queued: '排队中',
-  running: '评估中',
-  sending: '已提交模型请求',
-  completed: '已完成',
-  failed: '失败',
-  cancelled: '已取消',
-}
+export const statusNames = byLocale<Record<BenchmarkStatus, string>>(() => ({
+  queued: tr('Queued'),
+  running: tr('Evaluating'),
+  sending: tr('Model request sent'),
+  completed: tr('Completed'),
+  failed: tr('Failure'),
+  cancelled: tr('Cancelled'),
+}))
 export function delta(a?: Prediction, b?: Prediction) {
-  if (!a || !b) return '等待结果'
-  if (a.error || b.error) return '请求异常'
-  if (a.passed !== b.passed) return b.passed ? '改善' : '退步'
-  if (!a.passed) return '均未达标'
-  return '一致'
+  if (!a || !b) return tr('Waiting for results')
+  if (a.error || b.error) return tr('Request error')
+  if (a.passed !== b.passed) return b.passed ? tr('Improved') : tr('Regressed')
+  if (!a.passed) return tr('Both failed')
+  return tr('Same')
 }
-const messages: Record<string, string> = {
-  model_error: '有模型请求未得到有效选择',
-  pass_rate: '候选通过率未达标',
-  regression: '出现退步',
-  forbidden_tool: '候选提议违反约束',
-  token_limit: '候选 Token 总量超限',
-  tokens_unknown: '未返回完整 Token 用量',
-  cost_unknown: '缺少用量或单价',
-  cost_limit: '估算费用超过门槛',
-  latency: '候选 P95 延迟超限',
-  'benchmark.dispatch_unknown': '发送阶段执行器失联，费用可能已产生。请先查上游记录。系统不会自动重发。',
-  'benchmark.recovery_exhausted': '执行器连续失联，已停止领取任务。',
-  'benchmark.stale': '模型、路由或输入在评估期间发生变化。',
-  'benchmark.model_unavailable': '执行器未加载已确认的模型版本。',
-  'benchmark.model_error': '模型请求失败。',
-  'benchmark.egress_denied': '该来源未被授权执行远程评估。',
-  'benchmark.source_changed': '原会话的配置已变化。',
-  'benchmark.forbidden': '命中禁用工具',
-  'runtime.model_invalid': '模型响应不符合单次工具选择约定。',
-  'runtime.tool_denied': '工具不在允许的选择范围内。',
-  'runtime.provider_unavailable': '模型服务暂不可用。',
-}
-export const detail = (code: string) => messages[code] ?? labError(code)
+const messages = byLocale<Record<string, string>>(() => ({
+  model_error: tr('A model request returned no valid choice.'),
+  pass_rate: tr('Candidate pass rate below target'),
+  regression: tr('Regression detected'),
+  forbidden_tool: tr('Candidate proposal violated a constraint'),
+  token_limit: tr('Candidate token limit exceeded'),
+  tokens_unknown: tr('Incomplete token counts'),
+  cost_unknown: tr('Missing usage or price'),
+  cost_limit: tr('Estimated cost exceeds threshold'),
+  latency: tr('Candidate P95 latency exceeded the limit'),
+  'benchmark.dispatch_unknown': tr(
+    'Worker lost while sending. Charges may apply. Check the provider log. No automatic resend.',
+  ),
+  'benchmark.recovery_exhausted': tr('Worker lost repeatedly. Stopped claiming tasks.'),
+  'benchmark.stale': tr('The model, route or inputs changed during evaluation.'),
+  'benchmark.model_unavailable': tr('The worker did not load the confirmed model version.'),
+  'benchmark.model_error': tr('Model request failed.'),
+  'benchmark.egress_denied': tr('This source is not authorized for remote evaluation.'),
+  'benchmark.source_changed': tr('The original session configuration changed.'),
+  'benchmark.forbidden': tr('Forbidden tool selected'),
+  'runtime.model_invalid': tr('Model response violated the single-choice contract.'),
+  'runtime.tool_denied': tr('Tool outside the allowed choices.'),
+  'runtime.provider_unavailable': tr('Model service temporarily unavailable.'),
+}))
+export const detail = (code: string) => messages()[code] ?? labError(code)
 export const expectedRate = (bps: number) => Number((bps / 100).toFixed(2)) + '%'
 export const dollars = (value: number | null) =>
   value == null
-    ? '未知'
+    ? tr('Unknown value')
     : '$' +
       Number(value.toFixed(9)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 9 })

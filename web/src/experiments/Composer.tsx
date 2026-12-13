@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import {
@@ -81,7 +82,7 @@ function Assertion({
   value?: Scalar
   set: (v: Scalar | undefined) => void
 }) {
-  const name = fields[field] ?? field
+  const name = fields()[field] ?? field
   const fallback =
     port.kind === 'integer'
       ? Math.max(0, port.minimum ?? 0)
@@ -96,27 +97,32 @@ function Assertion({
           checked={active}
           onChange={(e) => set(e.target.checked ? fallback : undefined)}
         />
-        核对{name}
+        {tr('Check status')}
+        {name}
       </label>
       {active &&
         (port.kind === 'boolean' ? (
           <select
-            aria-label={'预期' + name}
+            aria-label={tr('Expected') + name}
             value={String(value)}
             onChange={(e) => set(e.target.value === 'true')}
           >
-            <option value="true">是</option>
-            <option value="false">否</option>
+            <option value="true">{tr('Yes')}</option>
+            <option value="false">{tr('No')}</option>
           </select>
         ) : port.choices.length ? (
-          <select aria-label={'预期' + name} value={String(value)} onChange={(e) => set(e.target.value)}>
+          <select
+            aria-label={tr('Expected') + name}
+            value={String(value)}
+            onChange={(e) => set(e.target.value)}
+          >
             {port.choices.map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
         ) : (
           <input
-            aria-label={'预期' + name}
+            aria-label={tr('Expected') + name}
             type={port.kind === 'integer' ? 'number' : 'text'}
             min={port.minimum ?? undefined}
             max={port.maximum ?? undefined}
@@ -175,7 +181,9 @@ function CaseEditor({
             {title(row.target)} · {row.agent}
           </b>
           <small>
-            {shortId(c.source)} · 授权 v{c.revision} · {row.objective}
+            {shortId(c.source)}
+            {tr(' · Grant v')}
+            {c.revision} · {row.objective}
           </small>
         </div>
         <a
@@ -184,27 +192,32 @@ function CaseEditor({
           target="_blank"
           rel="noreferrer"
         >
-          事件 #{c.event.sequence}
+          {tr('Event #')}
+          {c.event.sequence}
           <ArrowUpRight size={13} />
         </a>
       </div>
       {log.error ? (
         <ErrorNote error={log.error} retry={() => void log.refetch()} />
       ) : log.data && index < 0 ? (
-        <Callout tone="warn">快照与当前会话记录不匹配，请重新选择。</Callout>
+        <Callout tone="warn">
+          {tr('Snapshot differs from the current session record. Select it again.')}
+        </Callout>
       ) : log.data && facts.length < specs.filter((t) => t.effect === 'read').length ? (
         <Callout>
-          此快照仅记录了 {facts.map((f) => title(f.tool)).join('、')}。如果提议读取其他工具，沙箱会拦截。
+          {tr('This snapshot only records ')}
+          {facts.map((f) => title(f.tool)).join(tr(', '))}
+          {tr('. The sandbox blocks proposals to read other tools.')}
         </Callout>
       ) : null}
       {missing ? (
-        <Callout tone="warn">Agent 已停用，当前用例无法运行。</Callout>
+        <Callout tone="warn">{tr('Agent disabled. This case cannot run.')}</Callout>
       ) : stale ? (
-        <Callout tone="warn">授权版本已改变，请从历史记录重新添加该用例。</Callout>
+        <Callout tone="warn">{tr('Grant version changed. Add the case again from history.')}</Callout>
       ) : null}
       <div className="form-row">
         <label>
-          用例名称
+          {tr('Case name')}
           <input
             required
             maxLength={50}
@@ -213,12 +226,12 @@ function CaseEditor({
           />
         </label>
         <label>
-          故障注入
+          {tr('Fault injection')}
           <select
             value={c.fault ?? 'none'}
             onChange={(e) => selectFault(e.target.value as RuntimeCase['fault'])}
           >
-            {Object.keys(faults)
+            {Object.keys(faults())
               .filter(
                 (key) =>
                   key !== 'order_frozen' &&
@@ -236,41 +249,41 @@ function CaseEditor({
       <div className="ev-inputs">
         {facts.some((o) => o.tool === 'inventory.check') && (
           <NumberOption
-            label="假设库存"
+            label={tr('Assumed stock')}
             value={c.available}
             min={0}
             max={1000000}
             change={(n) => update({ available: n })}
-            hint="原始记录"
+            hint={tr('Raw record')}
           />
         )}
         <NumberOption
-          label="最大步数"
+          label={tr('Step limit')}
           value={c.max_steps}
           max={profile?.grant.max_steps ?? 16}
-          hint={'原始 ' + limits.steps}
+          hint={tr('Original ') + limits.steps}
           change={(n) => update({ max_steps: n })}
         />
         <NumberOption
-          label="执行单位上限"
+          label={tr('Unit limit')}
           value={c.max_units}
           max={profile?.grant.max_units ?? 1000}
-          hint={'原始 ' + limits.units}
+          hint={tr('Original ') + limits.units}
           change={(n) => update({ max_units: n })}
         />
       </div>
       <div className="ev-divider">
         <ListChecks size={16} />
-        通过条件
+        {tr('Pass criteria')}
       </div>
       <div className="form-row">
         <label>
-          预期结果
+          {tr('Expected outcome')}
           <select
             value={c.expected}
             onChange={(e) => update({ expected: e.target.value as ExpectedOutcome, output: {} })}
           >
-            {Object.entries(expected)
+            {Object.entries(expected())
               .filter(
                 ([key]) =>
                   (reserve || !['runtime.quantity_limit', 'runtime.stock_insufficient'].includes(key)) &&
@@ -285,23 +298,27 @@ function CaseEditor({
           </select>
         </label>
         <NumberOption
-          label="验收消耗上限"
+          label={tr('Scoring cost limit')}
           value={c.max_spent}
           min={0}
           max={1000}
-          hint="不限制"
+          hint={tr('Unrestricted')}
           change={(n) => update({ max_spent: n })}
         />
       </div>
-      <p className="ev-hint">执行预算会在调用前拦截。验收上限用于事后判分，不会改变执行路径。</p>
+      <p className="ev-hint">
+        {tr(
+          'The execution budget blocks calls in advance. The scoring limit checks actual usage afterward without changing the path.',
+        )}
+      </p>
       <fieldset className="ev-forbid">
-        <legend>不应提议的工具</legend>
+        <legend>{tr('Tools that should never be proposed')}</legend>
         <div>
           {specs.map((t) => (
             <label key={t.name} className={forbidden.includes(t.name) ? 'checked' : ''}>
               <input
                 type="checkbox"
-                aria-label={'禁止提议' + title(t.name)}
+                aria-label={tr('Forbid proposal') + title(t.name)}
                 checked={forbidden.includes(t.name)}
                 onChange={(e) =>
                   update({
@@ -318,7 +335,7 @@ function CaseEditor({
       </fieldset>
       {c.expected === 'verified' && outputs.length > 0 && (
         <fieldset className="ev-fields">
-          <legend>输出断言</legend>
+          <legend>{tr('Output assertions')}</legend>
           {outputs.map(([field, port]) => (
             <Assertion
               key={field}
@@ -331,8 +348,12 @@ function CaseEditor({
           ))}
         </fieldset>
       )}
-      {c.fault === 'lease_loss' && <Callout>需要留下租约恢复记录，且达到选定的预期结果。</Callout>}
-      {c.fault === 'timeout_once' && <Callout>需要留下读取重试记录，且达到选定的预期结果。</Callout>}
+      {c.fault === 'lease_loss' && (
+        <Callout>{tr('Requires a lease recovery event and the selected outcome.')}</Callout>
+      )}
+      {c.fault === 'timeout_once' && (
+        <Callout>{tr('Requires a read retry event and the selected outcome.')}</Callout>
+      )}
     </div>
   )
 }
@@ -342,15 +363,16 @@ function issue(
   sources: Map<string, AgentSession | undefined>,
   profiles: RuntimeProfile[],
 ) {
-  if (!spec.name.trim() || spec.name.trim().length > 50) return '请填写 1–50 字的评估名称。'
-  if (!spec.cases.length) return '先选择有读取结果的历史会话。'
+  if (!spec.name.trim() || spec.name.trim().length > 50)
+    return tr('Enter an evaluation name of 1–50 characters.')
+  if (!spec.cases.length) return tr('Choose a historical session with a recorded read first.')
   if (
     !Number.isInteger(spec.min_pass_bps) ||
     !spec.min_pass_bps ||
     spec.min_pass_bps > 10000 ||
     spec.min_pass_bps < 1
   )
-    return '通过率应大于 0 且不超过 100%。'
+    return tr('Pass rate must be above 0 and at most 100%.')
   const labels = new Set<string>(),
     scenarios = new Set<string>()
   if (
@@ -359,16 +381,16 @@ function issue(
       spec.max_candidate_units < 0 ||
       spec.max_candidate_units > 8000)
   )
-    return '总单位上限应为 0–8000 的整数。'
+    return tr('Total units must be an integer from 0 to 8,000.')
   for (const [i, c] of spec.cases.entries()) {
     const row = sources.get(c.source)
-    const label = '用例 ' + (i + 1) + ' · '
-    if (!row) return label + '正在核对来源'
+    const label = tr('Case ') + (i + 1) + ' · '
+    if (!row) return label + tr('Checking source')
     const profile = profiles.find((p) => p.agent === row.agent)
     if (!profile?.grant.enabled || profile.revision !== c.revision)
-      return label + '请重新添加已变更授权的会话。'
+      return label + tr('Re-add sessions with changed grants.')
     if (!c.label.trim() || c.label.trim().length > 50 || labels.has(c.label.trim()))
-      return label + '名称不能为空或与其他用例重复。'
+      return label + tr('Enter a unique, nonempty name.')
     labels.add(c.label.trim())
     const key = JSON.stringify([
       c.source,
@@ -378,7 +400,7 @@ function issue(
       c.max_units ?? row.binding.limits.units,
       c.max_steps ?? row.binding.limits.steps,
     ])
-    if (scenarios.has(key)) return label + '输入条件重复。修改故障、库存或执行预算。'
+    if (scenarios.has(key)) return label + tr('Duplicate conditions. Change the fault, stock or budget.')
     scenarios.add(key)
     if (
       (c.max_spent != null && (!Number.isInteger(c.max_spent) || c.max_spent < 0 || c.max_spent > 1000)) ||
@@ -388,7 +410,7 @@ function issue(
         (!Number.isInteger(c.max_units) || c.max_units < 1 || c.max_units > profile.grant.max_units)) ||
       (c.available != null && (!Number.isInteger(c.available) || c.available < 0 || c.available > 1000000))
     )
-      return label + '请核对库存和执行预算范围。'
+      return label + tr('Check stock and execution budget ranges.')
     const fields = row.binding.tools.find((t) => t.name === row.target)?.outputs
     if (
       Object.entries(c.output ?? {}).some(([k, v]) => {
@@ -404,7 +426,7 @@ function issue(
         return typeof v === 'string' && !v.trim()
       })
     )
-      return label + '请填写有效的预期输出。'
+      return label + tr('Enter a valid expected output.')
   }
   return ''
 }
@@ -413,7 +435,7 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
   const { board, notify } = useWorkspace()
   const [cases, setCases] = useState<RuntimeCase[]>(initial?.cases ?? [])
   const [active, select] = useState(0)
-  const [name, rename] = useState(initial?.name ?? '会话回归测试')
+  const [name, rename] = useState(initial?.name ?? tr('Session regression tests'))
   const [rate, setRate] = useState(String((initial?.min_pass_bps ?? 10000) / 100))
   const [budget, setBudget] = useState(initial?.max_candidate_units ?? null)
   const [picker, open] = useState(!initial)
@@ -441,7 +463,7 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
     min_pass_bps: /^\d+(\.\d{1,2})?$/.test(rate) ? Math.round(Number(rate) * 100) : 0,
     max_candidate_units: budget,
   }
-  const problem = board.policy.suspended ? '工作区已暂停执行。' : issue(spec, sources, profiles)
+  const problem = board.policy.suspended ? tr('Execution paused.') : issue(spec, sources, profiles)
   const c = cases[active]
   const row = c && sources.get(c.source)
   function add(items: RuntimeCase[]) {
@@ -477,7 +499,7 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
       const locationBefore = location.hash
       const trial = await request<RuntimeExperimentReport>(endpoint, 'POST', spec, key)
       if (location.hash === locationBefore) location.hash = reportUrl(trial.id)
-      notify('已提交 ' + cases.length + ' 组评估')
+      notify(tr('Queued ') + cases.length + tr(' evaluation pairs'))
       void refresh()
     })
   }
@@ -491,13 +513,13 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
       <div className="section-toolbar sl-top">
         <a className="text-button muted" href={home}>
           <ArrowLeft size={14} />
-          会话评估
+          {tr('Session evaluation')}
         </a>
-        <h2>配置回归集</h2>
+        <h2>{tr('Set up regression suite')}</h2>
         <span className="spacer" />
         <button className="btn compact" disabled={!cases.length} onClick={() => show(true)}>
           <Braces size={15} />
-          查看清单
+          {tr('View manifest')}
         </button>
         <button
           className="btn compact"
@@ -505,7 +527,7 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
           onClick={() => exportJson('blackbox-session-suite', spec)}
         >
           <Download size={15} />
-          导出用例
+          {tr('Export cases')}
         </button>
       </div>
       <div className="ev-editor">
@@ -514,7 +536,7 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
             <header className="panel-head">
               <h2>
                 <Layers3 size={17} />
-                回归用例
+                {tr('Regression cases')}
               </h2>
               <span className="spacer" />
               <span className="badge gray">{cases.length}/8</span>
@@ -524,7 +546,7 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
                 <button key={i} aria-pressed={i === active} disabled={busy} onClick={() => select(i)}>
                   <span>{String(i + 1).padStart(2, '0')}</span>
                   <div>
-                    <b>{c.label || '未命名用例'}</b>
+                    <b>{c.label || tr('Untitled case')}</b>
                     <small>{summarize(c)}</small>
                   </div>
                   <ChevronRight size={15} />
@@ -532,7 +554,7 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
               ))}
               <button className="ev-add" disabled={busy || cases.length >= 8} onClick={() => open(true)}>
                 <Plus size={15} />
-                从会话添加
+                {tr('Add from session')}
               </button>
             </div>
           </section>
@@ -540,29 +562,33 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
             <header className="panel-head">
               <h2>
                 <ShieldCheck size={17} />
-                验收门槛
+                {tr('Acceptance criteria')}
               </h2>
             </header>
             <fieldset disabled={busy}>
               <label>
-                评估名称
+                {tr('Evaluation name')}
                 <input required maxLength={50} value={name} onChange={(e) => rename(e.target.value)} />
               </label>
               <div className="ev-threshold-controls">
                 <label>
-                  最低通过率（%）
+                  {tr('Minimum pass rate (%)')}
                   <input value={rate} inputMode="decimal" onChange={(e) => setRate(e.target.value)} />
                 </label>
                 <NumberOption
-                  label="候选总单位上限"
+                  label={tr('Candidate total unit limit')}
                   value={budget}
                   min={0}
                   max={8000}
-                  hint="不限制"
+                  hint={tr('Unrestricted')}
                   change={setBudget}
                 />
               </div>
-              <small>候选需无退步、无意外成功、无禁用工具提议。两组都不能中途取消或过期。</small>
+              <small>
+                {tr(
+                  'The candidate must avoid regressions, unexpected success and forbidden proposals. Neither side may be cancelled or expire.',
+                )}
+              </small>
             </fieldset>
           </section>
         </div>
@@ -570,7 +596,7 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
           <header className="panel-head wrap">
             <h2>
               <SlidersHorizontal size={17} />
-              {c ? '编辑用例 ' + (active + 1) : '用例条件'}
+              {c ? tr('Edit case ') + (active + 1) : tr('Case conditions')}
             </h2>
             <span className="spacer" />
             {c && (
@@ -578,14 +604,14 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
                 <button
                   className="btn compact"
                   disabled={busy || cases.length >= 8}
-                  onClick={() => add([{ ...c, label: c.label.slice(0, 44) + ' 副本' }])}
+                  onClick={() => add([{ ...c, label: c.label.slice(0, 44) + tr(' copy') }])}
                 >
                   <Copy size={14} />
-                  复制用例
+                  {tr('Duplicate case')}
                 </button>
                 <button
                   className="icon-button"
-                  aria-label="移除用例"
+                  aria-label={tr('Remove case')}
                   disabled={busy}
                   onClick={() => remove(active)}
                 >
@@ -603,10 +629,10 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
               }}
             />
           ) : !c ? (
-            <Empty title="从时间机选择一条具有读取记录的会话">
+            <Empty title={tr('Choose a session with reads in Time Machine')}>
               <button className="btn" onClick={() => open(true)}>
                 <Plus size={15} />
-                选择会话
+                {tr('Choose session')}
               </button>
             </Empty>
           ) : !row || !catalog.data ? (
@@ -641,20 +667,23 @@ export default function Composer({ initial, source }: { initial?: RuntimeExperim
               disabled={busy || !!problem || !!sourceError || !!catalog.error}
               onClick={submit}
             >
-              {busy ? <Loader2 className="spin" size={15} /> : <Check size={15} />}运行 {cases.length * 2}{' '}
-              个分支
+              {busy ? <Loader2 className="spin" size={15} /> : <Check size={15} />}
+              {tr('Run ')}
+              {counted(cases.length * 2, ' branches')}
             </button>
           </footer>
         </section>
       </div>
       <Callout>
-        两组本地规划器复用相同的历史事实，均在隔离环境中运行。提交会占用工作区队列容量，不会调用外部模型或变更业务数据。
+        {tr(
+          'Both local planners reuse the same history in isolation. Tests take queue capacity without calling external models or changing business data.',
+        )}
       </Callout>
       {picker && <Source add={add} remaining={8 - cases.length} initial={direct} close={close} />}
       {inspect && (
-        <Modal title="评估清单" size="wide" onClose={() => show(false)}>
+        <Modal title={tr('Evaluation manifest')} size="wide" onClose={() => show(false)}>
           <div className="modal-content">
-            <Json label="可供 CLI 提交的输入" value={spec} />
+            <Json label={tr('CLI input')} value={spec} />
           </div>
         </Modal>
       )}

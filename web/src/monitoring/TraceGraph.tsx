@@ -1,3 +1,4 @@
+import { tr, locale } from '../i18n'
 import { useState, useRef, useLayoutEffect } from 'react'
 import {
   Bot,
@@ -47,75 +48,89 @@ function graphNodes(run: Run): GraphNode[] {
     {
       key: 'agent',
       label: agentLabel(run.intent.agent),
-      sub: run.proposal ? '提议已生成' : preflightBlocked ? '已提交' : run.model,
+      sub: run.proposal ? tr('Proposed') : preflightBlocked ? tr('Submitted for execution') : run.model,
       icon: Bot,
       x: 10,
       y: 50,
       state: state(preflightBlocked || run.proposal, ['observe', 'plan']),
       kinds: ['run.queued', 'plan.created'],
-      description: '收到结构化任务后读取业务数据，再根据工单语义提出工具调用。',
+      description: tr(
+        'Reads business data from a structured request, then proposes a tool call based on the ticket.',
+      ),
     },
     {
       key: 'order',
-      label: '订单查询',
+      label: tr('Lookup'),
       sub: snapshot
-        ? 'v' + snapshot.version + ' · ' + { paid: '已支付', frozen: '冻结', closed: '关闭' }[snapshot.state]
+        ? 'v' +
+          snapshot.version +
+          ' · ' +
+          { paid: tr('Paid'), frozen: tr('Frozen state'), closed: tr('Close') }[snapshot.state]
         : preflightBlocked
-          ? '未读取'
-          : '读取订单',
+          ? tr('Unread')
+          : tr('Read order'),
       icon: Database,
       x: 30,
       y: 25,
       state: preflightBlocked ? 'off' : state(snapshot, ['observe']),
       kinds: ['order.read', 'step.retry'],
-      description: '从业务快照读取订单状态与版本。支付记录使用同一份快照。',
+      description: tr('Read the order status and version from the same snapshot as the payment.'),
     },
     {
       key: 'payment',
-      label: '支付记录',
-      sub: snapshot ? money(snapshot.paid_cents, true) : preflightBlocked ? '未读取' : '核对金额',
+      label: tr('Payment'),
+      sub: snapshot ? money(snapshot.paid_cents, true) : preflightBlocked ? tr('Unread') : tr('Check amount'),
       icon: CreditCard,
       x: 30,
       y: 75,
       state: preflightBlocked ? 'off' : state(snapshot, ['observe']),
       kinds: ['order.read'],
-      description: '核对实付金额和累计已退款金额，计算订单的剩余可退余额。',
+      description: tr('Compare paid and refunded totals to find the remaining refundable balance.'),
     },
     {
       key: 'policy',
-      label: '策略引擎',
-      sub: status === 'blocked' ? '拒绝调用' : decision ? '策略 v' + decision.version : '校验权限',
+      label: tr('Policy engine'),
+      sub:
+        status === 'blocked'
+          ? tr('Call denied')
+          : decision
+            ? tr('Policy v') + decision.version
+            : tr('Check access'),
       icon: ShieldCheck,
       x: 50,
       y: 50,
       state: status === 'blocked' ? 'blocked' : state(decision, ['policy']),
       kinds: ['policy.checked', 'policy.changed', 'policy.blocked', 'evidence.changed'],
-      description: '核对 Agent 身份、工具授权、提议范围、订单状态和累计额度。',
+      description: tr('Check agent identity, tool grant, proposal scope, order state and cumulative limits.'),
     },
     {
       key: 'simulation',
-      label: '隔离模拟',
-      sub: simulation ? '0 次业务写入' : '预演影响',
+      label: tr('Simulation'),
+      sub: simulation ? tr('0 live writes') : tr('Preview impact'),
       icon: Box,
       x: 70,
       y: 25,
       state: read ? 'skip' : state(simulation, ['simulate']),
       kinds: ['simulation.completed'],
-      description: '纯函数计算执行前后余额，模拟过程不持有业务连接。',
+      description: tr(
+        'A pure calculation projects balances before and after execution with no business connection.',
+      ),
     },
     {
       key: 'approval',
-      label: '人工审批',
+      label: tr('Human review'),
       ...approvalNode(run),
       icon: UserRoundCheck,
       x: 70,
       y: 75,
       kinds: ['approval.requested', 'approval.approved', 'approval.rejected', 'approval.expired'],
-      description: '高风险操作需要独立审批。审批依据绑定策略、请求、订单快照和目标。',
+      description: tr(
+        'High-risk actions require independent review. Approval binds the policy, request, order snapshot and target.',
+      ),
     },
     {
       key: 'result',
-      label: read ? '返回结果' : '执行与核验',
+      label: read ? tr('Return result') : tr('Execute & verify'),
       ...executionNode(run),
       icon: FileCheck2,
       x: 90,
@@ -130,7 +145,9 @@ function graphNodes(run: Run): GraphNode[] {
         'run.succeeded',
         'run.failed',
       ],
-      description: '写入前重新校验条件，使用稳定操作 ID 执行，随后核对独立回执。',
+      description: tr(
+        'Recheck before writing, execute with a stable operation ID and verify an independent receipt.',
+      ),
     },
   ]
   return nodes
@@ -251,23 +268,30 @@ export function TraceGraph({
   const related = trace.filter((event) =>
     ['run.failed', 'run.cancelled', 'policy.blocked', 'step.retry'].includes(event.kind),
   )
+  // On narrow graphs use short labels only for known nodes. The evidence drawer keeps the full name.
+  const compact: Record<string, string | undefined> = {
+    result: run.intent.tool === 'orders.lookup' ? 'Result' : 'Verify',
+    policy: 'Policy',
+    approval: 'Review',
+    agent: run.intent.agent === 'refund-assistant' ? 'Support' : undefined,
+  }
   const readable: Record<NodeState, string> = {
-    done: '已完成',
-    running: '执行中',
-    waiting: '待审批',
-    off: '未执行',
-    blocked: '已停止',
-    skip: '无需执行',
+    done: tr('Completed'),
+    running: tr('Running'),
+    waiting: tr('Pending review'),
+    off: tr('Not run'),
+    blocked: tr('Stopped'),
+    skip: tr('Not needed'),
   }
   return (
     <div className={'graph' + (expanded ? ' expanded' : '')}>
       <div className="graph-stages" aria-hidden="true">
         {[
-          '接收任务',
-          '读取业务',
-          '策略校验',
-          '风险控制',
-          run.intent.tool === 'orders.lookup' ? '返回结果' : '执行核验',
+          tr('Run received'),
+          tr('Read data'),
+          tr('Check policy'),
+          tr('Risk control'),
+          run.intent.tool === 'orders.lookup' ? tr('Return result') : tr('Verify result'),
         ].map((stage, i) => (
           <span key={stage}>
             <i>0{i + 1}</i>
@@ -333,7 +357,7 @@ export function TraceGraph({
                 {node.state === 'running' && <i />}
               </span>
               <span className="node-text">
-                <b>{node.label}</b>
+                <b>{wide || locale() !== 'en' ? node.label : (compact[node.key] ?? node.label)}</b>
                 <small>{node.sub}</small>
                 {node.sub !== readable[node.state] && (
                   <span className="sr-only"> · {readable[node.state]}</span>
@@ -346,33 +370,33 @@ export function TraceGraph({
       <div className="graph-legend">
         <span>
           <i className="dot green" />
-          已完成
+          {tr('Completed')}
         </span>
         {!nodes.some((n) => n.state === 'blocked') && (
           <span>
             <i className="dot blue" />
-            执行中
+            {tr('Running')}
           </span>
         )}
         <span>
           <i className="dot amber" />
-          待审批
+          {tr('Pending review')}
         </span>
         {nodes.some((n) => n.state === 'blocked') && (
           <span>
             <i className="dot stopped" />
-            已停止
+            {tr('Stopped')}
           </span>
         )}
         <span>
           <i className="dot gray" />
-          未执行
+          {tr('Not run')}
         </span>
         {!expanded && (
           <button
             className="icon-button"
-            title="展开执行图"
-            aria-label="展开执行图"
+            title={tr('Expand graph')}
+            aria-label={tr('Expand graph')}
             onClick={() => setFull(true)}
           >
             <Maximize2 size={15} />
@@ -381,7 +405,7 @@ export function TraceGraph({
       </div>
       {full && (
         <Modal
-          title="执行拓扑"
+          title={tr('Execution graph')}
           size="fullscreen"
           subtitle={run.intent.order_id + ' · ' + shortId(run.id)}
           onClose={() => setFull(false)}
@@ -400,9 +424,9 @@ export function TraceGraph({
             {selected.key === 'payment' && run.snapshot && (
               <Fields
                 rows={[
-                  ['实付金额', money(run.snapshot.paid_cents)],
-                  ['已退款', money(run.snapshot.refunded_cents)],
-                  ['剩余可退', money(run.snapshot.paid_cents - run.snapshot.refunded_cents)],
+                  [tr('Amount paid'), money(run.snapshot.paid_cents)],
+                  [tr('Refunded total'), money(run.snapshot.refunded_cents)],
+                  [tr('Refundable balance'), money(run.snapshot.paid_cents - run.snapshot.refunded_cents)],
                 ]}
               />
             )}
@@ -420,18 +444,21 @@ export function TraceGraph({
             {(evidence.length ? evidence : selected.state === 'blocked' ? related : []).map((event) => (
               <section className="node-evidence" key={event.sequence}>
                 <div>
-                  <span>事件 #{event.sequence}</span>
+                  <span>
+                    {tr('Event #')}
+                    {event.sequence}
+                  </span>
                   <a
                     className="text-button"
                     href={atUrl('order', run.id, event)}
                     onClick={() => setFocus(undefined)}
                   >
                     <History size={14} />
-                    回到此刻
+                    {tr('Replay here in history')}
                   </a>
                 </div>
                 <Json
-                  label={(labels[event.kind] || event.kind) + ' · ' + clock(event.at)}
+                  label={(labels()[event.kind] || event.kind) + ' · ' + clock(event.at)}
                   value={event.data}
                 />
               </section>
@@ -439,10 +466,10 @@ export function TraceGraph({
             {!evidence.length && selected.state !== 'blocked' && (
               <Callout>
                 {run.status === 'blocked' && !run.snapshot && ['payment', 'order'].includes(selected.key)
-                  ? '策略在查询前就已拦截请求，未读取业务数据。'
+                  ? tr('Policy blocked the request before lookup. No business data was read.')
                   : selected.state === 'skip'
-                    ? '当前请求不需要此步骤。'
-                    : '当前时点尚无该节点的事件。'}
+                    ? tr('This request does not require this step.')
+                    : tr('No event for this node at the current point.')}
               </Callout>
             )}
           </div>

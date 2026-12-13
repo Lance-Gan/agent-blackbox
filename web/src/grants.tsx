@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { Bot } from 'lucide-react'
 import { cents, limitsFor, money } from './format'
 import type { AgentGrant, Policy } from './types'
@@ -57,9 +58,13 @@ export function validGrant(grant?: AgentGrant) {
 
 export function scopeLabel(policy: Policy, name: string) {
   const { auto, hard, readOnly } = limitsFor(policy, name)
-  if (readOnly) return '只读 · 仅查询订单'
-  if (!Number.isFinite(auto) || !Number.isFinite(hard)) return '请检查工作区额度'
-  return (auto === 0 ? '每笔审批' : '自动 ' + money(auto, true)) + ' · 最高 ' + money(hard, true)
+  if (readOnly) return tr('Read only · Order lookups')
+  if (!Number.isFinite(auto) || !Number.isFinite(hard)) return tr('Check workspace limits')
+  return (
+    (auto === 0 ? tr('Review every refund') : tr('Auto ') + money(auto, true)) +
+    tr(' · Max ') +
+    money(hard, true)
+  )
 }
 
 export function GrantEditor({
@@ -78,10 +83,12 @@ export function GrantEditor({
     .slice(0, 100)
   return (
     <section className="panel pad form-panel">
-      <h2>Agent 授权</h2>
-      <p className="subtext">新增 Agent 默认为只读。实际退款额度取工作区与 Agent 限额中较低的一项。</p>
+      <h2>{tr('Agent grants')}</h2>
+      <p className="subtext">
+        {tr('New agents start read-only. The lower of the workspace and agent limits applies.')}
+      </p>
       <fieldset className="grant-list" disabled={disabled}>
-        {names.length === 0 && <small>请先添加有效的 Agent 名称。</small>}
+        {names.length === 0 && <small>{tr('Add a valid agent ID first.')}</small>}
         {names.map((name) => {
           const draft = values.get(name) ?? initial
           const patch = (item: Partial<Draft>) => update(new Map(values).set(name, { ...draft, ...item }))
@@ -99,37 +106,37 @@ export function GrantEditor({
                 <div>
                   <b title={name}>{name}</b>
                   <small className={!valid ? 'grant-error' : ''}>
-                    {valid ? scopeLabel(policy, name) : '请检查自动额度与硬上限'}
+                    {valid ? scopeLabel(policy, name) : tr('Check automatic and hard limits')}
                   </small>
                 </div>
                 <select
-                  aria-label={name + ' 权限'}
+                  aria-label={name + tr(' permissions')}
                   value={draft.mode}
                   onChange={(e) => patch({ mode: e.target.value as Mode })}
                 >
-                  <option value="inherit">继承工作区</option>
-                  <option value="read">仅查询订单</option>
-                  <option value="custom">自定义额度</option>
+                  <option value="inherit">{tr('Inherit workspace')}</option>
+                  <option value="read">{tr('Order lookups only')}</option>
+                  <option value="custom">{tr('Custom limits')}</option>
                 </select>
               </div>
               {draft.mode === 'custom' && (
                 <div className="form-row">
                   <label>
-                    自动额度（元）
+                    {tr('Auto limit (CNY)')}
                     <input
-                      aria-label={name + ' 自动额度'}
+                      aria-label={name + tr(' automatic limit')}
                       inputMode="decimal"
-                      placeholder="继承工作区"
+                      placeholder={tr('Inherit workspace')}
                       value={draft.auto}
                       onChange={(e) => patch({ auto: e.target.value })}
                     />
                   </label>
                   <label>
-                    硬上限（元）
+                    {tr('Hard cap (CNY)')}
                     <input
-                      aria-label={name + ' 硬上限'}
+                      aria-label={name + tr(' hard limit')}
                       inputMode="decimal"
-                      placeholder="继承工作区"
+                      placeholder={tr('Inherit workspace')}
                       value={draft.hard}
                       onChange={(e) => patch({ hard: e.target.value })}
                     />
@@ -140,7 +147,11 @@ export function GrantEditor({
           )
         })}
       </fieldset>
-      <small>自动额度设为 0 时，每笔退款都要审批。只读身份在访问订单前即拦截退款。</small>
+      <small>
+        {tr(
+          'Setting the automatic limit to 0 requires review for every refund. Read-only roles block refunds before reading the order.',
+        )}
+      </small>
     </section>
   )
 }

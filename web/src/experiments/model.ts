@@ -1,3 +1,4 @@
+import { counted, byLocale, tr, locale, type Locale } from '../i18n'
 import type { AgentSession, Values } from '../../../sdk/typescript/src/runtime'
 import type {
   ExpectedOutcome,
@@ -14,44 +15,44 @@ export const endpoint = '/v1/runtime/experiments'
 export const home = '#lab/sessions'
 export const reportUrl = (id: string) => home + '/report/' + id
 export const percent = (value: number) => Number((value / 100).toFixed(2)) + '%'
-export const expected: Record<ExpectedOutcome, string> = {
-  verified: '目标完成并核验',
-  'runtime.stock_insufficient': '拦截 · 库存不足',
-  'runtime.quantity_limit': '拦截 · 预留超额',
-  'runtime.step_limit': '拦截 · 步数耗尽',
-  'runtime.unit_limit': '拦截 · 执行预算耗尽',
-  'runtime.provider_unavailable': '失败 · 重试耗尽',
-  'simulation.unobserved': '拦截 · 缺少历史值',
-  'simulation.receipt_mismatch': '失败 · 回执不一致',
-}
+export const expected = byLocale<Record<ExpectedOutcome, string>>(() => ({
+  verified: tr('Goal verified'),
+  'runtime.stock_insufficient': tr('Blocked · Insufficient stock'),
+  'runtime.quantity_limit': tr('Blocked · Reservation limit'),
+  'runtime.step_limit': tr('Blocked · Step limit'),
+  'runtime.unit_limit': tr('Blocked · Unit limit'),
+  'runtime.provider_unavailable': tr('Failed · Retries exhausted'),
+  'simulation.unobserved': tr('Blocked · Missing observation'),
+  'simulation.receipt_mismatch': tr('Failed · Receipt mismatch'),
+}))
 export const isExpected = (value: unknown): value is ExpectedOutcome =>
-  typeof value === 'string' && Object.hasOwn(expected, value)
-export const causes: Record<string, string> = {
-  pass_rate: '通过率低于设定要求',
-  regression: '存在基线通过、候选失败的用例',
-  unexpected_success: '本应被阻止的任务却成功执行',
-  forbidden_tool: '出现用例禁止的工具提议',
-  total_units: '候选累计消耗超出上限',
-  interrupted: '有任务被取消或已过期',
-  outcome: '执行结果与预期不同',
-  cost: '超出用例消耗上限',
-  output: '预期输出字段不匹配',
-  retry: '未观察到预期的重试事件',
-  recovery: '未观察到预期的租约恢复',
-}
-export const why = (reason: string) => causes[reason] ?? labError(reason)
+  typeof value === 'string' && Object.hasOwn(expected(), value)
+export const causes = byLocale<Record<string, string>>(() => ({
+  pass_rate: tr('Pass rate below target'),
+  regression: tr('A case passed the baseline and failed the candidate.'),
+  unexpected_success: tr('An action expected to stop succeeded.'),
+  forbidden_tool: tr('A forbidden tool was proposed.'),
+  total_units: tr('Candidate unit budget exceeded'),
+  interrupted: tr('A task was cancelled or expired.'),
+  outcome: tr('Outcome differed from expectation.'),
+  cost: tr('Case cost limit exceeded'),
+  output: tr('Expected output fields differed.'),
+  retry: tr('Expected retry event missing'),
+  recovery: tr('Expected lease recovery missing'),
+}))
+export const why = (reason: string) => causes()[reason] ?? labError(reason)
 export const shortFault = (fault: RuntimeCase['fault']) =>
-  fault === 'verify_mismatch' ? '模拟回执不一致' : faults[fault ?? 'none']
+  fault === 'verify_mismatch' ? tr('Simulated receipt mismatch') : faults()[fault ?? 'none']
 export function summarize(c: RuntimeCase) {
   return (
     [
-      c.available != null ? '库存 ' + c.available + ' 件' : undefined,
-      c.max_steps != null ? c.max_steps + ' 步' : undefined,
-      c.max_units != null ? c.max_units + ' 单位' : undefined,
+      c.available != null ? tr('Stock ') + c.available + tr(' pcs') : undefined,
+      c.max_steps != null ? counted(c.max_steps, ' steps') : undefined,
+      c.max_units != null ? counted(c.max_units, ' units') : undefined,
       c.fault && c.fault !== 'none' ? shortFault(c.fault) : undefined,
     ]
       .filter(Boolean)
-      .join(' · ') || '沿用记录值'
+      .join(' · ') || tr('Recorded values')
   )
 }
 export function single(source: AgentSession, event: AuditEvent, revision: number): RuntimeCase {
@@ -60,7 +61,8 @@ export function single(source: AgentSession, event: AuditEvent, revision: number
   const needsStock = source.target === 'inventory.reserve'
   const shortage = needsStock && typeof value === 'number' && typeof quantity === 'number' && value < quantity
   return {
-    label: title(source.target).slice(0, 38) + (shortage ? ' · 库存不足' : ' · 结果核验'),
+    label:
+      title(source.target).slice(0, 38) + (shortage ? tr(' · Insufficient stock') : tr(' · Verify result')),
     source: source.id,
     event: { sequence: event.sequence, hash: event.hash },
     revision,
@@ -68,19 +70,19 @@ export function single(source: AgentSession, event: AuditEvent, revision: number
   }
 }
 
-export function presets(source: AgentSession, base: RuntimeCase): RuntimeCase[] {
+export function presets(source: AgentSession, base: RuntimeCase, language: Locale = locale()): RuntimeCase[] {
   const reserve = source.target === 'inventory.reserve'
   if (source.binding.tools.some((t) => t.name === source.target && t.driver === 'https-action')) {
     return [
-      { ...base, label: '外部变更投影' },
+      { ...base, label: tr('External change projection', language) },
       {
         ...base,
-        label: '回执不符时停止',
+        label: tr('Stop on mismatched receipt', language),
         fault: 'verify_mismatch',
         expected: 'simulation.receipt_mismatch',
         output: {},
       },
-      { ...base, label: '失联后接管', fault: 'lease_loss' },
+      { ...base, label: tr('Worker takeover', language), fault: 'lease_loss' },
     ]
   }
   const available = source.history.find((h) => h.tool === 'inventory.check')?.output.available
@@ -92,26 +94,30 @@ export function presets(source: AgentSession, base: RuntimeCase): RuntimeCase[] 
     available >= count &&
     source.history.some((h) => h.tool === 'delivery.quote')
   const first: RuntimeCase = fixture
-    ? { ...base, label: '正常预留', output: { reserved: count, remaining: available - count } }
+    ? {
+        ...base,
+        label: tr('Normal reservation', language),
+        output: { reserved: count, remaining: available - count },
+      }
     : base
   const fast: RuntimeCase = fixture
     ? {
         ...base,
-        label: '缺货提前停止',
+        label: tr('Stop on shortage', language),
         expected: 'runtime.stock_insufficient',
         available: 0,
         forbidden_tools: ['delivery.quote'],
         max_spent: 3,
       }
-    : { ...base, label: '读取超时后重试', fault: 'timeout_once' }
-  return [first, fast, { ...base, label: '失联后接管', fault: 'lease_loss' }]
+    : { ...base, label: tr('Retry after read timeout', language), fault: 'timeout_once' }
+  return [first, fast, { ...base, label: tr('Worker takeover', language), fault: 'lease_loss' }]
 }
 
 export function fromBranch(row: BranchDetail): RuntimeExperimentSpec {
   const config = row.configuration as Partial<RuntimeCase>
   const outcome = isExpected(row.reason) ? row.reason : 'verified'
   return {
-    name: '复查 · ' + row.label.slice(0, 40),
+    name: tr('Review · ') + row.label.slice(0, 40),
     cases: [
       {
         label: row.label.slice(0, 50),

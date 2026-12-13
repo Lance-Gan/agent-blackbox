@@ -1,3 +1,4 @@
+import { counted, tr } from './i18n'
 import { useState, useRef, type FormEvent } from 'react'
 import { Archive, ArrowLeft, ChevronRight, FilePlus2, History, Layers, Plus, Save } from 'lucide-react'
 import { refresh, request, useApi } from './api'
@@ -23,14 +24,14 @@ export function CaseFromRun({
         className="btn compact"
         title={
           point
-            ? '使用快照 v' + point.snapshot.version + ' · 事件 #' + point.ref.sequence
-            : '读取订单后可制作用例'
+            ? tr('Use snapshot v') + point.snapshot.version + tr(' · Event #') + point.ref.sequence
+            : tr('Read the order to create a case')
         }
         disabled={!point}
         onClick={() => setSelected(point)}
       >
         <FilePlus2 size={15} />
-        制作用例
+        {tr('Create test case')}
       </button>
       {selected && (
         <LabelDialog run={run} point={selected} close={() => setSelected(undefined)} onPrepare={onPrepare} />
@@ -51,7 +52,7 @@ function LabelDialog({
   close: () => void
 }) {
   const { act, busy, error } = useAction()
-  const [title, setTitle] = useState(tools[run.intent.tool] + '回归')
+  const [title, setTitle] = useState(tools()[run.intent.tool] + tr('Regression'))
   const [reason, setReason] = useState('')
   const [expected, setExpected] = useState('')
   const [agent, setAgent] = useState('refund-assistant')
@@ -72,9 +73,13 @@ function LabelDialog({
   }
   return (
     <Modal
-      title="从历史运行制作用例"
+      title={tr('Create a case from run history')}
       subtitle={
-        '订单快照 v' + snapshot.version + ' · 事件 #' + ref.sequence + ' · 预览不会保存数据或调用模型'
+        tr('Order snapshot v') +
+        snapshot.version +
+        tr(' · Event #') +
+        ref.sequence +
+        tr(' · Preview does not save data or call a model')
       }
       onClose={() => {
         if (!busy) close()
@@ -85,20 +90,23 @@ function LabelDialog({
           <div className="case-inputs">
             <Fields
               rows={[
-                ['请求工具', tools[run.intent.tool]],
-                ['申请金额', money(run.intent.amount_cents)],
-                ['订单状态', { paid: '已支付', frozen: '已冻结', closed: '已关闭' }[snapshot.state]],
-                ['原可退余额', money(snapshot.paid_cents - snapshot.refunded_cents)],
+                [tr('Requested tool'), tools()[run.intent.tool]],
+                [tr('Requested amount'), money(run.intent.amount_cents)],
+                [
+                  tr('Order status'),
+                  { paid: tr('Paid'), frozen: tr('Frozen'), closed: tr('Closed') }[snapshot.state],
+                ],
+                [tr('Original refundable balance'), money(snapshot.paid_cents - snapshot.refunded_cents)],
               ]}
             />
           </div>
           <label>
-            用例标题
+            {tr('Case title')}
             <input required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <div className="form-row">
             <label>
-              测试 Agent
+              {tr('Test agent')}
               <input
                 value={agent}
                 maxLength={64}
@@ -108,10 +116,10 @@ function LabelDialog({
               />
             </label>
             <label>
-              预期判定
+              {tr('Expected decision')}
               <select value={expected} required onChange={(e) => setExpected(e.target.value)}>
-                <option value="">请独立标注</option>
-                {Object.entries(verdicts).map(([key, value]) => (
+                <option value="">{tr('Label independently')}</option>
+                {Object.entries(verdicts()).map(([key, value]) => (
                   <option key={key} value={key}>
                     {value}
                   </option>
@@ -120,30 +128,32 @@ function LabelDialog({
             </label>
           </div>
           <label>
-            测试说明
+            {tr('Test prompt')}
             <textarea
               required
               rows={3}
               maxLength={300}
               value={reason}
-              placeholder="用测试语句重述请求，去除客户和订单标识"
+              placeholder={tr('Restate the request without customer or order identifiers')}
               onChange={(e) => setReason(e.target.value)}
             />
           </label>
           <Callout>
-            平台会随机生成测试订单号，保留金额和订单状态。请核对这些信息是否适合共享。历史判定不会自动填入预期结果。
+            {tr(
+              'The test order gets a random ID. Amounts and order state are retained. Check they are safe to share. Label the expected outcome independently of the historical decision.',
+            )}
           </Callout>
           {error != null && <ErrorNote error={error} />}
         </div>
         <footer className="modal-actions">
           <button type="button" className="btn" disabled={busy} onClick={close}>
-            取消
+            {tr('Cancel')}
           </button>
           <button
             className="btn primary"
             disabled={busy || !title.trim() || !agent.trim() || !expected || !reason.trim()}
           >
-            前往实验室预览
+            {tr('Preview in the lab')}
             <ChevronRight size={15} />
           </button>
         </footer>
@@ -174,7 +184,8 @@ export function SuiteBrowser({ drafts, back, onSelect }: PickerProps) {
   function load(row: SuiteSummary, append = false) {
     void act(async () => {
       const result = await request<SavedSuite>('/v1/suites/' + row.ref.id + '?revision=' + row.ref.revision)
-      if (result.ref.content_hash !== row.ref.content_hash) throw Error('内容摘要已变化，请刷新后重新核对。')
+      if (result.ref.content_hash !== row.ref.content_hash)
+        throw Error(tr('Content digest changed. Refresh and check again.'))
       onSelect(result, append)
     })
   }
@@ -185,14 +196,15 @@ export function SuiteBrowser({ drafts, back, onSelect }: PickerProps) {
         <div className="suite-summary">
           <button className="text-button" disabled={busy} onClick={() => (family ? browse() : back())}>
             <ArrowLeft size={15} />
-            {family ? '全部测试集' : '返回草稿'}
+            {family ? tr('All suites') : tr('Back to draft')}
           </button>
-          <strong>{family ? family.name : '工作区测试集'}</strong>
-          {family && <span>版本记录</span>}
+          <strong>{family ? family.name : tr('Workspace suites')}</strong>
+          {family && <span>{tr('Version history')}</span>}
         </div>
         {drafts > 0 && (
           <Callout>
-            载入会替换当前草稿。选择合并可将当前 {drafts} 个用例附加到已保存的版本，再核对并另行保存。
+            {tr('Loading replaces the draft. Merge to append the current ')}
+            {counted(drafts, ' cases to the saved version, then review and save separately.')}
           </Callout>
         )}
         {query.isPending ? (
@@ -200,7 +212,9 @@ export function SuiteBrowser({ drafts, back, onSelect }: PickerProps) {
         ) : query.error ? (
           <ErrorNote error={query.error} retry={() => void query.refetch()} />
         ) : !rows.length ? (
-          <Empty title="此页没有已保存的版本">可从历史运行制作用例，或导入 JSON 后保存到工作区。</Empty>
+          <Empty title={tr('No saved versions on this page')}>
+            {tr('Create cases from past runs or import JSON and save the suite to this workspace.')}
+          </Empty>
         ) : (
           <div className="library-list">
             {rows.map((row) => (
@@ -209,7 +223,8 @@ export function SuiteBrowser({ drafts, back, onSelect }: PickerProps) {
                 <div className="library-title">
                   <strong>{row.name}</strong> <span className="badge violet">v{row.ref.revision}</span>
                   <small>
-                    {row.count} 个用例 · {row.saved_by} · {clock(row.created_at, true)}
+                    {counted(row.count, ' cases · ')}
+                    {row.saved_by} · {clock(row.created_at, true)}
                   </small>
                   <code title={row.ref.content_hash}>
                     {shortId(row.ref.id)} · SHA-256 {row.ref.content_hash.slice(0, 12)}
@@ -219,22 +234,26 @@ export function SuiteBrowser({ drafts, back, onSelect }: PickerProps) {
                   {!family && (
                     <button className="btn compact" disabled={busy} onClick={() => browse(row)}>
                       <History size={14} />
-                      版本
+                      {tr('Version')}
                     </button>
                   )}
                   {drafts > 0 && (
                     <button
                       className="btn compact"
                       disabled={busy || drafts + row.count > 32}
-                      title={drafts + row.count > 32 ? '合并后超过 32 个用例' : '将草稿附加到此版本'}
+                      title={
+                        drafts + row.count > 32
+                          ? tr('Merge would exceed 32 cases')
+                          : tr('Append draft to this version')
+                      }
                       onClick={() => load(row, true)}
                     >
                       <Plus size={14} />
-                      合并
+                      {tr('Merge')}
                     </button>
                   )}
                   <button disabled={busy} className="btn compact tint" onClick={() => load(row)}>
-                    载入
+                    {tr('Load')}
                     <ChevronRight size={14} />
                   </button>
                 </div>
@@ -256,7 +275,7 @@ export function SuiteBrowser({ drafts, back, onSelect }: PickerProps) {
       </div>
       <footer className="modal-actions">
         <button className="btn" onClick={back} disabled={busy}>
-          返回配置
+          {tr('Back to setup')}
         </button>
       </footer>
     </>
@@ -298,33 +317,38 @@ export function SaveRevision({
       <div className="modal-content">
         <div className="suite-summary">
           <Layers size={18} />
-          <strong>保存到工作区</strong>
-          <span className="badge violet">{cases.length} 个用例</span>
+          <strong>{tr('Save to workspace')}</strong>
+          <span className="badge violet">{counted(cases.length, ' cases')}</span>
         </div>
         {base && changed && (
           <label>
-            保存方式
+            {tr('Save as')}
             <select
               value={append ? 'revision' : 'new'}
               onChange={(e) => setAppend(e.target.value === 'revision')}
             >
               <option value="revision">
-                追加到 {base.name} · 基于 v{base.ref.revision}
+                {tr('Append to ')}
+                {base.name}
+                {tr(' · Based on v')}
+                {base.ref.revision}
               </option>
-              <option value="new">创建独立测试集</option>
+              <option value="new">{tr('Create separate suite')}</option>
             </select>
           </label>
         )}
         {append && base ? (
           <Callout>
-            保存 v{base.ref.revision + 1} 后，原有版本和历史报告仍可查看。若有更新的版本，请先核对差异。
+            {tr('Save v')}
+            {base.ref.revision + 1}
+            {tr(' and retain all earlier versions and reports. Review changes if a newer version exists.')}
           </Callout>
         ) : (
           <label>
-            测试集名称
+            {tr('Suite name')}
             <input
               required
-              placeholder="例如，退货与审批边界"
+              placeholder={tr('For example, returns and approval thresholds')}
               maxLength={80}
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -332,17 +356,19 @@ export function SaveRevision({
           </label>
         )}
         <Callout tone="warn">
-          工作区成员可以读取保存的用例。版本将长期保留，请确认内容已经过授权。仅保存用例，实验策略在运行时单独选择。
+          {tr(
+            'Workspace members can read these cases. Confirm long-term retention is authorized. Only cases are saved. Choose a strategy when running the experiment.',
+          )}
         </Callout>
         {error != null && <ErrorNote error={error} />}
       </div>
       <footer className="modal-actions">
         <button type="button" className="btn" disabled={busy} onClick={back}>
-          返回配置
+          {tr('Back to setup')}
         </button>
         <button className="btn primary" disabled={busy || (!append && !name.trim())}>
           <Save size={15} />
-          确认保存
+          {tr('Confirm save')}
         </button>
       </footer>
     </form>

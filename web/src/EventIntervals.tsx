@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { atUrl } from './time/model'
 import { useState } from 'react'
 import { ChartGantt, ChevronRight } from 'lucide-react'
@@ -8,7 +9,7 @@ import { Fields, Json, Loading, Modal, useWorkspace } from './ui'
 export function EventIntervals({ run, trace }: { run: Run; trace: AuditEvent[] }) {
   const { board } = useWorkspace()
   const [sequence, setSequence] = useState<number>()
-  if (!trace.length) return <Loading text="正在读取事件" />
+  if (!trace.length) return <Loading text={tr('Loading event')} />
   const start = trace[0].at
   const last = trace.at(-1)!.at
   const end = Math.max(last, active(run) ? board.now : (run.finished_at ?? last))
@@ -19,7 +20,7 @@ export function EventIntervals({ run, trace }: { run: Run; trace: AuditEvent[] }
       <header>
         <strong>
           <ChartGantt size={16} />
-          事件间隔
+          {tr('Event interval')}
         </strong>
         <span>
           {clock(start)} – {clock(end)}
@@ -32,7 +33,7 @@ export function EventIntervals({ run, trace }: { run: Run; trace: AuditEvent[] }
           const elapsed = Math.max(0, e.at - previous)
           return (
             <button key={e.sequence} onClick={() => setSequence(e.sequence)}>
-              <span>{events[e.kind] ?? e.kind}</span>
+              <span>{events()[e.kind] ?? e.kind}</span>
               <span className="interval-track">
                 <i
                   style={{
@@ -48,7 +49,7 @@ export function EventIntervals({ run, trace }: { run: Run; trace: AuditEvent[] }
         })}
         {active(run) && (
           <div>
-            <span>已等待</span>
+            <span>{tr('Waited')}</span>
             <span className="interval-track">
               <i
                 style={{
@@ -61,25 +62,25 @@ export function EventIntervals({ run, trace }: { run: Run; trace: AuditEvent[] }
           </div>
         )}
       </div>
-      <p>从上一事件到当前事件的间隔，包含排队、重试与人工等待。</p>
+      <p>{tr('Time since the previous event, including queues, retries and manual waits.')}</p>
       {selected && (
         <Modal
           size="inspector"
-          title={events[selected.kind] ?? selected.kind}
+          title={events()[selected.kind] ?? selected.kind}
           subtitle={selected.kind}
           onClose={() => setSequence(undefined)}
         >
           <div className="modal-content">
             <Fields
               rows={[
-                ['事件序号', '#' + selected.sequence],
-                ['记录时间', clock(selected.at, true)],
-                ['执行主体', selected.actor],
+                [tr('Event number'), '#' + selected.sequence],
+                [tr('Recorded'), clock(selected.at, true)],
+                [tr('Agent'), selected.actor],
               ]}
             />
-            <Json label="事件数据" value={selected.data} />
+            <Json label={tr('Event data')} value={selected.data} />
             <a className="btn" href={atUrl('order', run.id, selected)}>
-              在时间机查看此事件
+              {tr('Open this event in Time Machine')}
               <ChevronRight size={15} />
             </a>
           </div>

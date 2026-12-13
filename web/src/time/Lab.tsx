@@ -1,3 +1,4 @@
+import { counted, tr, phrase } from '../i18n'
 import { lazy, useState } from 'react'
 import {
   ArrowLeft,
@@ -56,10 +57,10 @@ function Decision({ row }: { row: Branch }) {
     <span
       className={'badge ' + (row.verdict === 'deny' ? 'red' : row.verdict === 'approval' ? 'amber' : 'green')}
     >
-      {verdicts[row.verdict]}
+      {verdicts()[row.verdict]}
     </span>
   ) : (
-    <span className="muted">无判定</span>
+    <span className="muted">{tr('No decision')}</span>
   )
 }
 function RecordName({ row }: { row: Branch }) {
@@ -75,7 +76,7 @@ function RecordName({ row }: { row: Branch }) {
 function BranchList({
   root,
   active,
-  heading = '实验记录',
+  heading = tr('Experiments'),
 }: {
   root?: string
   active?: string
@@ -100,12 +101,12 @@ function BranchList({
           {heading}
         </h2>
         {!root && (
-          <div className="segmented" role="group" aria-label="分支类型">
+          <div className="segmented" role="group" aria-label={tr('Branch type')}>
             {(
               [
-                ['', '全部'],
-                ['order', '订单'],
-                ['session', '会话'],
+                ['', tr('All')],
+                ['order', tr('Order')],
+                ['session', tr('Session')],
               ] as const
             ).map(([key, name]) => (
               <button
@@ -125,7 +126,7 @@ function BranchList({
         <span className="spacer" />
         {picked.length > 0 && (
           <button className="text-button muted" onClick={() => setPicked([])}>
-            清空
+            {tr('Clear')}
           </button>
         )}
         <button
@@ -134,31 +135,38 @@ function BranchList({
           disabled={picked.length < 2}
         >
           <GitCompareArrows size={15} />
-          对比分支 · {picked.length}/3
+          {tr('Compare branches · ')}
+          {picked.length}/3
         </button>
       </header>
-      {mixed && <Callout tone="warn">所选实验的输入或快照不同，结果差异会受到多项因素影响。</Callout>}
+      {mixed && (
+        <Callout tone="warn">
+          {tr('The inputs or snapshots differ. Several factors may explain the results.')}
+        </Callout>
+      )}
       {list.error ? (
         <ErrorNote error={list.error} retry={() => void list.refetch()} />
       ) : list.isPending ? (
         <Loading />
       ) : !rows.length ? (
-        <Empty title="没有符合条件的模拟分支">
+        <Empty title={tr('No matching simulation branches')}>
           {canSubmit(me.role) && (
             <a href="#simulation/new" className="btn compact">
-              从历史记录创建
+              {tr('Create from history')}
             </a>
           )}
         </Empty>
       ) : (
         <div className="sl-rows">
           <div className="sl-list-head">
-            <span>选择</span>
-            <span>来源 / 分支</span>
-            <span>规划版本 / 故障</span>
-            <span>权限判定</span>
-            <span>执行结果</span>
-            <span>创建时间</span>
+            <span>
+              <span className="sr-only">{tr('Choose')}</span>
+            </span>
+            <span>{tr('Source / branch')}</span>
+            <span>{tr('Planner / fault')}</span>
+            <span>{tr('Authorization')}</span>
+            <span>{tr('Outcome')}</span>
+            <span>{tr('Created')}</span>
             <span />
           </div>
           {rows.slice(0, limit).map((row) => {
@@ -169,7 +177,7 @@ function BranchList({
                 <label>
                   <input
                     type="checkbox"
-                    aria-label={'对比 ' + row.label + ' ' + shortId(row.id)}
+                    aria-label={tr('Compare ') + row.label + ' ' + shortId(row.id)}
                     checked={isChecked}
                     disabled={!isChecked && picked.length === 3}
                     onChange={(e) =>
@@ -188,13 +196,15 @@ function BranchList({
                   </div>
                   <div>
                     <code>{row.model}</code>
-                    <small>{row.fault === 'verify_mismatch' ? '回执不匹配' : faults[row.fault]}</small>
+                    <small>
+                      {row.fault === 'verify_mismatch' ? tr('Receipt mismatch') : faults()[row.fault]}
+                    </small>
                   </div>
                   <Decision row={row} />
                   <BranchBadge row={row} />
                   <div>
                     <span>{timeLabel(row.created_at)}</span>
-                    <small>{visible ? '父分支 ' + shortId(row.source) : shortId(row.id)}</small>
+                    <small>{visible ? tr('Parent branch ') + shortId(row.source) : shortId(row.id)}</small>
                   </div>
                   <ChevronRight size={15} />
                 </a>
@@ -224,23 +234,27 @@ function LabHome() {
             <GitFork size={16} />
             SIMULATION LAB
           </span>
-          <h2>同一份输入，验证不同结果</h2>
-          <p>从订单快照或工具观察创建分支，调整权限与预算，验证失联恢复和回执核对。</p>
+          <h2>{tr('One input, multiple outcomes')}</h2>
+          <p>
+            {tr(
+              'Branch from a snapshot or tool result. Change permissions or budget, test worker recovery and check receipts.',
+            )}
+          </p>
           <div className="instrument-actions">
             {canSubmit(me.role) && (
               <a href="#simulation/new" className="btn primary">
                 <Plus size={15} />
-                新建实验
+                {tr('New experiment')}
               </a>
             )}
             <a href="#time" className="btn">
               <FileClock size={15} />
-              选择时间点
+              {tr('Select an event')}
             </a>
             {me.mode === 'demo' && canSubmit(me.role) && (
               <a className="btn" href="#simulation/drill">
                 <Radio size={15} />
-                恢复演练
+                {tr('Recovery drill')}
               </a>
             )}
           </div>
@@ -251,8 +265,8 @@ function LabHome() {
               <ShieldCheck size={18} />
             </span>
             <div>
-              <b>订单策略预演</b>
-              <small>查看自动放行、审批或拦截的变化</small>
+              <b>{tr('Order policy preview')}</b>
+              <small>{tr('Inspect changes in automatic execution, review and denial')}</small>
             </div>
             <ArrowRight size={16} />
           </a>
@@ -261,8 +275,8 @@ function LabHome() {
               <Layers3 size={18} />
             </span>
             <div>
-              <b>会话分支实验</b>
-              <small>重用只读结果，对比工具选择和消耗</small>
+              <b>{tr('Session branches')}</b>
+              <small>{tr('Reuse reads to compare choices and cost')}</small>
             </div>
             <ArrowRight size={16} />
           </a>
@@ -271,8 +285,8 @@ function LabHome() {
               <FlaskConical size={18} />
             </span>
             <div>
-              <b>模型版本评估</b>
-              <small>批量运行同一测试集并检查发布门槛</small>
+              <b>{tr('Model evaluation')}</b>
+              <small>{tr('Run a shared suite and check release criteria')}</small>
             </div>
             <ArrowRight size={16} />
           </a>
@@ -286,66 +300,66 @@ function LabHome() {
 function cell(row: BranchDetail, key: string) {
   const order = row.kind === 'order'
   switch (key) {
-    case '来源事件':
+    case tr('Source event'):
       return (
         <a className="text-button" href={atUrl(row.kind, row.source, row.event)}>
           #{row.event.sequence} · {shortId(row.source)} <ArrowUpRight size={13} />
         </a>
       )
-    case '执行状态':
+    case tr('Execution status'):
       return <BranchBadge row={row} />
-    case '权限判定':
+    case tr('Authorization'):
       return <Decision row={row} />
-    case '规划版本':
+    case tr('Planner version'):
       return <code>{row.model}</code>
-    case '生效库存': {
+    case tr('Effective stock'): {
       const settings = row.configuration.settings as { stock?: number | null } | undefined
       const stock = row.configuration.available ?? settings?.stock
       return typeof stock === 'number'
-        ? stock + ' 件' + (row.configuration.available != null ? ' · 假设' : ' · 记录')
+        ? stock + tr(' pcs') + (row.configuration.available != null ? tr(' · Assumed') : tr(' · Recorded'))
         : '—'
     }
-    case '配置版本':
-      return (order ? '策略' : '授权') + ' v' + row.revision
-    case '故障注入':
-      return row.fault === 'verify_mismatch' ? '回执不匹配' : faults[row.fault]
-    case '目标':
-      return order ? tools[row.target as Tool] : title(row.target)
-    case '输入摘要':
+    case tr('Config version'):
+      return (order ? tr('Policy') : tr('Grant')) + ' v' + row.revision
+    case tr('Fault injection'):
+      return row.fault === 'verify_mismatch' ? tr('Receipt mismatch') : faults()[row.fault]
+    case tr('Target'):
+      return order ? tools()[row.target as Tool] : title(row.target)
+    case tr('Input digest'):
       return <code title={row.input_hash}>{row.input_hash.slice(0, 12)}</code>
-    case '规则或原因':
+    case tr('Rule or reason'):
       return labError(row.reason)
-    case '调用顺序':
+    case tr('Call order'):
       return order
         ? row.proposal
-          ? tools[row.proposal as Tool]
+          ? tools()[row.proposal as Tool]
           : '—'
         : row.calls.map(title).join(' → ') || '—'
-    case '生效限制':
+    case tr('Effective limits'):
       return order
-        ? '自动 ' +
+        ? tr('Auto ') +
             money(row.limits.auto_limit_cents, true) +
-            ' · 硬上限 ' +
+            tr(' · Hard limit ') +
             money(row.limits.hard_limit_cents, true)
-        : row.limits.steps + ' 步 · ' + row.limits.units + ' 单位'
-    case '执行消耗':
-      return row.units == null ? '—' : row.units + ' 单位'
-    case '预演结果':
+        : counted(row.limits.steps, ' steps · ') + counted(row.limits.units, ' units')
+    case tr('Usage'):
+      return row.units == null ? '—' : counted(row.units, ' units')
+    case tr('Preview result'):
       return projection(row)
-    case '重试 / 恢复':
-      return row.retries + ' / ' + row.recoveries + ' 次'
-    case '总耗时':
+    case tr('Retries / recoveries'):
+      return row.retries + ' / ' + counted(row.recoveries, ' times')
+    case tr('Elapsed'):
       return row.finished_at ? duration(row.finished_at - row.created_at) : '—'
-    case '结果核验':
+    case tr('Result verification'):
       return row.verified ? (
         <span className="sl-good">
           <Check size={15} />
-          已核验
+          {tr('Verified')}
         </span>
       ) : row.status === 'failed' ? (
-        '未通过'
+        tr('Did not pass')
       ) : (
-        '未完成'
+        tr('Incomplete')
       )
     default:
       return '—'
@@ -356,7 +370,8 @@ function projection(row: Branch) {
   if (!value) return '—'
   if (row.kind === 'order' && typeof value.after_cents === 'number' && typeof value.before_cents === 'number')
     return money(value.before_cents, true) + ' → ' + money(value.after_cents, true)
-  if (value.reserved != null) return '预留 ' + value.reserved + ' 件 · 剩余 ' + value.remaining
+  if (value.reserved != null)
+    return tr('Reserve ') + value.reserved + tr(' pcs · Remaining ') + value.remaining
   return Object.entries(value)
     .slice(0, 3)
     .map(([k, v]) => formatValue(k, v))
@@ -364,69 +379,70 @@ function projection(row: Branch) {
 }
 function comparison(row: BranchDetail, key: string) {
   switch (key) {
-    case '来源事件':
+    case tr('Source event'):
       return row.source + ':' + row.event.hash
-    case '执行状态':
+    case tr('Execution status'):
       return row.status
-    case '权限判定':
+    case tr('Authorization'):
       return row.verdict
-    case '结果核验':
+    case tr('Result verification'):
       return row.verified ? 'verified' : row.status === 'failed' ? 'failed' : 'pending'
-    case '输入摘要':
+    case tr('Input digest'):
       return row.input_hash
-    case '规划版本':
+    case tr('Planner version'):
       return row.model
-    case '规则或原因':
+    case tr('Rule or reason'):
       return row.reason
-    case '调用顺序':
+    case tr('Call order'):
       return JSON.stringify([row.proposal, row.calls])
-    case '生效限制':
+    case tr('Effective limits'):
       return JSON.stringify(row.limits)
     default:
       return cell(row, key)
   }
 }
 function Difference({ rows }: { rows: BranchDetail[] }) {
-  if (rows.some((row) => !row.finished_at)) return '正在等待所有分支完成'
-  if (rows.some((row) => row.input_hash !== rows[0].input_hash)) return '来源不同，请逐项核对'
+  if (rows.some((row) => !row.finished_at)) return tr('Waiting for all branches')
+  if (rows.some((row) => row.input_hash !== rows[0].input_hash))
+    return tr('Sources differ. Check each result.')
   const [a, b] = rows
-  if (rows.length !== 2) return '已完成 ' + rows.length + ' 个分支'
+  if (rows.length !== 2) return tr('Finished · ') + counted(rows.length, ' branches total')
   if (a.verdict && b.verdict && a.verdict !== b.verdict)
     return (
       <>
-        权限判定 <b>{verdicts[a.verdict]}</b> <ArrowRight size={14} /> <b>{verdicts[b.verdict]}</b>
+        {tr('Authorization ')}
+        <b>{verdicts()[a.verdict]}</b> <ArrowRight size={14} /> <b>{verdicts()[b.verdict]}</b>
       </>
     )
   if (a.units != null && b.units != null && a.units !== b.units)
-    return (
-      <>
-        相对 A，B {b.units < a.units ? '少用' : '多用'} <b>{Math.abs(b.units - a.units)} 个执行单位</b>
-      </>
+    return phrase(
+      b.units < a.units ? 'Compared with A, B saved {0}.' : 'Compared with A, B used an extra {0}.',
+      counted(Math.abs(b.units - a.units), ' units of execution'),
     )
-  if (a.verdict !== b.verdict) return '部分分支未到达权限判定步骤'
-  if (a.verified !== b.verified) return '两组核验结果不同'
-  if (a.status !== b.status) return '两组的最终状态不同'
-  return '两组权限判定和核验结果相同'
+  if (a.verdict !== b.verdict) return tr('Some branches stopped before the policy check')
+  if (a.verified !== b.verified) return tr('Verification outcomes differ')
+  if (a.status !== b.status) return tr('Final states differ')
+  return tr('Both authorization and verification match')
 }
 function CompareTable({ rows }: { rows: BranchDetail[] }) {
   const orderOnly = rows.every((row) => row.kind === 'order')
   const columns = [
-    '规划版本',
-    '执行状态',
-    '权限判定',
-    '规则或原因',
-    '调用顺序',
-    ...(orderOnly ? [] : ['执行消耗', '生效库存']),
-    '故障注入',
-    '重试 / 恢复',
-    '生效限制',
-    '预演结果',
-    '结果核验',
-    '总耗时',
-    '来源事件',
-    '输入摘要',
-    '目标',
-    '配置版本',
+    tr('Planner version'),
+    tr('Execution status'),
+    tr('Authorization'),
+    tr('Rule or reason'),
+    tr('Call order'),
+    ...(orderOnly ? [] : [tr('Usage'), tr('Effective stock')]),
+    tr('Fault injection'),
+    tr('Retries / recoveries'),
+    tr('Effective limits'),
+    tr('Preview result'),
+    tr('Result verification'),
+    tr('Elapsed'),
+    tr('Source event'),
+    tr('Input digest'),
+    tr('Target'),
+    tr('Config version'),
   ]
   const changedKeys = new Set(
     columns.filter((key) => new Set(rows.map((row) => comparison(row, key))).size > 1),
@@ -436,12 +452,13 @@ function CompareTable({ rows }: { rows: BranchDetail[] }) {
     <>
       {rows.length > 1 && (
         <div className="sl-filter">
-          <div className="segmented" role="group" aria-label="比较范围">
+          <div className="segmented" role="group" aria-label={tr('Comparison scope')}>
             <button aria-pressed={!onlyDeltas} onClick={() => filter(false)}>
-              全部指标
+              {tr('All metrics')}
             </button>
             <button aria-pressed={onlyDeltas} onClick={() => filter(true)}>
-              只看差异 · {changedKeys.size}
+              {tr('Differences only · ')}
+              {changedKeys.size}
             </button>
           </div>
           <span className="spacer" />
@@ -450,11 +467,16 @@ function CompareTable({ rows }: { rows: BranchDetail[] }) {
           </span>
         </div>
       )}
-      <div className="sl-compare-scroll" tabIndex={0} role="region" aria-label="分支对比表">
+      <div
+        className="sl-compare-scroll"
+        tabIndex={0}
+        role="region"
+        aria-label={tr('Branch comparison table')}
+      >
         <table className="sl-compare">
           <thead>
             <tr>
-              <th>比较项</th>
+              <th>{tr('Metric')}</th>
               {rows.map((row, index) => (
                 <th key={row.id}>
                   <a href={branchUrl(row.id)}>
@@ -481,12 +503,12 @@ function CompareTable({ rows }: { rows: BranchDetail[] }) {
               )
             })}
             <tr>
-              <th scope="row">追踪</th>
+              <th scope="row">{tr('Trace')}</th>
               {rows.map((row) => (
                 <td key={row.id}>
                   <a className="text-button" href={atUrl(row.kind, row.id)}>
                     <Play size={13} />
-                    回放此分支
+                    {tr('Replay branch')}
                   </a>
                 </td>
               ))}
@@ -509,7 +531,8 @@ function ScenarioCard({ row }: { row: BranchDetail }) {
       <header>
         <div>
           <span className="tm-kicker">
-            分支深度 {row.depth} · {timeLabel(row.created_at)}
+            {tr('Depth ')}
+            {row.depth} · {timeLabel(row.created_at)}
           </span>
           <h2>{row.label}</h2>
         </div>
@@ -518,30 +541,33 @@ function ScenarioCard({ row }: { row: BranchDetail }) {
       <div className="sl-ancestry">
         <a href={atUrl(row.kind, row.root)}>
           <FileClock size={16} />
-          <small>原始执行</small>
+          <small>{tr('Original run')}</small>
           <code>{shortId(row.root)}</code>
         </a>
         <ArrowRight size={14} />
         <a href={origin}>
           <Clock4 size={16} />
-          <small>父记录 #{row.event.sequence}</small>
+          <small>
+            {tr('Parent #')}
+            {row.event.sequence}
+          </small>
           <code>{shortId(row.source)}</code>
         </a>
         <ArrowRight size={14} />
         <a className="active" href={atUrl(row.kind, row.id)}>
           <GitBranch size={16} />
-          <small>当前分支</small>
+          <small>{tr('Current branch')}</small>
           <code>{shortId(row.id)}</code>
         </a>
       </div>
       <div className="button-row">
         <a className="btn compact" href={atUrl(row.kind, row.id)}>
           <Play size={14} />
-          回放此分支
+          {tr('Replay branch')}
         </a>
         <a className="btn compact" href={sourceUrl(row.kind, row.id)}>
           <SquareArrowOutUpRight size={14} />
-          执行详情
+          {tr('Execution details')}
         </a>
         {canSubmit(me.role) && (
           <a
@@ -549,30 +575,31 @@ function ScenarioCard({ row }: { row: BranchDetail }) {
             href={possible ? forkUrl(row.kind, row.id) : forkUrl(row.kind, row.source, row.event)}
           >
             <GitFork size={14} />
-            {possible ? '从此分支继续' : '从原快照重试'}
+            {possible ? tr('Branch from here') : tr('Retry from original snapshot')}
           </a>
         )}
         {row.kind === 'session' && canSubmit(me.role) && (
           <a className="btn compact" href={'#lab/sessions/branch/' + row.id}>
             <FlaskConical size={14} />
-            转为评估用例
+            {tr('Create evaluation case')}
           </a>
         )}
       </div>
       <div className="sl-fingerprint">
-        配置指纹 <code>{row.fingerprint}</code>
-        <CopyButton value={row.fingerprint} label="复制配置指纹" />
+        {tr('Configuration fingerprint ')}
+        <code>{row.fingerprint}</code>
+        <CopyButton value={row.fingerprint} label={tr('Copy configuration fingerprint')} />
       </div>
       <details>
-        <summary>查看固定的实验配置</summary>
-        <Json value={config} label="实验配置" />
+        <summary>{tr('View pinned configuration')}</summary>
+        <Json value={config} label={tr('Experiment setup')} />
       </details>
       <button
         className="text-button"
         onClick={() => exportJson('scenario-' + row.id, { ...form, event: row.event })}
       >
         <Download size={14} />
-        导出 CLI 场景
+        {tr('Export CLI scenario')}
       </button>
     </section>
   )
@@ -597,23 +624,25 @@ function Report({ ids }: { ids: string[] }) {
       <div className="section-toolbar sl-top">
         <a href="#simulation" className="text-button muted">
           <ArrowLeft size={14} />
-          全部实验
+          {tr('All experiments')}
         </a>
-        <h2>{multiple ? '分支对比' : '分支报告'}</h2>
+        <h2>{multiple ? tr('Compare branches') : tr('Branch report')}</h2>
         <span className="spacer" />
         <button className="btn compact" onClick={() => exportJson('simulation-' + first.id, rows)}>
           <Download size={14} />
-          导出报告
+          {tr('Export report')}
         </button>
         <a className="btn compact" href={first.kind === 'session' ? '#lab/sessions' : '#lab'}>
           <FlaskConical size={14} />
-          {first.kind === 'session' ? '会话回归' : '版本评估'}
+          {first.kind === 'session' ? tr('Session regression') : tr('regression')}
         </a>
       </div>
       {multiple && (
         <Callout tone={same ? 'success' : 'warn'}>
-          {same ? '已核对输入摘要。各分支共享相同原始输入和记录事实。' : '输入摘要不同，请先核对来源与快照。'}{' '}
-          表格高亮显示不同项，总耗时包含调度和重试。
+          {same
+            ? tr('Input digests match. All branches share the original inputs and recorded facts.')
+            : tr('Input digests differ. Check sources and snapshots first.')}{' '}
+          {tr('Differences are highlighted. Total time includes scheduling and retries.')}
         </Callout>
       )}
       {multiple && rows.every((row) => row.kind === 'session' && row.finished_at) && (
@@ -625,21 +654,29 @@ function Report({ ids }: { ids: string[] }) {
           <header className="panel-head wrap">
             <h2>
               <GitCompareArrows size={17} />
-              {multiple ? '结果差异' : '执行结果'}
+              {multiple ? tr('Outcome differences') : tr('Outcome')}
             </h2>
             <span className="spacer" />
             <span className="badge green">
               <ShieldCheck size={13} />
-              业务写入 0
+              {tr('0 business writes')}
             </span>
           </header>
           <CompareTable rows={rows} />
         </section>
       </div>
       <Callout>
-        “需审批”表示实际执行需要独立授权。实验只核验模拟回执，不会批准原任务，也不会改变账本或库存。
+        {tr(
+          'Approval required means live execution would need an independent reviewer. This experiment only checks simulated receipts. It cannot approve the source task or change the ledger or inventory.',
+        )}
       </Callout>
-      {common && <BranchList active={multiple ? undefined : first.id} root={first.root} heading="同源分支" />}
+      {common && (
+        <BranchList
+          active={multiple ? undefined : first.id}
+          root={first.root}
+          heading={tr('Related branches')}
+        />
+      )}
     </>
   )
 }
@@ -663,12 +700,16 @@ export default function Lab() {
         <div className="section-toolbar">
           <a className="text-button muted" href="#simulation">
             <ArrowLeft size={15} />
-            全部实验
+            {tr('All experiments')}
           </a>
-          <h2>新建实验</h2>
+          <h2>{tr('New experiment')}</h2>
         </div>
         <RecordingPicker fork />
-        <Callout>选择已产生订单快照或只读观察的记录。没有可用快照时，可先查看它的历史事件。</Callout>
+        <Callout>
+          {tr(
+            'Choose a record with an order snapshot or read result. You can still inspect history without a snapshot.',
+          )}
+        </Callout>
       </>
     )
   if (ids.every(validId)) {
@@ -682,7 +723,8 @@ export default function Lab() {
   }
   return (
     <Callout tone="warn">
-      链接无效或当前身份不允许此操作。<a href="#simulation">返回实验室</a>
+      {tr('Invalid link or insufficient permission for this action.')}
+      <a href="#simulation">{tr('Back to lab')}</a>
     </Callout>
   )
 }

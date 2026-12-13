@@ -1,3 +1,4 @@
+import { tr, phrase } from './i18n'
 import { useState } from 'react'
 import { Gauge } from 'lucide-react'
 import { limitsFor, money } from './format'
@@ -26,7 +27,13 @@ export function PolicyLimits({ current, draft }: { current: Policy; draft?: Poli
       return (
         <div className="limit-line">
           <b>{name}</b>
-          <span>{!limit ? '未授权' : limit.readOnly ? '只读 · 不允许退款' : '硬上限为零 · 不允许退款'}</span>
+          <span>
+            {!limit
+              ? tr('Not authorized')
+              : limit.readOnly
+                ? tr('Read only · No refunds')
+                : tr('Hard limit is zero · No refunds')}
+          </span>
         </div>
       )
     const { auto, hard } = limit
@@ -39,15 +46,18 @@ export function PolicyLimits({ current, draft }: { current: Policy; draft?: Poli
             <span style={{ width: ((hard - auto) / max) * 100 + '%' }} />
           </div>
           <div className="limit-key">
-            <span>{auto ? '自动 ≤ ' + money(auto, true) : '不自动退款'}</span>
+            <span>{auto ? tr('Auto ≤ ') + money(auto, true) : tr('No automatic refunds')}</span>
             {auto < hard && (
               <span>
                 {auto > 0
-                  ? `超 ${money(auto, true)} 至 ${money(hard, true)} 需审批`
-                  : `审批 ≤ ${money(hard, true)}`}
+                  ? phrase('Review above {0} through {1}', money(auto, true), money(hard, true))
+                  : phrase('Review ≤ {0}', money(hard, true))}
               </span>
             )}
-            <span>拦截 &gt; {money(hard, true)}</span>
+            <span>
+              {tr('Block > ')}
+              {money(hard, true)}
+            </span>
           </div>
         </div>
       </div>
@@ -57,15 +67,16 @@ export function PolicyLimits({ current, draft }: { current: Policy; draft?: Poli
     <section className="panel policy-limits">
       <div>
         <h3>
-          <Gauge size={16} /> 单笔订单累计额度
+          <Gauge size={16} />
+          {tr(' cumulative order limit')}
         </h3>
         <select
           className="compact-select"
-          aria-label="查看额度范围"
+          aria-label={tr('Inspect thresholds')}
           value={agent}
           onChange={(e) => choose(e.target.value)}
         >
-          <option value="">工作区上限</option>
+          <option value="">{tr('Workspace limit')}</option>
           {agents.map((n) => (
             <option key={n} value={n}>
               {n}
@@ -74,9 +85,9 @@ export function PolicyLimits({ current, draft }: { current: Policy; draft?: Poli
         </select>
       </div>
       <div aria-live="polite">
-        {band('已保存', active)}
-        {different && band('草稿', next)}
-        {!draft && <small>修正草稿后可对照额度变化。</small>}
+        {band(tr('Saved'), active)}
+        {different && band(tr('Draft'), next)}
+        {!draft && <small>{tr('Fix the draft to compare limits.')}</small>}
       </div>
     </section>
   )

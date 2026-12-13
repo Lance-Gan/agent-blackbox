@@ -1,3 +1,4 @@
+import { phrase, tr } from '../i18n'
 import { useState } from 'react'
 import { ArrowLeft, CheckCircle2, FileDown, Fingerprint, LockKeyhole, Play, ScanSearch } from 'lucide-react'
 import type { BenchmarkPreview, BenchmarkReport } from '../../../sdk/typescript/src/benchmarks'
@@ -44,7 +45,7 @@ export function Confirm({
   }
   return (
     <Modal
-      title="核对共同输入"
+      title={tr('Verify shared inputs')}
       subtitle={plan.route.baseline + ' → ' + plan.route.candidate}
       size="wide"
       onClose={() => {
@@ -54,50 +55,65 @@ export function Confirm({
       <div className="modal-content dc-confirm">
         {remote ? (
           <Callout tone="warn">
-            将向已配置的模型服务提交最多 {plan.model_requests}{' '}
-            次请求，可能产生费用。请检查每一题的业务数据与授权。费用门槛在预测结束后判定。
+            {tr('The configured model services will receive up to ')}
+            {plan.model_requests}{' '}
+            {tr(
+              ' requests. Charges may apply. Check the data and permissions for every sample. Cost limits are evaluated after predictions.',
+            )}
           </Callout>
         ) : (
           <Callout>
-            <b>本地执行</b> · 0 次外部请求。仅比较工具选择，不创建审批，不调用业务工具。
+            <b>{tr('Local run')}</b>
+            {tr(
+              ' · Zero external requests. This compares choices without creating approvals or invoking business tools.',
+            )}
           </Callout>
         )}
         <Coverage rows={rows} />
         <div className="dc-confirm-nav">
           <label>
-            核对节点
+            {tr('Review node')}
             <select value={i} onChange={(e) => select(Number(e.target.value))}>
               {plan.samples.map((p, k) => (
                 <option key={p.event.hash} value={k}>
-                  第 {k + 1} 题 · #{p.event.sequence} · {pickName(p.target)}
+                  {phrase('Sample {0} · #', k + 1)}
+                  {p.event.sequence} · {pickName(p.target)}
                 </option>
               ))}
             </select>
           </label>
           <span className="spacer" />
           <span>
-            {point.observed.length} 个已知结果 · {point.options.length} 项候选
+            {point.observed.length}
+            {tr(' known results · ')}
+            {point.options.length}
+            {tr(' options')}
           </span>
         </div>
         <div className="dc-context">
           <h3>
             <ScanSearch size={16} />
-            选择前可见的内容
+            {tr('Visible before the choice')}
           </h3>
-          <p>两个版本收到相同的目标、候选参数与已读取的结果。原始选择和评估标签不在题面中。</p>
+          <p>
+            {tr(
+              'Both versions receive the same target, candidate arguments and prior results. The original choice and scoring labels are withheld.',
+            )}
+          </p>
           <Json
-            label={'节点 #' + point.event.sequence + ' · 共同上下文'}
+            label={tr('Node #') + point.event.sequence + tr(' · Shared context')}
             value={JSON.parse(String(body.input))}
           />
           <details>
-            <summary>完整函数契约与请求体 · 仅模型 ID 分别填入</summary>
-            <Json value={body} label="请求模板" />
+            <summary>{tr('Full function contract and payload · Only the model ID varies')}</summary>
+            <Json value={body} label={tr('Request template')} />
           </details>
         </div>
         <div className="dc-hash">
           <Fingerprint size={15} />
-          预览指纹<code>{plan.preview_hash}</code>
-          <CopyButton value={plan.preview_hash} label="复制预览指纹" />
+          {tr('Preview fingerprint')}
+          <code>{plan.preview_hash}</code>
+          <CopyButton value={plan.preview_hash} label={tr('Copy preview fingerprint')} />
         </div>
         {remote && (
           <label className="dc-agree">
@@ -107,24 +123,24 @@ export function Confirm({
               disabled={busy}
               onChange={(e) => set(e.target.checked)}
             />
-            我已核对全部题面并获授权将这些数据发送给两个远程模型
+            {tr('I reviewed every sample and have permission to send this data to both remote models.')}
           </label>
         )}
-        {board.policy.suspended && <Callout tone="warn">工作区已暂停执行。</Callout>}
+        {board.policy.suspended && <Callout tone="warn">{tr('Execution paused.')}</Callout>}
         {error != null && <ErrorNote error={error} />}
       </div>
       <footer className="modal-actions dc-footer">
         <button className="btn" disabled={busy} onClick={close}>
           <ArrowLeft size={15} />
-          返回编辑
+          {tr('Back to edit')}
         </button>
         <button className="btn" onClick={() => exportJson('decisions', plan.spec)}>
           <FileDown size={15} />
-          导出题目
+          {tr('Export samples')}
         </button>
         <button className="btn primary" disabled={busy || !allowed} onClick={launch}>
           {remote ? <LockKeyhole size={15} /> : busy ? <CheckCircle2 size={15} /> : <Play size={15} />}
-          {busy ? '正在提交' : remote ? '确认远程预测' : '开始本地对照'}
+          {busy ? tr('Submitting') : remote ? tr('Confirm remote predictions') : tr('Run local comparison')}
         </button>
       </footer>
     </Modal>

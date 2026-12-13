@@ -1,3 +1,4 @@
+import { counted, tr, phrase } from '../i18n'
 import { TraceGraph } from '../monitoring/TraceGraph'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -99,13 +100,14 @@ function Controls({
     <div className="tm-controls">
       <div className="tm-scale">
         <span>
-          按事件顺序 <b>#{entry.sequence}</b>
+          {tr('By event order ')}
+          <b>#{entry.sequence}</b>
         </span>
         <span className="spacer" />
-        <span className="read">执行</span>
-        <span className="review">审核</span>
-        <span className="stop">异常或停止</span>
-        <span className="verified">完成或恢复</span>
+        <span className="read">{tr('Execution')}</span>
+        <span className="review">{tr('Review')}</span>
+        <span className="stop">{tr('Error or stop')}</span>
+        <span className="verified">{tr('Completion or recovery')}</span>
       </div>
       <div className="tm-rail">
         <div className="tm-ticks" aria-hidden>
@@ -118,8 +120,8 @@ function Controls({
         </div>
         <input
           type="range"
-          aria-label="历史事件位置"
-          aria-valuetext={`第 ${index + 1} 项，共 ${trace.length} 项，${eventTitle(entry)}`}
+          aria-label={tr('Event position')}
+          aria-valuetext={phrase('Event {0} of {1}, {2}', index + 1, trace.length, eventTitle(entry))}
           min={0}
           max={trace.length - 1}
           value={index}
@@ -130,16 +132,25 @@ function Controls({
       <div className="tm-player">
         <button
           className="icon-button"
-          aria-label="上一步"
+          aria-label={tr('Previous step')}
           disabled={index === 0}
           onClick={() => seek(index - 1)}
         >
           <SkipBack size={16} />
         </button>
-        <button className="tm-play" aria-label={playing ? '暂停回放' : '播放回放'} onClick={toggle}>
+        <button
+          className="tm-play"
+          aria-label={playing ? tr('Pause replay') : tr('Play replay')}
+          onClick={toggle}
+        >
           {playing ? <Pause size={15} /> : last ? <RotateCcw size={16} /> : <Play size={15} />}
         </button>
-        <button className="icon-button" aria-label="下一步" disabled={last} onClick={() => seek(index + 1)}>
+        <button
+          className="icon-button"
+          aria-label={tr('Next step')}
+          disabled={last}
+          onClick={() => seek(index + 1)}
+        >
           <SkipForward size={16} />
         </button>
         <span className="tm-counter">
@@ -152,12 +163,16 @@ function Controls({
         {first >= 0 && (
           <button className="tm-jump" onClick={() => seek(next >= 0 ? next : first)}>
             <CircleAlert size={14} />
-            {next >= 0 ? '下个故障或恢复点' : '首个故障或恢复点'}
+            {next >= 0 ? tr('Next failure or recovery') : tr('First failure or recovery')}
           </button>
         )}
         <label className="tm-speed">
           <FastForward size={14} />
-          <select aria-label="回放速度" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+          <select
+            aria-label={tr('Playback speed')}
+            value={speed}
+            onChange={(e) => setSpeed(Number(e.target.value))}
+          >
             {[0.5, 1, 2, 4].map((v) => (
               <option key={v} value={v}>
                 {v}×
@@ -227,17 +242,22 @@ function Timeline({
     <div className="tm-list">
       <header>
         <ListTree size={15} />
-        <b>事件序列</b>
+        <b>{tr('Event sequence')}</b>
         <span>{trace.length}</span>
         <span className="spacer" />
-        {issues > 0 && <small>{issues} 个异常与恢复点</small>}
+        {issues > 0 && (
+          <small>
+            {issues}
+            {tr(' failures and recoveries')}
+          </small>
+        )}
       </header>
       <div className="tm-find">
         <Search size={14} />
         <input
           ref={field}
-          aria-label="查找历史事件"
-          placeholder="事件名称、类型或 #序号"
+          aria-label={tr('Find historical events')}
+          placeholder={tr('Name, type or #number')}
           value={text}
           onFocus={pause}
           onChange={(e) => {
@@ -262,34 +282,34 @@ function Timeline({
               {matches.length
                 ? hits.has(index)
                   ? matches.indexOf(index) + 1 + ' / ' + matches.length
-                  : matches.length + ' 项'
-                : '无匹配'}
+                  : counted(matches.length, ' items')
+                : tr('No matches')}
             </span>
             <button
               disabled={!matches.length}
               onClick={() => move(true)}
-              aria-label="上个匹配事件"
-              title="上个匹配事件 (Shift + Enter)"
+              aria-label={tr('Previous match')}
+              title={tr('Previous match (Shift + Enter)')}
             >
               <ChevronUp size={15} />
             </button>
             <button
               disabled={!matches.length}
               onClick={() => move(false)}
-              aria-label="下个匹配事件"
-              title="下个匹配事件 (Enter)"
+              aria-label={tr('Next match')}
+              title={tr('Next match (Enter)')}
             >
               <ChevronDown size={15} />
             </button>
           </>
         )}
         {text && (
-          <button aria-label="清空事件查找" title="清空 (Esc)" onClick={clear}>
+          <button aria-label={tr('Clear event search')} title={tr('Clear (Esc)')} onClick={clear}>
             <X size={14} />
           </button>
         )}
       </div>
-      <div ref={items} className="timeline" role="group" aria-label="选择历史事件">
+      <div ref={items} className="timeline" role="group" aria-label={tr('Select past event')}>
         {trace.map((item, i) => (
           <button
             key={item.sequence}
@@ -326,44 +346,47 @@ function Detail({
       <header>
         <div>
           <span className="eyebrow">
-            事件 #{event.sequence} · {event.actor}
+            {tr('Event #')}
+            {event.sequence} · {event.actor}
           </span>
           <h3>{eventTitle(event)}</h3>
         </div>
         <span className="spacer" />
-        <div className="segmented" role="group" aria-label="时间点详情">
+        <div className="segmented" role="group" aria-label={tr('Point in time')}>
           <button aria-pressed={tab === 'changes'} onClick={() => select('changes')}>
-            状态变化
+            {tr('State changes')}
           </button>
           <button aria-pressed={tab === 'event'} onClick={() => select('event')}>
-            <Braces size={13} /> 事件
+            <Braces size={13} />
+            {tr(' Events')}
           </button>
           <button aria-pressed={tab === 'proof'} onClick={() => select('proof')}>
-            <Fingerprint size={13} /> 证据
+            <Fingerprint size={13} />
+            {tr(' Evidence')}
           </button>
         </div>
       </header>
       {tab === 'event' ? (
-        <Json label="当时的事件数据" value={event.data} />
+        <Json label={tr('Event data at this point')} value={event.data} />
       ) : tab === 'proof' ? (
         <div className="tm-proof">
           <span>
             {clock(event.at, true)} · {event.tenant} · {event.kind}
           </span>
           <div>
-            <b>事件哈希</b>
+            <b>{tr('Event hash')}</b>
             <code>{event.hash}</code>
-            <CopyButton value={event.hash} label="复制事件哈希" />
+            <CopyButton value={event.hash} label={tr('Copy event hash')} />
           </div>
           <div>
-            <b>链上前一项</b>
+            <b>{tr('Previous link')}</b>
             <code>{event.previous_hash}</code>
-            <CopyButton value={event.previous_hash} label="复制前序哈希" />
+            <CopyButton value={event.previous_hash} label={tr('Copy previous hash')} />
           </div>
           <small>
-            事件按租户全局编号，同一次任务的序号可以不连续。
+            {tr('Event numbers are tenant-wide. Events from this task may skip numbers.')}
             <a className="text-button" href={auditUrl(event)}>
-              在审计日志核对
+              {tr('Check in audit log')}
               <ArrowRight size={13} />
             </a>
           </small>
@@ -371,10 +394,13 @@ function Detail({
       ) : (
         <div className="tm-diff">
           <div className="tm-diff-head">
-            <span>字段</span>
-            <span>{previous ? '上一事件 #' + previous.sequence : '任务开始前'}</span>
+            <span>{tr('Field')}</span>
+            <span>{previous ? tr('Previous event #') + previous.sequence : tr('Before run')}</span>
             <span />
-            <span>当前 · {clock(event.at)}</span>
+            <span>
+              {tr('Current · ')}
+              {clock(event.at)}
+            </span>
           </div>
           {delta.length ? (
             delta.map((change) => (
@@ -386,7 +412,7 @@ function Detail({
               </div>
             ))
           ) : (
-            <p>主要状态字段未变化，可查看此时写入的事件数据。</p>
+            <p>{tr('Key state fields did not change. Inspect the event data recorded at this point.')}</p>
           )}
         </div>
       )}
@@ -401,7 +427,7 @@ function SessionCanvas({ row }: { row: AgentSession }) {
     <>
       <ToolGraph row={row} selected={focus} onSelect={select} />
       {tool && (
-        <Modal title="此时的工具状态" onClose={() => select('')} size="wide">
+        <Modal title={tr('Tool state at this point')} onClose={() => select('')} size="wide">
           <div className="modal-content">
             <ToolPanel row={row} selected={tool} />
           </div>
@@ -443,9 +469,9 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
   if (!event)
     return (
       <Callout tone="warn">
-        当前链接的序号或哈希与历史记录不匹配。
+        {tr('Sequence or hash in the link differs from history.')}
         <a className="text-button" href={atUrl(kind, row.id)}>
-          从头查看
+          {tr('Start from beginning')}
         </a>
       </Callout>
     )
@@ -473,7 +499,7 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
       <div className="section-toolbar tm-toolbar">
         <a href="#time" className="text-button muted">
           <ArrowLeft size={15} />
-          历史记录
+          {tr('History')}
         </a>
         <a href={sourceUrl(kind, row.id)} className="tm-title">
           {caption}
@@ -488,8 +514,8 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
         <span className="spacer" />
         <span className="tm-copy">
           <Link2 size={14} />
-          <span>时间点链接</span>
-          <CopyButton value={share} label="复制时间点链接" />
+          <span>{tr('Replay link')}</span>
+          <CopyButton value={share} label={tr('Copy replay link')} />
         </span>
         <button
           className="btn compact"
@@ -503,7 +529,7 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
           }}
         >
           <Download size={14} />
-          导出此时记录
+          {tr('Export this point')}
         </button>
         {source.kind === 'order' && (
           <span onClickCapture={paused}>
@@ -515,9 +541,9 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
         <header className="panel-head wrap">
           <h2>
             <History size={18} />
-            时间回放
+            {tr('Time Machine')}
           </h2>
-          <span className="badge gray history-label">只读历史</span>
+          <span className="badge gray history-label">{tr('Read-only history')}</span>
           {'intent' in frame ? <StatusPill status={frame.status} /> : <SessionBadge status={frame.status} />}
           <span className="spacer" />
           {source.kind === 'order' && mayCreate && (
@@ -530,13 +556,13 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
               }}
             >
               <FlaskConical size={15} />
-              沙箱复测
+              {tr('Sandbox retest')}
             </button>
           )}
           {source.kind === 'session' && mayCreate && event.kind === 'runtime.proposed' && (
             <a className="btn compact" href={'#lab/decisions/new/' + row.id + pinQuery(event)}>
               <GitBranch size={15} />
-              对比这次选择
+              {tr('Compare this choice')}
             </a>
           )}
           {source.kind === 'session' && mayCreate && (
@@ -548,20 +574,24 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
               }}
             >
               <FlaskConical size={15} />
-              创建评估集
+              {tr('Create evaluation suite')}
             </button>
           )}
           {mayCreate && (
             <button
               className="btn compact primary"
-              title={anchor ? '从事件 #' + anchor.sequence + ' 创建沙箱分支' : '等待一个可复用的历史读取结果'}
+              title={
+                anchor
+                  ? tr('From event #') + anchor.sequence + tr(' create a sandbox branch')
+                  : tr('Waiting for a reusable recorded read')
+              }
               disabled={!anchor}
               onClick={() => {
                 if (anchor) location.hash = forkUrl(kind, row.id, anchor)
               }}
             >
               <GitFork size={15} />
-              创建模拟分支
+              {tr('Create branch')}
             </button>
           )}
         </header>
@@ -575,10 +605,10 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
             <div className="tm-anchor">
               <ShieldCheck size={14} />
               {anchor
-                ? (point ? '订单快照 v' + point.snapshot.version : '已记录只读结果') +
-                  ' · 分支起点 #' +
+                ? (point ? tr('Order snapshot v') + point.snapshot.version : tr('Read result recorded')) +
+                  tr(' · Branch point #') +
                   anchor.sequence
-                : '尚无可复用快照'}
+                : tr('No reusable snapshot yet')}
               <span className="spacer" />
               <span>{clock(event.at, true)}</span>
             </div>
@@ -589,9 +619,11 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
       <div className="tm-footnote">
         <FileClock size={15} />
         <span>
-          当前画面只使用所选时刻及以前的事件，播放按事件顺序等间隔推进。
+          {tr(
+            'This view includes only events up to the selected point. Playback advances in event order at equal intervals.',
+          )}
           <a className="text-button" href={sourceUrl(kind, row.id)}>
-            返回实时详情
+            {tr('Back to live details')}
           </a>
         </span>
       </div>
@@ -617,7 +649,7 @@ function Loaded({ kind, id, onPrepare }: { kind: BranchKind; id: string; onPrepa
       />
     )
   if (!row.data || !log.data) return <Loading />
-  if (!log.data.length) return <Empty title="还没有可回放的事件" />
+  if (!log.data.length) return <Empty title={tr('No events to replay')} />
   const source: Source = kind === 'order' ? { kind, row: order.data! } : { kind, row: agent.data! }
   return <Player source={source} trace={log.data} onPrepare={onPrepare} />
 }
@@ -631,7 +663,8 @@ export default function Machine({ onPrepare }: { onPrepare: LabelCase }) {
   if (!validId(id) || (kind !== 'order' && kind !== 'session'))
     return (
       <Callout tone="warn">
-        时间点链接无效。<a href="#time">返回历史记录</a>
+        {tr('Invalid replay link.')}
+        <a href="#time">{tr('Back to history')}</a>
       </Callout>
     )
   return <Loaded kind={kind} id={id} onPrepare={onPrepare} />

@@ -1,3 +1,5 @@
+import { stockLabel, toolDescription } from '../i18n/native'
+import { counted, tr } from '../i18n'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { PlanView, type LaunchPlan } from './PlanView'
 import { ArrowRight, ChevronRight, ScanLine, SlidersHorizontal, ShieldCheck, Workflow } from 'lucide-react'
@@ -31,23 +33,25 @@ export default function Launch(props: LaunchProps) {
   }, [review])
   return (
     <Modal
-      title={review ? '执行预检' : '发起 Agent 会话'}
+      title={review ? tr('Execution preflight') : tr('Start agent session')}
       subtitle={
         review
-          ? '仅解析授权与工具依赖，未调用工具或模型，未创建会话。'
-          : '明确目标、输入和预算。每一步都由运行时校验授权。'
+          ? tr(
+              'Only grants and dependencies were resolved. No tools or models ran and no session was created.',
+            )
+          : tr('Define the target, inputs and budget. The runtime checks grants at every step.')
       }
       onClose={props.close}
       size="wide"
     >
       <div ref={formRef} hidden={!!review}>
         <div className="modal-content launch-switch">
-          <div className="segmented task-mode" role="group" aria-label="任务类型">
+          <div className="segmented task-mode" role="group" aria-label={tr('Task type')}>
             <button type="button" aria-pressed="false" onClick={create}>
-              订单与退款
+              {tr('Orders & refunds')}
             </button>
             <button type="button" aria-pressed="true">
-              多步 Agent 会话
+              {tr('Multistep agent session')}
             </button>
           </div>
           {catalog.error ? <ErrorNote error={catalog.error} /> : !catalog.data ? <Loading /> : null}
@@ -85,7 +89,7 @@ function SelectAgent({
     <div className="session-builder">
       <div className="form-row">
         <label>
-          运行身份
+          {tr('Execution identity')}
           <select
             value={name ?? ''}
             onChange={(event) => {
@@ -93,7 +97,7 @@ function SelectAgent({
               setWant(undefined)
             }}
           >
-            {!profile && <option value="">请选择 Agent</option>}
+            {!profile && <option value="">{tr('Select an agent')}</option>}
             {active.map((p) => (
               <option value={p.agent} key={p.agent}>
                 {p.agent}
@@ -102,11 +106,11 @@ function SelectAgent({
           </select>
         </label>
         <label>
-          目标工具
+          {tr('Target tool')}
           <select value={target?.name ?? ''} onChange={(event) => setWant(event.target.value)}>
             {options.map((m) => (
               <option key={m.name} value={m.name}>
-                {title(m.name)} · {m.effect === 'write' ? '需审批' : '只读'}
+                {title(m.name)} · {m.effect === 'write' ? tr('Approval required') : tr('Read only')}
               </option>
             ))}
           </select>
@@ -119,9 +123,13 @@ function SelectAgent({
         />
       ) : (
         <div className="modal-content">
-          <Callout>当前没有可用授权。管理员可在工具中心创建 Agent 并授予所需工具。</Callout>
+          <Callout>
+            {tr(
+              'No grant is available. An administrator can register the agent and grant tools in the catalog.',
+            )}
+          </Callout>
           <a className="btn" href="#tools?tab=agents" onClick={close}>
-            打开授权管理
+            {tr('Manage agent grants')}
           </a>
         </div>
       )}
@@ -144,7 +152,7 @@ function InputPort({
   value: string
   onChange: (v: string) => void
 }) {
-  const label = native ? (fields[name] ?? name) : name
+  const label = native ? (fields()[name] ?? name) : name
   const choices = port.kind === 'boolean' ? ['true', 'false'] : port.choices
   return (
     <label>
@@ -153,7 +161,9 @@ function InputPort({
         <select required value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
           {stock.map((item) => (
             <option key={item.sku} value={item.sku}>
-              {item.sku} · {item.name} · 可用 {item.available}
+              {item.sku} · {stockLabel(item)}
+              {tr(' · Available ')}
+              {item.available}
             </option>
           ))}
         </select>
@@ -162,11 +172,11 @@ function InputPort({
           {choices.map((item) => (
             <option key={item} value={item}>
               {native && name === 'region'
-                ? (areas[item] ?? item)
+                ? (areas()[item] ?? item)
                 : port.kind === 'boolean'
                   ? item === 'true'
-                    ? '是'
-                    : '否'
+                    ? tr('Yes')
+                    : tr('No')
                   : item}
             </option>
           ))}
@@ -205,7 +215,9 @@ function RequestForm({
   const { grant } = profile
   const [values, setValues] = useState<Record<string, string>>({})
   const [objective, setObjective] = useState(
-    target.name === 'inventory.reserve' ? '核对库存与配送成本，确认后为客户预留商品。' : target.description,
+    target.name === 'inventory.reserve'
+      ? tr('Check stock and shipping costs, then reserve the item after confirmation.')
+      : toolDescription(target),
   )
   const [model, setModel] = useState<Controller>('local-v2')
   const [steps, setSteps] = useState(String(grant.max_steps))
@@ -270,7 +282,7 @@ function RequestForm({
       const row = await request<AgentSession>(sessions, 'POST', body, key)
       close()
       location.hash = 'agents/' + row.id
-      notify('会话已创建')
+      notify(tr('Session created'))
       void refresh()
     })
   }
@@ -285,10 +297,12 @@ function RequestForm({
         <div className="launch-graph">
           <header>
             <Workflow size={16} />
-            <b>工具依赖</b>
+            <b>{tr('Tool dependencies')}</b>
             <span className="spacer" />
             <small>
-              {required.tools.length} 个必需工具 · {required.units} 单位
+              {required.tools.length}
+              {tr(' required tools · ')}
+              {counted(required.units, ' units')}
             </small>
           </header>
           <div>
@@ -307,15 +321,19 @@ function RequestForm({
             <p>
               <ShieldCheck size={14} />
               {target.driver === 'https-action' ? (
-                '外部记录变更 · 独立审批后按原版本写入'
+                tr('External update · Independent review and version check')
               ) : (
-                <>预留上限 {grant.max_reservation} 件 · 写入前需要独立审批</>
+                <>
+                  {tr('Reservation limit ')}
+                  {grant.max_reservation}
+                  {tr(' pcs · Independent review before writing')}
+                </>
               )}
             </p>
           )}
         </div>
         <label>
-          任务目标
+          {tr('Objective')}
           <textarea
             required
             maxLength={500}
@@ -336,11 +354,11 @@ function RequestForm({
             />
           ))}
           <label>
-            规划方式
+            {tr('Planner mix')}
             <select value={model} onChange={(e) => setModel(e.target.value as Controller)}>
               {models.map((m) => (
                 <option key={m} value={m}>
-                  {controllers[m]}
+                  {controllers()[m]}
                   {m === 'remote' ? ' · ' + catalog.remote_model : ''}
                 </option>
               ))}
@@ -348,22 +366,31 @@ function RequestForm({
           </label>
         </div>
         {model === 'sdk' && (
-          <Callout>会话会等待原控制器逐轮提议。此页面发起时可在会话详情手动选择候选工具。</Callout>
+          <Callout>
+            {tr(
+              'The original controller proposes one step at a time. For console sessions, choose candidates manually in session details.',
+            )}
+          </Callout>
         )}
         {model === 'remote' && (
-          <Callout tone="warn">任务目标、上下文和工具结果将发送到部署方指定的模型服务。</Callout>
+          <Callout tone="warn">
+            {tr('The objective, context and tool results will be sent to the configured model provider.')}
+          </Callout>
         )}
         <details className="advanced-ports">
           <summary>
             <SlidersHorizontal size={15} />
-            执行限制与可选观察{' '}
+            {tr('Execution limits & optional reads')}{' '}
             <small>
-              {steps} 步 · {units} 单位 · {timeout} 秒
+              {counted(steps, ' steps · ')}
+              {counted(units, ' units · ')}
+              {timeout}
+              {tr(' s')}
             </small>
           </summary>
           <div className="form-row">
             <label>
-              最大步数
+              {tr('Step limit')}
               <input
                 type="number"
                 value={steps}
@@ -374,7 +401,7 @@ function RequestForm({
               />
             </label>
             <label>
-              执行单位上限
+              {tr('Unit limit')}
               <input
                 type="number"
                 value={units}
@@ -385,7 +412,7 @@ function RequestForm({
               />
             </label>
             <label>
-              有效期（秒）
+              {tr('Lifetime (seconds)')}
               <input
                 type="number"
                 value={timeout}
@@ -398,7 +425,7 @@ function RequestForm({
           </div>
           {!!extraOptions.length && (
             <fieldset className="observations">
-              <legend>可选的只读观察</legend>
+              <legend>{tr('Optional read-only observations')}</legend>
               {extraOptions.map((m) => (
                 <label key={m.name}>
                   <input
@@ -418,14 +445,16 @@ function RequestForm({
           )}
         </details>
         {over && (
-          <Callout tone="warn">预算不足以完成目标。继续提交可验证平台在预算耗尽时的拦截行为。</Callout>
+          <Callout tone="warn">
+            {tr('Budget too low to finish. Continue to test how the runtime blocks execution at the limit.')}
+          </Callout>
         )}
         {!plan.valid && <Callout tone="danger">{plan.reason}</Callout>}
         {error != null && <ErrorNote error={error} />}
       </div>
       <footer className="modal-actions rt-launch-actions">
         <button type="button" className="btn" onClick={close}>
-          取消
+          {tr('Cancel')}
         </button>
         <button
           type="submit"
@@ -433,7 +462,8 @@ function RequestForm({
           className="btn"
           disabled={!objective.trim() || !plan.valid || busy || board.policy.suspended}
         >
-          <ScanLine size={15} /> 预检与接入
+          <ScanLine size={15} />
+          {tr(' Preflight & integration')}
         </button>
         <button
           type="submit"
@@ -441,7 +471,7 @@ function RequestForm({
           className="btn primary"
           disabled={!objective.trim() || !plan.valid || busy || board.policy.suspended}
         >
-          开始执行
+          {tr('Start execution')}
           <ArrowRight size={15} />
         </button>
       </footer>

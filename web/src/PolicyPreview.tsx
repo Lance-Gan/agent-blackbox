@@ -1,3 +1,4 @@
+import { counted, byLocale, tr } from './i18n'
 import { useEffect, useState } from 'react'
 import { ArrowRight, Download, History, ShieldCheck, ArrowUpRight } from 'lucide-react'
 import { request } from './api'
@@ -7,26 +8,32 @@ import { scopeLabel } from './grants'
 import { Callout, CopyButton, ErrorNote, Fields, Loading, Modal, exportJson } from './ui'
 import type { ImpactFinding, Policy, PolicyChange, PolicyImpact } from './types'
 
-const dimensions = {
-  execution: '执行开关',
-  without_reference: '无业务号退款',
-  approval_seconds: '审批有效期',
-  auto_cents: '自动退款上限',
-  hard_cents: '退款硬上限',
-  budget_cents: '24 小时预算',
-  access: '工具权限',
-}
+const dimensions = byLocale(() => ({
+  execution: tr('Execution switch'),
+  without_reference: tr('Refunds without a reference'),
+  approval_seconds: tr('Approval lifetime'),
+  auto_cents: tr('Automatic refund limit'),
+  hard_cents: tr('Refund hard limit'),
+  budget_cents: tr('24h budget'),
+  access: tr('Tool permissions'),
+}))
 function display(field: PolicyChange['field'], value: PolicyChange['before']) {
-  if (value === null) return '无限额'
-  if (typeof value === 'string') return { none: '无权限', lookup: '仅查询', refund: '查询与退款' }[value]
-  if (field === 'without_reference') return value ? '允许' : '禁止'
-  if (field === 'execution') return value ? '运行中' : '已暂停'
-  if (field === 'approval_seconds') return value + ' 秒'
+  if (value === null) return tr('No limit')
+  if (typeof value === 'string')
+    return { none: tr('No access'), lookup: tr('Lookup only'), refund: tr('Lookup & refund') }[value]
+  if (field === 'without_reference') return value ? tr('Allow') : tr('Prohibited')
+  if (field === 'execution') return value ? tr('Enabled') : tr('Paused')
+  if (field === 'approval_seconds') return value + tr(' s')
   return money(value, true)
 }
-const effects = { relaxed: '放宽', tightened: '收紧', unchanged: '不变', unknown: '缺少证据' }
+const effects = byLocale(() => ({
+  relaxed: tr('Broader'),
+  tightened: tr('Tighter'),
+  unchanged: tr('Unchanged'),
+  unknown: tr('Missing evidence'),
+}))
 function finding(item: ImpactFinding) {
-  return item.verdict ? verdicts[item.verdict] : '无法判断'
+  return item.verdict ? verdicts()[item.verdict] : tr('Unknown')
 }
 
 function Impact({ report }: { report: PolicyImpact }) {
@@ -38,10 +45,10 @@ function Impact({ report }: { report: PolicyImpact }) {
       <div className="impact-totals">
         {(
           [
-            ['分析任务', report.examined],
-            ['判定放宽', report.relaxed],
-            ['判定收紧', report.tightened],
-            ['缺少证据', report.unknown],
+            [tr('Runs analyzed'), report.examined],
+            [tr('Less restrictive'), report.relaxed],
+            [tr('More restrictive'), report.tightened],
+            [tr('Missing evidence'), report.unknown],
           ] as const
         ).map(([label, value]) => (
           <div key={label}>
@@ -52,24 +59,28 @@ function Impact({ report }: { report: PolicyImpact }) {
       </div>
       {loosened > 0 || report.relaxed > 0 ? (
         <Callout tone="warn">
-          有 {loosened} 项授权放宽。若以新请求提交，样本中有 {report.newly_automatic}{' '}
-          笔退款会转为自动执行。原审批不会自动通过。
+          {tr('This change expands ')}
+          {loosened}
+          {tr(' permissions. If submitted again, ')}
+          {report.newly_automatic}{' '}
+          {tr(' sampled refunds would run automatically. Existing approvals remain unchanged.')}
         </Callout>
       ) : null}
       <div className="impact-part">
         <h3>
           <ShieldCheck size={16} />
-          授权变化 <small>{report.changes.length} 项</small>
+          {tr('Grant changes · ')}
+          <small>{counted(report.changes.length, ' items')}</small>
         </h3>
         {report.changes.length === 0 ? (
-          <p>工作区与每个 Agent 的有效授权均未变化。</p>
+          <p>{tr('Effective grants are unchanged for the workspace and every agent.')}</p>
         ) : (
           <div className="impact-list">
             {report.changes.map((item) => (
               <div className="impact-row" key={(item.agent ?? '') + '/' + item.field}>
                 <div>
-                  <b>{item.agent ?? '工作区'}</b>
-                  <small>{dimensions[item.field]}</small>
+                  <b>{item.agent ?? tr('Workspace')}</b>
+                  <small>{dimensions()[item.field]}</small>
                 </div>
                 <span className="impact-delta">
                   {display(item.field, item.before)}
@@ -77,7 +88,7 @@ function Impact({ report }: { report: PolicyImpact }) {
                   <b>{display(item.field, item.after)}</b>
                 </span>
                 <span className={'badge ' + (item.effect === 'relaxed' ? 'amber' : 'violet')}>
-                  {effects[item.effect]}
+                  {effects()[item.effect]}
                 </span>
               </div>
             ))}
@@ -87,14 +98,16 @@ function Impact({ report }: { report: PolicyImpact }) {
       <div className="impact-part">
         <h3>
           <History size={16} />
-          历史样本{' '}
+          {tr('Historical sample')}{' '}
           <small>
-            {report.more ? '最近 ' : ''}
-            {report.examined} 条 · {clock(report.at, true)}
+            {report.more ? tr('Latest ') : ''}
+            {report.examined}
+            {tr(' records · ')}
+            {clock(report.at, true)}
           </small>
           {report.unchanged > 0 && (
             <button className="text-button" onClick={() => setAll(!all)}>
-              {all ? '隐藏不变项' : '显示全部'}
+              {all ? tr('Hide unchanged') : tr('Show all')}
             </button>
           )}
         </h3>
@@ -104,7 +117,7 @@ function Impact({ report }: { report: PolicyImpact }) {
               <div key={row.run_id} className="impact-row sample">
                 <div>
                   <b>
-                    {tools[row.tool]}
+                    {tools()[row.tool]}
                     {row.amount_cents > 0 ? ' · ' + money(row.amount_cents, true) : ''}
                   </b>
                   <a href={'#runs/' + row.run_id + '/replay'} target="_blank" rel="noopener noreferrer">
@@ -126,16 +139,22 @@ function Impact({ report }: { report: PolicyImpact }) {
                     { relaxed: 'amber', tightened: 'violet', unknown: 'gray', unchanged: 'gray' }[row.effect]
                   }
                 >
-                  {effects[row.effect]}
+                  {effects()[row.effect]}
                 </span>
               </div>
             ))}
           </div>
         ) : (
-          <p>{report.examined ? '样本中没有判定变化。' : '尚无可用于比较的非沙箱任务。'}</p>
+          <p>
+            {report.examined
+              ? tr('No decisions changed in this sample.')
+              : tr('No live tasks to compare yet.')}
+          </p>
         )}
         <small>
-          按同一订单快照与工具提议分别套用两版策略。未模拟实时余额、滚动预算占用、凭据和既有审批。未调用模型或业务系统。
+          {tr(
+            'Both policies use the same order snapshot and tool proposal. The preview excludes live balances, rolling budget usage, credentials and existing approvals. No models or business systems were called.',
+          )}
         </small>
       </div>
     </>
@@ -184,33 +203,47 @@ export function PolicyPreview({
   return (
     <Modal
       size="wide"
-      title="策略影响预览"
-      subtitle={'v' + revision + ' → v' + (revision + 1) + ' · 确认后生效，未执行的任务会重新判定'}
+      title={tr('Policy impact preview')}
+      subtitle={
+        'v' +
+        revision +
+        ' → v' +
+        (revision + 1) +
+        tr(' · Effective on confirmation. Pending tasks are checked again.')
+      }
       onClose={() => {
         if (!busy) close()
       }}
     >
       <div className="modal-content impact">
-        {stale && <Callout tone="warn">当前版本已更新，请关闭预览并加载最新策略。</Callout>}
+        {stale && (
+          <Callout tone="warn">
+            {tr('A new version is available. Close the preview and load the latest policy.')}
+          </Callout>
+        )}
         {problem != null ? (
           <ErrorNote error={problem} retry={() => setAttempt(attempt + 1)} />
         ) : report ? (
           <Impact report={report} />
         ) : (
-          <Loading text="正在对比授权与历史任务" />
+          <Loading text={tr('Comparing grants and past runs')} />
         )}
-        {removingBudget && <Callout tone="warn">本次保存将关闭工作区和所有 Agent 的跨订单预算限制。</Callout>}
+        {removingBudget && (
+          <Callout tone="warn">
+            {tr('Saving removes cross-order budgets for the workspace and all agents.')}
+          </Callout>
+        )}
         <details className="impact-detail">
-          <summary>查看完整策略与发布摘要</summary>
+          <summary>{tr('View full policy and release digest')}</summary>
           <Fields
             rows={[
-              ['自动额度', money(policy.auto_limit_cents)],
-              ['硬上限', money(policy.hard_limit_cents)],
-              ['审批有效期', policy.approval_ttl_seconds + ' 秒'],
-              ['退款业务号', policy.require_refund_reference ? '必填' : '选填'],
-              ['工作区 24 小时预算', cap(policy.refund_budget?.workspace_cents)],
+              [tr('Auto limit'), money(policy.auto_limit_cents)],
+              [tr('Hard limit'), money(policy.hard_limit_cents)],
+              [tr('Approval lifetime'), policy.approval_ttl_seconds + tr(' s')],
+              [tr('Refund reference'), policy.require_refund_reference ? tr('Required') : tr('Optional')],
+              [tr('Workspace 24h budget'), cap(policy.refund_budget?.workspace_cents)],
               ...Object.entries(policy.refund_budget?.agent_cents ?? {}).map(
-                ([agent, value]): [string, string] => [agent + ' · 24 小时', cap(value)],
+                ([agent, value]): [string, string] => [agent + tr(' · 24 hours'), cap(value)],
               ),
               ...policy.allowed_agents.map((name): [string, string] => [
                 'Agent · ' + name,
@@ -226,7 +259,7 @@ export function PolicyPreview({
           )}
           <button className="text-button" onClick={() => exportJson('policy-proposal', draft)}>
             <Download size={14} />
-            导出策略草稿
+            {tr('Export policy draft')}
           </button>
         </details>
         {error != null && <ErrorNote error={error} />}
@@ -238,18 +271,18 @@ export function PolicyPreview({
           onClick={() => exportJson('policy-impact', report)}
         >
           <Download size={14} />
-          导出预览
+          {tr('Export preview')}
         </button>
         <span className="spacer" />
         <button className="btn" disabled={busy} onClick={close}>
-          取消
+          {tr('Cancel')}
         </button>
         <button
           className="btn primary"
           disabled={busy || !report || stale}
           onClick={() => report && save(policy, report.proposed_hash)}
         >
-          确认生效
+          {tr('Apply change')}
         </button>
       </footer>
     </Modal>

@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { CheckCircle2, ChevronDown, ListChecks, TriangleAlert } from 'lucide-react'
 import { pickName, type Entry } from './model'
 
@@ -23,9 +24,13 @@ export function Coverage({ rows, jump }: { rows: Entry[]; jump?: (index: number)
       <div className="dc-coverage caution">
         <div className="dc-cov-summary">
           <TriangleAlert size={15} />
-          <b>所选题目跨越多个工具范围</b>
+          <b>{tr('Samples span multiple tool scopes')}</b>
         </div>
-        <p>可以比较模型表现。若要申请发布，请分别按 Agent、授权版本、目标和附加观察组织题目。</p>
+        <p>
+          {tr(
+            'Performance comparisons are available. For release, group samples by agent, grant version, target and additional observations.',
+          )}
+        </p>
       </div>
     )
   const { tools, missing, distinct } = stats
@@ -35,20 +40,27 @@ export function Coverage({ rows, jump }: { rows: Entry[]; jump?: (index: number)
       <summary className="dc-cov-summary">
         <ListChecks size={16} />
         <b>
-          预期工具覆盖 {tools.length - missing.length} / {tools.length}
+          {tr('Expected tool coverage ')}
+          {tools.length - missing.length} / {tools.length}
         </b>
         <span>
           {firstGap
-            ? '缺少 ' + pickName(firstGap.name) + (missing.length > 1 ? ' 等 ' + missing.length + ' 项' : '')
-            : distinct + ' 个不同输入'}
+            ? tr('Missing ') +
+              pickName(firstGap.name) +
+              (missing.length > 1 ? tr(' among ') + counted(missing.length, ' items') : '')
+            : distinct + tr(' distinct inputs')}
         </span>
         <ChevronDown size={14} className="dc-chevron" />
       </summary>
       <div className="dc-cov-body">
         <p>
           {firstGap
-            ? '发布检查需要每个工具至少成为一次正确答案。可修改预期，或添加对应的历史提议。'
-            : '所有工具都已设为预期选择。候选仍须逐题答对，发布时另行核验授权与费用。'}
+            ? tr(
+                'Each tool must be the correct answer at least once for release. Change expectations or add historical proposals.',
+              )
+            : tr(
+                'All tools appear as expected choices. The candidate must still pass every sample. Release checks verify grants and costs separately.',
+              )}
         </p>
         {jump && (
           <ul>
@@ -60,21 +72,23 @@ export function Coverage({ rows, jump }: { rows: Entry[]; jump?: (index: number)
                   {indices.length ? <CheckCircle2 size={15} /> : <TriangleAlert size={15} />}
                   <div>
                     <b>{pickName(name)}</b>
-                    <small>{indices.length ? '预期 ' + indices.length + ' 次' : '尚未覆盖'}</small>
+                    <small>
+                      {indices.length ? tr('Expected ') + counted(indices.length, ' times') : tr('Uncovered')}
+                    </small>
                   </div>
                   {question ? (
                     <button className="text-button" type="button" onClick={() => jump(index)}>
-                      {indices.length ? '检查' : '可选'} #{question.point.event.sequence}
+                      {indices.length ? tr('Check') : tr('Available')} #{question.point.event.sequence}
                     </button>
                   ) : (
-                    <span>需添加题目</span>
+                    <span>{tr('Add samples')}</span>
                   )}
                 </li>
               )
             })}
           </ul>
         )}
-        {!jump && missing.length > 0 && <p>{missing.map((t) => pickName(t.name)).join('、')}</p>}
+        {!jump && missing.length > 0 && <p>{missing.map((t) => pickName(t.name)).join(tr(', '))}</p>}
       </div>
     </details>
   )

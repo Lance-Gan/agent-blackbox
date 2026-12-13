@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { useMemo, useState } from 'react'
 import {
   ArrowRight,
@@ -47,7 +48,7 @@ export function CreateTask({ close }: { close: () => void }) {
       const original = await request<Run>('/v1/refunds/resolve', 'POST', { refund_reference: reference })
       close()
       select(original.id)
-      notify('已定位原退款任务 · ' + shortId(original.id))
+      notify(tr('Found original refund · ') + shortId(original.id))
     })
   }
   const release = useApi<ReleaseStatus>('/v1/model-release', Boolean(me.remote_model) && !sandbox, 15000)
@@ -83,7 +84,7 @@ export function CreateTask({ close }: { close: () => void }) {
                 agent,
                 order_id: order,
                 amount_cents: value,
-                reason: reason.trim() || tools[tool],
+                reason: reason.trim() || tools()[tool],
               },
               sandbox,
               model,
@@ -92,15 +93,19 @@ export function CreateTask({ close }: { close: () => void }) {
           )
       close()
       select(result.id)
-      notify('任务已提交 · ' + shortId(result.id))
+      notify(tr('Run submitted · ') + shortId(result.id))
       void refresh()
     })
   }
   return (
     <Modal
-      title="新建任务"
+      title={tr('New run')}
       onClose={close}
-      subtitle={me.mode === 'demo' ? '使用本地演示账本，无真实资金流动。' : '任务将以当前登录身份提交。'}
+      subtitle={
+        me.mode === 'demo'
+          ? tr('Local demo ledger. No money moves.')
+          : tr('This run will use your current identity.')
+      }
     >
       <form
         onSubmit={(e) => {
@@ -109,12 +114,12 @@ export function CreateTask({ close }: { close: () => void }) {
         }}
       >
         <div className="modal-content">
-          <div className="segmented task-mode" role="group" aria-label="任务类型">
+          <div className="segmented task-mode" role="group" aria-label={tr('Task type')}>
             <button type="button" aria-pressed="true">
-              订单与退款
+              {tr('Orders & refunds')}
             </button>
             <button type="button" aria-pressed="false" onClick={() => launch()}>
-              多步 Agent 会话
+              {tr('Multistep agent session')}
             </button>
           </div>
           {me.mode === 'demo' && (
@@ -123,17 +128,17 @@ export function CreateTask({ close }: { close: () => void }) {
                 <Play size={17} />
               </span>
               <span>
-                <b>运行 ¥5,000 退款演示</b>
-                <small>自动创建独立样例订单，体验完整审批流程</small>
+                <b>{tr('Try a ¥5,000 refund')}</b>
+                <small>{tr('Create an isolated demo order and follow the approval process')}</small>
               </span>
               <ChevronRight size={17} />
             </button>
           )}
           <div className="form-row">
             <label>
-              调用工具
+              {tr('Tool')}
               <select value={tool} onChange={(e) => setTool(e.target.value as Tool)}>
-                {Object.entries(tools).map(([t, name]) => (
+                {Object.entries(tools()).map(([t, name]) => (
                   <option key={t} value={t}>
                     {name}
                   </option>
@@ -141,7 +146,7 @@ export function CreateTask({ close }: { close: () => void }) {
               </select>
             </label>
             <label>
-              执行 Agent
+              {tr('Acting agent')}
               <select value={agent} onChange={(e) => setAgent(e.target.value)}>
                 {board.policy.allowed_agents.map((name) => (
                   <option key={name}>{name}</option>
@@ -151,14 +156,14 @@ export function CreateTask({ close }: { close: () => void }) {
           </div>
           <div className="form-row">
             <label>
-              订单编号
+              {tr('Order ID')}
               <input
                 list="available-orders"
                 value={order}
                 pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}"
                 required
                 maxLength={64}
-                placeholder="输入订单编号"
+                placeholder={tr('Enter order ID')}
                 onChange={(e) => setOrder(e.target.value)}
               />
               <datalist id="available-orders">
@@ -171,7 +176,7 @@ export function CreateTask({ close }: { close: () => void }) {
             </label>
             {tool === 'payments.refund' && (
               <label>
-                退款金额 · CNY
+                {tr('Refund amount · CNY')}
                 <input
                   placeholder="0.00"
                   required
@@ -184,19 +189,21 @@ export function CreateTask({ close }: { close: () => void }) {
           </div>
           {snapshot && (
             <small className="context-hint">
-              订单 v{snapshot.version} ·{' '}
+              {tr('Order v')}
+              {snapshot.version} ·{' '}
               {snapshot.state === 'paid'
-                ? '可退余额 ' + money(snapshot.paid_cents - snapshot.refunded_cents)
-                : '已冻结或关闭'}
+                ? tr('Refundable ') + money(snapshot.paid_cents - snapshot.refunded_cents)
+                : tr('Frozen or closed')}
             </small>
           )}
           {liveRefund && (
             <div className="reference-field">
               <label>
-                退款业务号 · {requiresReference ? '必填' : '选填'}
+                {tr('Refund reference · ')}
+                {requiresReference ? tr('Required') : tr('Optional')}
                 <input
-                  aria-label="退款业务号"
-                  placeholder="上游退款单号，如 RET-2026-008"
+                  aria-label={tr('Refund reference')}
+                  placeholder={tr('Upstream reference, e.g. RET-2026-008')}
                   maxLength={64}
                   required={requiresReference}
                   value={reference}
@@ -211,21 +218,27 @@ export function CreateTask({ close }: { close: () => void }) {
                 disabled={busy || !referenceValid}
                 onClick={resolveReference}
               >
-                查询原任务
+                {tr('Find original run')}
               </button>
               <small>
                 {reference && !referenceValid
-                  ? '使用字母或数字开头，只能包含字母、数字、点、短横线和下划线。'
-                  : '同一笔退款在工作区内复用同一业务号，换人处理时也能防止重复提交。'}
+                  ? tr(
+                      'Start with a letter or number. Use only letters, numbers, dots, hyphens and underscores.',
+                    )
+                  : tr(
+                      'Reuse one reference per refund in this workspace to prevent duplicates when the operator changes.',
+                    )}
               </small>
             </div>
           )}
           <label>
-            任务说明
+            {tr('Task description')}
             <textarea
               placeholder={
-                '例如，' +
-                (tool === 'payments.refund' ? '商品已退回，请原路退款。' : '请核对订单和支付状态。')
+                tr('For example, ') +
+                (tool === 'payments.refund'
+                  ? tr('The item was returned. Refund the original payment.')
+                  : tr('Check the order and payment status.'))
               }
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -235,18 +248,19 @@ export function CreateTask({ close }: { close: () => void }) {
           </label>
           <div className="form-row">
             <label>
-              规划器
+              {tr('Planner')}
               <select value={model} onChange={(e) => setModel(e.target.value)}>
-                <option value="local-v2">TF-IDF · v2（本地）</option>
+                <option value="local-v2">{tr('TF-IDF · v2 (local)')}</option>
                 {me.remote_model && !sandbox && (
                   <option value="remote" disabled={!remoteReady}>
-                    {me.remote_model}（远程）
+                    {me.remote_model}
+                    {tr(' (remote)')}
                   </option>
                 )}
               </select>
             </label>
             <label>
-              执行环境
+              {tr('Run environment')}
               <select
                 value={sandbox ? 'sandbox' : 'active'}
                 onChange={(e) => {
@@ -254,22 +268,28 @@ export function CreateTask({ close }: { close: () => void }) {
                   setModel('local-v2')
                 }}
               >
-                <option value="active">{me.target === 'ledger' ? '本地账本' : '外部业务系统'}</option>
-                {me.target === 'ledger' && <option value="sandbox">隔离沙箱</option>}
+                <option value="active">
+                  {me.target === 'ledger' ? tr('Local demo ledger') : tr('External system')}
+                </option>
+                {me.target === 'ledger' && <option value="sandbox">{tr('Isolated sandbox')}</option>}
               </select>
             </label>
           </div>
           {me.remote_model && !sandbox && !remoteReady && (
             <Callout tone={release.isPending ? 'soft' : 'warn'}>
               {release.isPending
-                ? '正在核对远程模型状态'
+                ? tr('Checking remote model status')
                 : release.error || !release.data?.reason
-                  ? '无法确认远程模型状态，请刷新后重试。'
-                  : '远程模型暂停使用 · ' + explain(release.data.reason)}
+                  ? tr('Cannot confirm remote model status. Refresh and retry.')
+                  : tr('Remote model paused · ') + explain(release.data.reason)}
             </Callout>
           )}
           {model === 'remote' && remoteReady && (
-            <Callout tone="warn">远程模型将收到订单快照、任务说明和金额，可能产生调用费用。</Callout>
+            <Callout tone="warn">
+              {tr(
+                'The remote model receives the order snapshot, task description and amount. Charges may apply.',
+              )}
+            </Callout>
           )}
           <BudgetHint
             agent={agent}
@@ -279,18 +299,20 @@ export function CreateTask({ close }: { close: () => void }) {
             )}
           >
             {!valid ? (
-              <Callout tone="danger">请输入有效的正数金额，最多两位小数。</Callout>
+              <Callout tone="danger">{tr('Enter a positive amount with up to two decimal places.')}</Callout>
             ) : (
               <Callout tone={denied ? 'danger' : risk ? 'warn' : 'soft'}>
                 {limits.readOnly && tool === 'payments.refund'
-                  ? '此 Agent 仅可查询订单。退款请求会在读取业务数据前被拦截。'
+                  ? tr('This agent can only read orders. Refunds are blocked before accessing business data.')
                   : denied
-                    ? '预计被策略拦截，提交后可查看具体原因。'
+                    ? tr('Likely policy block. Submit to inspect the decision.')
                     : sandbox
-                      ? '只执行模拟，业务账本不会被修改。'
+                      ? tr('Simulation only. The business ledger will stay unchanged.')
                       : risk
-                        ? '预计触发人工审批，最终以实时策略和订单状态为准。'
-                        : '提交后将由工具网关检查当前权限与订单。'}
+                        ? tr('Expect a review. The live policy and order state determine the decision.')
+                        : tr(
+                            'The tool gateway will check current permissions and the order after submission.',
+                          )}
               </Callout>
             )}
           </BudgetHint>
@@ -298,7 +320,7 @@ export function CreateTask({ close }: { close: () => void }) {
         </div>
         <footer className="modal-actions">
           <button type="button" className="btn" onClick={close}>
-            取消
+            {tr('Cancel')}
           </button>
           <button
             className="btn primary"
@@ -307,7 +329,7 @@ export function CreateTask({ close }: { close: () => void }) {
             }
           >
             <Play size={15} />
-            {busy ? '正在提交' : '提交任务'}
+            {busy ? tr('Submitting') : tr('Submit run')}
           </button>
         </footer>
       </form>
@@ -319,12 +341,12 @@ export function Balance({ simulation }: { simulation: Simulation }) {
   return (
     <div className="balance">
       <span>
-        <small>执行前可退</small>
+        <small>{tr('Refundable before')}</small>
         <b>{money(simulation.before_cents, true)}</b>
       </span>
       <ArrowRight size={17} />
       <span>
-        <small>执行后可退</small>
+        <small>{tr('Refundable after')}</small>
         <b>{money(simulation.after_cents, true)}</b>
       </span>
     </div>
@@ -354,12 +376,20 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
         comment,
       })
       close()
-      notify(decision === 'approve' ? '审批通过，执行前将重新校验订单与权限。' : '已拒绝本次操作。')
+      notify(
+        decision === 'approve'
+          ? tr('Approved. The runtime will check the order and permissions again before writing.')
+          : tr('Action rejected.'),
+      )
       void refresh()
     })
   }
   return (
-    <Modal title={enabled ? '审核退款操作' : '查看审批依据'} onClose={close} subtitle={shortId(id)}>
+    <Modal
+      title={enabled ? tr('Review refund') : tr('Review evidence')}
+      onClose={close}
+      subtitle={shortId(id)}
+    >
       {approval.error ? (
         <div className="modal-content">
           <ErrorNote error={approval.error} />
@@ -374,19 +404,19 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
                 <ShieldAlert size={20} />
               </span>
               <span>
-                <small>拟退款金额</small>
+                <small>{tr('Proposed refund')}</small>
                 <strong>{money(evidence.intent.amount_cents)}</strong>
               </span>
               <ApprovalState state={data.state} />
             </div>
             <Fields
               rows={[
-                ['订单编号', evidence.intent.order_id + ' · v' + evidence.snapshot.version],
-                ['提交人', evidence.submitter],
+                [tr('Order ID'), evidence.intent.order_id + ' · v' + evidence.snapshot.version],
+                [tr('Requester'), evidence.submitter],
                 ...(evidence.refund_reference_hash
                   ? [
                       [
-                        '退款业务号摘要',
+                        tr('Refund reference digest'),
                         <span title={evidence.refund_reference_hash}>
                           {evidence.refund_reference_hash.slice(0, 12)}…{' '}
                           <CopyButton value={evidence.refund_reference_hash} />
@@ -394,11 +424,20 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
                       ] as [string, React.ReactNode],
                     ]
                   : []),
-                ['执行目标', evidence.target === 'ledger' ? '本地账本' : evidence.target],
-                ['申请理由', evidence.intent.reason],
-                ['自动额度', money(limitsFor(evidence.policy, evidence.intent.agent).auto, true) + ' / 订单'],
-                ['已退金额', money(evidence.snapshot.refunded_cents, true)],
-                ['策略版本', 'v' + evidence.decision.version + ' · ' + explain(evidence.decision.rule)],
+                [
+                  tr('Execution target'),
+                  evidence.target === 'ledger' ? tr('Local demo ledger') : evidence.target,
+                ],
+                [tr('Reason for request'), evidence.intent.reason],
+                [
+                  tr('Auto limit'),
+                  money(limitsFor(evidence.policy, evidence.intent.agent).auto, true) + tr(' / order'),
+                ],
+                [tr('Refunded'), money(evidence.snapshot.refunded_cents, true)],
+                [
+                  tr('Policy version'),
+                  'v' + evidence.decision.version + ' · ' + explain(evidence.decision.rule),
+                ],
               ]}
             />
             <Balance simulation={evidence.simulation} />
@@ -408,32 +447,35 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
             <div className="fingerprint">
               <span>
                 <Clock size={13} />
-                {clock(data.expires_at, true)} 过期
+                {clock(data.expires_at, true)}
+                {tr(' expires')}
               </span>
               <span title={data.fingerprint}>
                 SHA-256 {data.fingerprint.slice(0, 10)}…<CopyButton value={data.fingerprint} />
               </span>
             </div>
             {board.revision !== evidence.decision.version && (
-              <Callout tone="warn">当前策略已更新，原审批无法直接授权执行。</Callout>
+              <Callout tone="warn">
+                {tr('Policy changed. The previous approval cannot authorize execution.')}
+              </Callout>
             )}
             {!enabled ? (
               <Callout tone="warn">
                 {data.state !== 'pending'
-                  ? '此操作已有决定或已失效。'
+                  ? tr('This request was decided or is no longer valid.')
                   : me.subject === evidence.submitter
-                    ? '提交人不能审批自己的任务，请由其他审核人处理。'
-                    : '当前权限或工作区状态不允许审批。'}
+                    ? tr('Ask another reviewer. Submitters cannot approve their own tasks.')
+                    : tr('Your permissions or the workspace state prevent review.')}
               </Callout>
             ) : (
               <label>
-                审批意见（选填）
+                {tr('Reviewer note (optional)')}
                 <textarea
                   rows={2}
                   maxLength={300}
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  placeholder="补充你的审核依据"
+                  placeholder={tr('Record your reason for this decision')}
                 />
               </label>
             )}
@@ -441,18 +483,18 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
           </div>
           <footer className="modal-actions">
             <button className="btn" onClick={close}>
-              返回
+              {tr('Back')}
             </button>
             {enabled && (
               <>
                 <span className="spacer" />
                 <button className="btn destructive" disabled={busy} onClick={() => submit('reject')}>
                   <X size={15} />
-                  拒绝
+                  {tr('Deny')}
                 </button>
                 <button className="btn primary" disabled={busy} onClick={() => submit('approve')}>
                   <ShieldCheck size={16} />
-                  批准并继续
+                  {tr('Approve & resume')}
                 </button>
               </>
             )}
@@ -480,12 +522,16 @@ export function ReplayDialog({ id, point, close }: { id: string; point: Observat
       )
       close()
       select(result.id)
-      notify('已创建独立沙箱任务')
+      notify(tr('Isolated sandbox run created'))
       void refresh()
     })
   }
   return (
-    <Modal title="沙箱复测" onClose={close} subtitle={'基于 ' + shortId(id) + ' 的原始输入和订单快照'}>
+    <Modal
+      title={tr('Sandbox retest')}
+      onClose={close}
+      subtitle={tr('Using ') + shortId(id) + tr(' and its recorded inputs and order snapshot')}
+    >
       <div className="modal-content">
         {run.error ? (
           <ErrorNote error={run.error} />
@@ -494,19 +540,19 @@ export function ReplayDialog({ id, point, close }: { id: string; point: Observat
         ) : (
           <Fields
             rows={[
-              ['来源订单', run.data.intent.order_id],
-              ['订单快照', 'v' + snapshot.version + ' · 事件 #' + ref.sequence],
-              ['当时可退', money(snapshot.paid_cents - snapshot.refunded_cents)],
-              ['执行工具', run.data.intent.tool],
-              ['金额', money(run.data.intent.amount_cents)],
-              ['规划器', '本地 TF-IDF · v2'],
+              [tr('Source order'), run.data.intent.order_id],
+              [tr('Order snapshot'), 'v' + snapshot.version + tr(' · Event #') + ref.sequence],
+              [tr('Refundable then'), money(snapshot.paid_cents - snapshot.refunded_cents)],
+              [tr('Execution tool'), run.data.intent.tool],
+              [tr('Amount'), money(run.data.intent.amount_cents)],
+              [tr('Planner'), tr('Local TF-IDF · v2')],
             ]}
           />
         )}
         <label>
-          故障注入
+          {tr('Fault injection')}
           <select value={fault} onChange={(e) => setFault(e.target.value as Fault)}>
-            {Object.entries(faults).map(([key, name]) => (
+            {Object.entries(faults()).map(([key, name]) => (
               <option value={key} key={key}>
                 {name}
               </option>
@@ -514,16 +560,19 @@ export function ReplayDialog({ id, point, close }: { id: string; point: Observat
           </select>
         </label>
         <Callout>
-          复测使用当前策略与独立副本，不调用外部服务，不写入原账本。模型输出可能与历史记录不同。
+          {tr(
+            'The retest uses the current policy and a separate copy. It never calls external services or writes to the original ledger. Model outputs may vary.',
+          )}
         </Callout>
         {error != null && <ErrorNote error={error} />}
       </div>
       <footer className="modal-actions">
         <button className="btn" onClick={close}>
-          取消
+          {tr('Cancel')}
         </button>
         <button className="btn primary" disabled={busy || !run.data || !!run.error} onClick={replay}>
-          {busy ? <Check size={16} /> : <FlaskConical size={16} />}开始复测
+          {busy ? <Check size={16} /> : <FlaskConical size={16} />}
+          {tr('Start retest')}
         </button>
       </footer>
     </Modal>

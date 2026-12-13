@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useState } from 'react'
 import { ArrowLeft, Check, FileClock, Plus } from 'lucide-react'
 import type { DecisionSource } from '../../../sdk/typescript/src/benchmarks'
@@ -15,7 +16,7 @@ function Nodes({ data, rows, add }: { data: DecisionSource; rows: Entry[]; add: 
       .filter((seq) => !ids.includes(seq))
       .slice(0, maxDecisionPoints - ids.length),
   )
-  if (!data.points.length) return <Callout>这次会话还没有可用的工具提议。</Callout>
+  if (!data.points.length) return <Callout>{tr('This session has no eligible tool proposals yet.')}</Callout>
   return (
     <>
       <div className="dc-picker-info">
@@ -24,10 +25,13 @@ function Nodes({ data, rows, add }: { data: DecisionSource; rows: Entry[]; add: 
           {shortId(data.id)} · {data.points[0].agent}
         </span>
         <b>
-          已选 {selected.length} / {maxDecisionPoints - rows.length}
+          {tr('Selected ')}
+          {selected.length} / {maxDecisionPoints - rows.length}
         </b>
       </div>
-      <p>提议发生前的输入将作为题面。原选择只用来填写初始标签。</p>
+      <p>
+        {tr('Each sample uses the input before the proposal. The original choice only prefills the label.')}
+      </p>
       <div className="dc-nodes">
         {data.points.map((p) => {
           const id = p.event.sequence,
@@ -47,10 +51,12 @@ function Nodes({ data, rows, add }: { data: DecisionSource; rows: Entry[]; add: 
                   #{id} · {pickName(p.original)}
                 </strong>
                 <small>
-                  {clock(p.at)} · 已取得 {p.observed.length} 条观察
+                  {clock(p.at)}
+                  {tr(' · Observed ')}
+                  {counted(p.observed.length, ' results observed')}
                 </small>
               </span>
-              <small>{included ? '已添加' : p.options.length + ' 项候选'}</small>
+              <small>{included ? tr('Added') : p.options.length + tr(' options')}</small>
             </button>
           )
         })}
@@ -65,7 +71,8 @@ function Nodes({ data, rows, add }: { data: DecisionSource; rows: Entry[]; add: 
           }
         >
           <Plus size={15} />
-          添加 {selected.length} 个节点
+          {tr('Add ')}
+          {counted(selected.length, ' nodes')}
         </button>
       </div>
     </>
@@ -84,12 +91,12 @@ export function Picker({
   const [id, pick] = useState('')
   const source = useApi<DecisionSource>(sourceUrl(id), !!id)
   return (
-    <Modal title={id ? '选择决策点' : '选择业务会话'} size="wide" onClose={close}>
+    <Modal title={id ? tr('Choose a decision') : tr('Choose a live session')} size="wide" onClose={close}>
       {id ? (
         <div className="modal-content dc-picker">
           <button className="text-button muted" onClick={() => pick('')}>
             <ArrowLeft size={14} />
-            其他会话
+            {tr('Other sessions')}
           </button>
           {source.error ? (
             <ErrorNote error={source.error} retry={() => void source.refetch()} />

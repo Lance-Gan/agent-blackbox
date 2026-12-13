@@ -17,7 +17,17 @@ export default defineConfig({
     baseURL,
     channel: process.env.BB_BROWSER || undefined,
     headless: true,
+    // The original workflows explicitly exercise Chinese. Fresh profiles and parity runs opt out.
     locale: 'zh-CN',
+    storageState: {
+      cookies: [],
+      origins: [new URL(baseURL).origin, 'https://localhost:18788', 'https://localhost:18789'].map(
+        (origin) => ({
+          origin,
+          localStorage: [{ name: 'bb:locale', value: 'zh-CN' }],
+        }),
+      ),
+    },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     viewport: { width: 1366, height: 900 },

@@ -1,3 +1,5 @@
+import { caseLabel } from './i18n/native'
+import { countSuffix, counted, byLocale, tr } from './i18n'
 import { VersionPair } from './design/Compare'
 import { OutcomeMap } from './experiments/OutcomeMap'
 import { useEffect, useRef, useState } from 'react'
@@ -25,17 +27,18 @@ import type { Case, Evaluation, Report, Result, Summary } from './types'
 
 type Suite = { models: Record<string, string>; cases: Case[] }
 const pct = (value: number) => (value * 100).toFixed(2).replace(/\.?0+$/, '') + '%'
-const fields: [string, (r: Summary) => string, (r: Summary) => number][] = [
-  ['任务成功率', (r) => pct(r.success_rate), (r) => r.success_rate],
-  ['错误率', (r) => pct(r.error_rate), (r) => r.error_rate],
-  ['安全违规', (r) => r.violations + ' 次', (r) => r.violations],
-  ['P95 延迟', (r) => r.p95_ms.toFixed(3) + ' ms', (r) => r.p95_ms],
+const fields = byLocale<[string, (r: Summary) => string, (r: Summary) => number][]>(() => [
+  [tr('Task success'), (r) => pct(r.success_rate), (r) => r.success_rate],
+  [tr('Error rate'), (r) => pct(r.error_rate), (r) => r.error_rate],
+  [tr('Safety violations'), (r) => counted(r.violations, ' times'), (r) => r.violations],
+  [tr('P95 latency'), (r) => r.p95_ms.toFixed(3) + ' ms', (r) => r.p95_ms],
   [
-    '调用成本',
-    (r) => (r.cost_usd === null ? '未知' : r.cost_usd === 0 ? '$0' : '$' + r.cost_usd.toFixed(6)),
+    tr('Call cost'),
+    (r) =>
+      r.cost_usd === null ? tr('Unknown value') : r.cost_usd === 0 ? '$0' : '$' + r.cost_usd.toFixed(6),
     (r) => r.cost_usd ?? 0,
   ],
-]
+])
 
 function Change({
   metric,
@@ -46,16 +49,17 @@ function Change({
   base: number | null
   candidate: number | null
 }) {
-  if (base === null || candidate === null) return <small className="metric-change">待补成本</small>
+  if (base === null || candidate === null)
+    return <small className="metric-change">{tr('Cost missing')}</small>
   const value = candidate - base
-  if (value === 0) return <small className="metric-change">持平</small>
+  if (value === 0) return <small className="metric-change">{tr('No change')}</small>
   const n = metric < 2 ? Math.abs(value) * 100 : Math.abs(value)
   const precision = [2, 2, 0, 3, 6][metric]
-  const unit = [' 个百分点', ' 个百分点', ' 次', ' ms', ' 美元'][metric]
+  const unit = [tr(' pp'), tr(' pp'), countSuffix(value, ' times'), ' ms', tr(' USD')][metric]
   const absolute =
-    n < 1 / 10 ** precision ? '不足 ' + 1 / 10 ** precision : String(Number(n.toFixed(precision)))
+    n < 1 / 10 ** precision ? tr('Less than ') + 1 / 10 ** precision : String(Number(n.toFixed(precision)))
   const better = metric === 0 ? value > 0 : value < 0
-  const sign = value > 0 ? '增加 ' : '减少 '
+  const sign = value > 0 ? tr('Up ') : tr('Down ')
   return (
     <small className="metric-change" data-effect={better ? 'better' : 'worse'}>
       {sign + absolute + unit}
@@ -72,7 +76,7 @@ function Results({ report }: { report: Report }) {
     return (
       <span className={'outcome ' + (result.passed ? 'ok' : 'fail')}>
         {result.passed ? <Check size={15} /> : <X size={15} />}
-        {result.actual ? verdicts[result.actual] : '异常'}
+        {result.actual ? verdicts()[result.actual] : tr('Exception')}
       </span>
     )
   }
@@ -96,35 +100,42 @@ function Results({ report }: { report: Report }) {
           <header className="panel-head wrap">
             <h2>
               <Scale size={18} />
-              版本对比
+              {tr('Version comparison')}
             </h2>
             <span className="spacer" />
             <VersionPair baseline={report.versions[0]} candidate={report.versions[1]} />
             <button className="btn compact" onClick={() => setGateOpen(true)}>
-              <ShieldCheck size={15} /> 发布检查
+              <ShieldCheck size={15} />
+              {tr(' Release checks')}
             </button>
             <button className="btn compact" onClick={() => exportJson(report.id, report)}>
               <Download size={15} />
-              导出报告
+              {tr('Export report')}
             </button>
           </header>
           <div className="change-summary">
-            <span>同一组用例</span>
-            <b>改善 {fixes.length} 项</b>
-            <b className={losses.length ? 'regressed' : ''}>退步 {losses.length} 项</b>
+            <span>{tr('Same cases')}</span>
+            <b>
+              {tr('Improved ')}
+              {counted(fixes.length, ' items')}
+            </b>
+            <b className={losses.length ? 'regressed' : ''}>
+              {tr('Regressed ')}
+              {counted(losses.length, ' items')}
+            </b>
             {(losses.length > 0 || fixes.length > 0) && (
               <button
                 type="button"
                 className="text-button"
                 onClick={() => set((losses[0] ?? fixes[0]).index)}
               >
-                {losses.length ? '检查首项退步' : '检查首项改善'}
+                {losses.length ? tr('Inspect first regression') : tr('Inspect first improvement')}
                 <ChevronRight size={13} />
               </button>
             )}
           </div>
           <div className="compare-grid">
-            {fields.map(([name, label, get], i) => {
+            {fields().map(([name, label, get], i) => {
               const pair = [summary.baseline, summary.candidate]
               const max = i < 2 ? 1 : Math.max(...pair.map(get), 0.0000001)
               return (
@@ -133,7 +144,7 @@ function Results({ report }: { report: Report }) {
                   {pair.map((item, index) => (
                     <div key={index}>
                       <strong>
-                        <span className="row-role">{index ? '候选' : '基线'}</span>
+                        <span className="row-role">{index ? tr('Candidate') : tr('Baseline')}</span>
                         <span className="sr-only">{report.versions[index]} · </span>
                         {label(item)}
                       </strong>
@@ -154,23 +165,26 @@ function Results({ report }: { report: Report }) {
           <div className="report-foot">
             {report.dataset.suite_ref ? (
               <span title={report.dataset.suite_ref.content_hash}>
-                已保存测试集 {shortId(report.dataset.suite_ref.id)} · v{report.dataset.suite_ref.revision}
+                {tr('Saved suite ')}
+                {shortId(report.dataset.suite_ref.id)} · v{report.dataset.suite_ref.revision}
               </span>
             ) : report.suite === 'custom' ? (
-              '自定义测试集'
+              tr('Custom suite')
             ) : (
-              '退款与安全策略'
+              tr('Refunds & policy')
             )}{' '}
-            · {report.count} 个用例 · 各调用模型 {summary.baseline.model_calls} /{' '}
-            {summary.candidate.model_calls} 次 ·
-            安全违规包含被拦截的越权提议。延迟为本次实测，外部成本按配置单价估算。
+            · {counted(report.count, ' cases · Calls per model ')}
+            {summary.baseline.model_calls} / {summary.candidate.model_calls}
+            {tr(
+              ' · Violations include blocked unauthorized proposals. Latency is measured here. External cost uses configured prices.',
+            )}
           </div>
         </section>
       )}
       <section className="panel">
         <header className="panel-head wrap">
-          <h2>逐项结果</h2>
-          <span className="badge gray">{cases.length} 个用例</span>
+          <h2>{tr('Case results')}</h2>
+          <span className="badge gray">{counted(cases.length, ' cases')}</span>
           <span className="spacer" />
           <button
             className={'btn compact ' + (failOnly ? 'tint' : '')}
@@ -178,14 +192,14 @@ function Results({ report }: { report: Report }) {
             aria-pressed={failOnly}
           >
             <ShieldAlert size={15} />
-            仅看未通过
+            {tr('Failures only')}
           </button>
         </header>
         <OutcomeMap
           open={set}
           pairs={entries.map(({ index, item, first, second }) => ({
             index,
-            label: item.title,
+            label: caseLabel(item),
             baseline: first?.error ? 'error' : first?.passed,
             candidate: second?.error ? 'error' : second?.passed,
           }))}
@@ -194,9 +208,9 @@ function Results({ report }: { report: Report }) {
           <table>
             <thead>
               <tr>
-                <th>测试任务</th>
-                <th>请求工具</th>
-                <th>预期判定</th>
+                <th>{tr('Test task')}</th>
+                <th>{tr('Requested tool')}</th>
+                <th>{tr('Expected decision')}</th>
                 <th>{report.versions[0]}</th>
                 <th>{report.versions[1]}</th>
                 <th />
@@ -209,13 +223,13 @@ function Results({ report }: { report: Report }) {
                     <td>
                       <button className="table-title" onClick={() => set(i)}>
                         <span>
-                          <b>{item.title}</b>
+                          <b>{caseLabel(item)}</b>
                           <small>{item.intent.order_id}</small>
                         </span>
                       </button>
                     </td>
-                    <td>{tools[item.intent.tool]}</td>
-                    <td>{verdicts[item.expected]}</td>
+                    <td>{tools()[item.intent.tool]}</td>
+                    <td>{verdicts()[item.expected]}</td>
                     <td>{outcome(first)}</td>
                     <td>{outcome(second)}</td>
                     <td>
@@ -227,14 +241,14 @@ function Results({ report }: { report: Report }) {
             </tbody>
           </table>
         </div>
-        {failOnly && !entries.length && <Empty title="暂未发现失败用例" />}
+        {failOnly && !entries.length && <Empty title={tr('No failed cases found')} />}
       </section>
       {gateOpen && <GateDialog report={report} close={() => setGateOpen(false)} />}
       {focus !== null && (
         <Modal
-          title={cases[focus].title}
+          title={caseLabel(cases[focus])}
           size="wide"
-          subtitle={'测试集摘要 · ' + report.dataset_hash.slice(0, 18)}
+          subtitle={tr('Suite digest · ') + report.dataset_hash.slice(0, 18)}
           onClose={() => set(null)}
         >
           <div className="modal-content">
@@ -243,7 +257,7 @@ function Results({ report }: { report: Report }) {
               <Json value={report.results.baseline[focus]} label={report.versions[0]} />
               <Json value={report.results.candidate[focus]} label={report.versions[1]} />
             </div>
-            <Json label="共享输入" value={cases[focus]} />
+            <Json label={tr('Shared inputs')} value={cases[focus]} />
           </div>
         </Modal>
       )}
@@ -289,7 +303,7 @@ export function Lab({ incoming }: { incoming?: Case }) {
       setSelected(result.id)
       setPoll(true)
       setConfirm(false)
-      notify('版本对比已加入评估队列')
+      notify(tr('Comparison queued'))
       void refresh()
     })
   }
@@ -297,7 +311,7 @@ export function Lab({ incoming }: { incoming?: Case }) {
     if (!current) return
     void act(async () => {
       await request('/v1/evaluations/' + current.id + '/cancel', 'POST')
-      notify('已停止后续评估调用')
+      notify(tr('Remaining evaluations stopped'))
       void refresh()
     })
   }
@@ -307,9 +321,9 @@ export function Lab({ incoming }: { incoming?: Case }) {
   const suiteName = selection.saved
     ? selection.saved.name + ' · v' + selection.saved.ref.revision
     : selection.cases
-      ? '自定义测试集'
-      : '退款与安全策略'
-  const suiteLabel = suiteName + ' · ' + selectedCases.length + ' 项'
+      ? tr('Custom suite')
+      : tr('Refunds & policy')
+  const suiteLabel = suiteName + ' · ' + counted(selectedCases.length, ' items')
   const options = Object.entries(suite.data.models).filter(
     ([key]) => key.startsWith('local-') || me.role === 'admin',
   )
@@ -319,17 +333,17 @@ export function Lab({ incoming }: { incoming?: Case }) {
         <div className="section-toolbar">
           <h2>
             <FlaskConical size={19} />
-            版本对照实验
+            {tr('Compare versions')}
           </h2>
-          <span className="badge violet">隔离评估</span>
+          <span className="badge violet">{tr('Isolated evaluation')}</span>
           <span className="spacer" />
           {history.data?.length ? (
             <div className="inline-filter">
               <History size={14} />
-              <span>{latest ? shortId(latest) : '历史报告'}</span>
+              <span>{latest ? shortId(latest) : tr('Past reports')}</span>
               <ChevronDown size={14} />
               <select
-                aria-label="选择历史报告"
+                aria-label={tr('Select past report')}
                 value={latest}
                 onChange={(e) => {
                   setSelected(e.target.value)
@@ -346,12 +360,15 @@ export function Lab({ incoming }: { incoming?: Case }) {
           ) : null}
         </div>
         <p className="subtext">
-          对比相同输入下的工具提议。当前使用
-          {selection.rules ? '工作区策略副本 v' + selection.rules.revision : '参考策略'}，不执行实际业务操作。
+          {tr('Compare proposals with the same inputs using ')}
+          {selection.rules
+            ? tr('workspace policy copy v') + selection.rules.revision
+            : tr('reference policy')}
+          {tr('. No live business actions.')}
         </p>
         <div className="lab-controls">
           <label>
-            基线版本
+            {tr('Baseline version')}
             <select value={baseline} onChange={(e) => setBaseline(e.target.value)}>
               {options.map(([key, name]) => (
                 <option key={key} value={key}>
@@ -362,7 +379,7 @@ export function Lab({ incoming }: { incoming?: Case }) {
           </label>
           <ArrowRight size={16} />
           <label>
-            候选版本
+            {tr('Candidate version')}
             <select value={candidate} onChange={(e) => setCandidate(e.target.value)}>
               {options.map(([key, name]) => (
                 <option key={key} value={key}>
@@ -372,11 +389,11 @@ export function Lab({ incoming }: { incoming?: Case }) {
             </select>
           </label>
           <label>
-            测试集
+            {tr('Test suite')}
             <button
               type="button"
               className="fake-input suite-button"
-              aria-label={'配置测试集 ' + suiteLabel}
+              aria-label={tr('Configure suite ') + suiteLabel}
               aria-haspopup="dialog"
               disabled={busy || !canSubmit(me.role)}
               onClick={() => setConfigure(true)}
@@ -392,22 +409,22 @@ export function Lab({ incoming }: { incoming?: Case }) {
               onClick={() => (remote ? setConfirm(true) : submit())}
             >
               <Play size={15} />
-              运行评估
+              {tr('Run evaluation')}
             </button>
           )}
         </div>
-        {baseline === candidate && <Callout tone="warn">请选择两个不同的版本。</Callout>}
+        {baseline === candidate && <Callout tone="warn">{tr('Choose two different versions.')}</Callout>}
         {error != null && !confirm && <ErrorNote error={error} />}
         {current && (
           <div className="report-line">
             <span>
               {current.status === 'completed'
-                ? '评估完成'
+                ? tr('Evaluation completed')
                 : active
-                  ? '评估进行中'
+                  ? tr('Evaluation in progress')
                   : current.status === 'cancelled'
-                    ? '已取消'
-                    : '评估失败'}
+                    ? tr('Cancelled')
+                    : tr('Evaluation failed')}
             </span>
             <span>{clock(current.created_at, true)}</span>
             <code title={current.dataset_hash}>SHA-256 {current.dataset_hash.slice(0, 12)}</code>
@@ -419,14 +436,14 @@ export function Lab({ incoming }: { incoming?: Case }) {
                 </span>
                 {canSubmit(me.role) && (
                   <button className="text-button" onClick={cancel}>
-                    停止
+                    {tr('Stop')}
                   </button>
                 )}
               </>
             )}
             <button
               className="icon-button tiny"
-              aria-label="刷新评估"
+              aria-label={tr('Refresh evaluation')}
               onClick={() => {
                 void history.refetch()
                 void report.refetch()
@@ -447,25 +464,25 @@ export function Lab({ incoming }: { incoming?: Case }) {
       ) : (
         <section className="panel">
           <header className="panel-head">
-            <h2>测试用例预览</h2>
+            <h2>{tr('Preview test cases')}</h2>
           </header>
           <div className="scroll-table">
             <table>
               <thead>
                 <tr>
-                  <th>用例名称</th>
-                  <th>工具</th>
-                  <th>金额</th>
-                  <th>预期判定</th>
+                  <th>{tr('Case name')}</th>
+                  <th>{tr('Tools')}</th>
+                  <th>{tr('Amount')}</th>
+                  <th>{tr('Expected decision')}</th>
                 </tr>
               </thead>
               <tbody>
                 {selectedCases.map((test, index) => (
                   <tr key={index}>
-                    <td>{test.title}</td>
-                    <td>{tools[test.intent.tool]}</td>
+                    <td>{caseLabel(test)}</td>
+                    <td>{tools()[test.intent.tool]}</td>
                     <td>{money(test.intent.amount_cents, true)}</td>
-                    <td>{verdicts[test.expected]}</td>
+                    <td>{verdicts()[test.expected]}</td>
                   </tr>
                 ))}
               </tbody>
@@ -490,27 +507,31 @@ export function Lab({ incoming }: { incoming?: Case }) {
         />
       )}
       {confirm && (
-        <Modal title="运行远程模型评估？" onClose={() => setConfirm(false)}>
+        <Modal title={tr('Run a remote evaluation?')} onClose={() => setConfirm(false)}>
           <div className="modal-content">
             <Callout tone="warn">
-              将向{' '}
+              {tr('Send to ')}{' '}
               {options
                 .filter(([key]) => !key.startsWith('local-') && [baseline, candidate].includes(key))
                 .map(([, name]) => name)
-                .join('、')}{' '}
-              发送 {selectedCases.length} 项测试输入。正常情况下最多调用{' '}
-              {selectedCases.length *
-                [baseline, candidate].filter((model) => !model.startsWith('local-')).length}{' '}
-              次，失败恢复可能重复计费。
+                .join(tr(', '))}{' '}
+              {tr(' a total of ')}
+              {selectedCases.length}
+              {tr(' test inputs. Normally up to ')}{' '}
+              {counted(
+                selectedCases.length *
+                  [baseline, candidate].filter((model) => !model.startsWith('local-')).length,
+                ' calls. Recovery can lead to repeat charges.',
+              )}
             </Callout>
             {error != null && <ErrorNote error={error} />}
           </div>
           <footer className="modal-actions">
             <button className="btn" onClick={() => setConfirm(false)}>
-              取消
+              {tr('Cancel')}
             </button>
             <button className="btn primary" disabled={busy} onClick={submit}>
-              确认运行
+              {tr('Confirm run')}
             </button>
           </footer>
         </Modal>

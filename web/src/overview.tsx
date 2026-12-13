@@ -1,3 +1,4 @@
+import { counted, tr } from './i18n'
 import { useRecordAddress } from './monitoring/recordAddress'
 import { ExecutionRegister } from './monitoring/ExecutionRegister'
 import { atUrl } from './time/model'
@@ -67,19 +68,19 @@ function RunTable({
   pinned?: string
   setPinned?: (id: string) => void
 }) {
-  if (!rows.length) return <Empty title="没有符合条件的运行记录" />
+  if (!rows.length) return <Empty title={tr('No runs match your filters')} />
   return (
     <div className="scroll-table">
       <table className={'runs-table' + (compact ? ' compact-table' : '')}>
         <thead>
           <tr>
-            <th>任务 / 订单</th>
-            <th>执行主体</th>
-            <th>金额</th>
-            <th>状态</th>
-            {!compact && <th>耗时</th>}
-            <th>发起时间</th>
-            <th aria-label="操作" />
+            <th>{tr('Task / order')}</th>
+            <th>{tr('Agent')}</th>
+            <th>{tr('Amount')}</th>
+            <th>{tr('Status')}</th>
+            {!compact && <th>{tr('Duration')}</th>}
+            <th>{tr('Submitted')}</th>
+            <th aria-label={tr('Action')} />
           </tr>
         </thead>
         <tbody>
@@ -116,8 +117,8 @@ function RunTable({
                   </span>
                   <span>
                     <b>
-                      {tools[run.intent.tool]}
-                      {run.sandbox && <em>沙箱</em>}
+                      {tools()[run.intent.tool]}
+                      {run.sandbox && <em>{tr('Sandbox')}</em>}
                     </b>
                     <code>{run.intent.order_id}</code>
                   </span>
@@ -146,8 +147,8 @@ function RunTable({
                   <a
                     href={atUrl('order', run.id)}
                     className="icon-button table-replay"
-                    aria-label={run.intent.order_id + ' 时间回放'}
-                    title="时间回放"
+                    aria-label={run.intent.order_id + tr(' replay')}
+                    title={tr('Time Machine')}
                     onClick={(event) => event.stopPropagation()}
                   >
                     <History size={15} />
@@ -155,8 +156,8 @@ function RunTable({
                 )}
                 <a
                   className="icon-button"
-                  title={'查看 ' + run.intent.order_id + ' 详情'}
-                  aria-label={'查看 ' + run.intent.order_id + ' 详情'}
+                  title={tr('View ') + run.intent.order_id + tr(' details')}
+                  aria-label={tr('View ') + run.intent.order_id + tr(' details')}
                   onClick={(event) => event.stopPropagation()}
                   href={'#runs/' + run.id}
                 >
@@ -191,50 +192,54 @@ function Watch({
       <header className="panel-head">
         <h2>
           <Activity size={18} />
-          执行追踪
+          {tr('Execution trace')}
         </h2>
         {onPick && (
           <div className="run-picker">
             <span>{runTitle(run)}</span>
             <ChevronDown size={14} />
-            <select aria-label="切换追踪任务" value={run.id} onChange={(e) => onPick(e.target.value)}>
+            <select
+              aria-label={tr('Switch tracked run')}
+              value={run.id}
+              onChange={(e) => onPick(e.target.value)}
+            >
               {(board.runs.some((r) => r.id === run.id) ? board.runs : [run, ...board.runs]).map((r) => (
                 <option key={r.id} value={r.id}>
-                  {runTitle(r) + ' · ' + shortId(r.id) + (r.sandbox ? ' · 沙箱' : '')}
+                  {runTitle(r) + ' · ' + shortId(r.id) + (r.sandbox ? tr(' · Sandbox') : '')}
                 </option>
               ))}
             </select>
           </div>
         )}
-        {run.sandbox && <span className="badge violet">沙箱</span>}
+        {run.sandbox && <span className="badge violet">{tr('Sandbox')}</span>}
         {!detail && <StatusPill status={run.status} />}
         <code className="trace-model" title={run.model}>
           {run.model}
         </code>
         <span className="spacer" />
-        <div className="segmented trace-mode" role="group" aria-label="追踪视图">
+        <div className="segmented trace-mode" role="group" aria-label={tr('Trace view')}>
           <button
-            aria-label="执行拓扑"
-            title="执行拓扑"
+            aria-label={tr('Execution graph')}
+            title={tr('Execution graph')}
             aria-pressed={!intervals}
             onClick={() => showIntervals(false)}
           >
             <Network size={16} />
-            <span>拓扑</span>
+            <span>{tr('Graph')}</span>
           </button>
           <button
-            aria-label="事件耗时"
-            title="事件耗时"
+            aria-label={tr('Event duration')}
+            title={tr('Event duration')}
             aria-pressed={intervals}
             onClick={() => showIntervals(true)}
           >
             <ChartGantt size={16} />
-            <span>耗时</span>
+            <span>{tr('Duration')}</span>
           </button>
         </div>
         <button className="btn compact" onClick={onReplay}>
           <History size={15} />
-          时间回放
+          {tr('Time Machine')}
         </button>
       </header>
       <div className="watch-grid">
@@ -273,7 +278,7 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
       {pinned && !newest && byId.error ? (
         <ErrorNote error={byId.error} retry={() => void byId.refetch()} />
       ) : pinned && !current ? (
-        <Loading text="正在获取所选任务" />
+        <Loading text={tr('Loading selected run')} />
       ) : current ? (
         <Watch
           key={current.id}
@@ -285,10 +290,10 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
         />
       ) : (
         <section className="panel">
-          <Empty title="还没有运行任务">
+          <Empty title={tr('No runs yet')}>
             {(me.role === 'admin' || me.role === 'operator') && (
               <button className="btn primary" onClick={create}>
-                新建任务
+                {tr('New run')}
               </button>
             )}
           </Empty>
@@ -297,24 +302,26 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
       <div className="ops-grid latest-grid">
         <section className="panel recent">
           <header className="panel-head">
-            <h2>最近运行</h2>
+            <h2>{tr('Recent runs')}</h2>
             <div className="inline-filter">
               <ListFilter size={14} />
-              <span>{mode === 'all' ? '全部任务' : mode === 'active' ? '进行中' : '沙箱'}</span>
+              <span>
+                {mode === 'all' ? tr('All tasks') : mode === 'active' ? tr('In progress') : tr('Sandbox')}
+              </span>
               <ChevronDown size={13} />
               <select
-                aria-label="筛选最近运行"
+                aria-label={tr('Filter recent runs')}
                 value={mode}
                 onChange={(e) => setMode(e.target.value as typeof mode)}
               >
-                <option value="all">全部任务</option>
-                <option value="active">进行中</option>
-                <option value="sandbox">沙箱</option>
+                <option value="all">{tr('All tasks')}</option>
+                <option value="active">{tr('In progress')}</option>
+                <option value="sandbox">{tr('Sandbox')}</option>
               </select>
             </div>
             <span className="spacer" />
             <a className="text-button" href="#runs">
-              查看全部
+              {tr('View all')}
               <ArrowRight size={14} />
             </a>
           </header>
@@ -336,7 +343,7 @@ export function RunsPage() {
   const query = new URLSearchParams(location.hash.split('?')[1])
   const initial = query.get('status') ?? ''
   const [period, setPeriod] = useState(() => periodFrom(query))
-  const [status, setStatus] = useState(Object.hasOwn(statuses, initial) ? initial : '')
+  const [status, setStatus] = useState(Object.hasOwn(statuses(), initial) ? initial : '')
   const environment = query.get('sandbox') ?? ''
   const [env, setEnv] = useState(['true', 'false'].includes(environment) ? environment : '')
   const [history, setHistory] = useState<RunCursor[]>([])
@@ -350,8 +357,13 @@ export function RunsPage() {
   return (
     <section className="panel">
       <header className="panel-head wrap">
-        <h2>全部运行</h2>
-        {rows.length > 0 && <small>本页 {rows.length} 条</small>}
+        <h2>{tr('All runs')}</h2>
+        {rows.length > 0 && (
+          <small>
+            {tr('On this page · ')}
+            {counted(rows.length, ' results')}
+          </small>
+        )}
         <span className="spacer" />
         <div className="search-field">
           <Search size={15} />
@@ -359,8 +371,8 @@ export function RunsPage() {
             type="search"
             value={filter}
             maxLength={128}
-            aria-label="搜索全部运行"
-            placeholder="搜索全部订单或任务"
+            aria-label={tr('Search all runs')}
+            placeholder={tr('Search all orders or tasks')}
             onChange={(e) => {
               setHistory([])
               setFilter(e.target.value)
@@ -369,15 +381,15 @@ export function RunsPage() {
         </div>
         <select
           className="compact-select"
-          aria-label="运行状态"
+          aria-label={tr('Run status')}
           value={status}
           onChange={(e) => {
             setHistory([])
             setStatus(e.target.value)
           }}
         >
-          <option value="">所有状态</option>
-          {Object.entries(statuses).map(([k, v]) => (
+          <option value="">{tr('All statuses')}</option>
+          {Object.entries(statuses()).map(([k, v]) => (
             <option key={k} value={k}>
               {v}
             </option>
@@ -385,26 +397,26 @@ export function RunsPage() {
         </select>
         <select
           className="compact-select"
-          aria-label="执行环境"
+          aria-label={tr('Run environment')}
           value={env}
           onChange={(e) => {
             setHistory([])
             setEnv(e.target.value)
           }}
         >
-          <option value="">所有环境</option>
-          <option value="false">业务执行</option>
-          <option value="true">沙箱</option>
+          <option value="">{tr('All environments')}</option>
+          <option value="false">{tr('Live execution')}</option>
+          <option value="true">{tr('Sandbox')}</option>
         </select>
         <button className="btn compact" disabled={!rows.length} onClick={() => exportJson('runs', rows)}>
           <Download size={15} />
-          导出本页
+          {tr('Export page')}
         </button>
       </header>
       {(status || env || filter.trim()) && (
         <div className="filter-rail">
           <ListFilter size={15} />
-          <span>当前筛选</span>
+          <span>{tr('Active filters')}</span>
           {filter.trim() && (
             <button
               className="filter-token"
@@ -412,7 +424,7 @@ export function RunsPage() {
                 setFilter('')
                 setHistory([])
               }}
-              aria-label={'清除搜索 ' + filter.trim()}
+              aria-label={tr('Clear search ') + filter.trim()}
             >
               <span>{filter.trim()}</span>
               <X size={13} />
@@ -425,9 +437,9 @@ export function RunsPage() {
                 setStatus('')
                 setHistory([])
               }}
-              aria-label={'清除状态 ' + statuses[status as keyof typeof statuses]}
+              aria-label={tr('Clear status ') + statuses()[status as keyof ReturnType<typeof statuses>]}
             >
-              {statuses[status as keyof typeof statuses]}
+              {statuses()[status as keyof ReturnType<typeof statuses>]}
               <X size={13} />
             </button>
           )}
@@ -439,7 +451,7 @@ export function RunsPage() {
                 setHistory([])
               }}
             >
-              {env === 'true' ? '沙箱' : '业务执行'}
+              {env === 'true' ? tr('Sandbox') : tr('Live execution')}
               <X size={13} />
             </button>
           )}
@@ -453,7 +465,7 @@ export function RunsPage() {
               setHistory([])
             }}
           >
-            清除全部筛选
+            {tr('Clear all filters')}
           </button>
         </div>
       )}
@@ -498,7 +510,7 @@ export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case)
       <div className="section-toolbar">
         <a className="text-button muted" href="#runs">
           <ArrowLeft size={15} />
-          所有运行
+          {tr('Every run')}
         </a>
         <h2>{runTitle(run)}</h2>
         <StatusPill status={run.status} />
@@ -511,7 +523,7 @@ export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case)
           onClick={() => exportJson(id, { run, events: trace.data })}
         >
           <Download size={15} />
-          导出记录
+          {tr('Export records')}
         </button>
       </div>
       <Watch
@@ -524,28 +536,28 @@ export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case)
       />
       <div className="two-up">
         <section className="panel pad">
-          <h2>任务信息</h2>
+          <h2>{tr('Task details')}</h2>
           <Fields
             rows={[
               [
-                '运行 ID',
+                tr('Run ID'),
                 <span className="copy-label">
                   <code title={run.id}>{shortId(run.id)}</code>
                   <CopyButton value={run.id} />
                 </span>,
               ],
-              ['发起时间', clock(run.created_at, true)],
-              ['主体', run.submitter],
-              ['任务说明', run.intent.reason],
-              ['模型', String(run.usage?.model ?? run.model)],
-              ['工具', run.intent.tool],
-              ['策略结果', explain(run.error ?? run.decision?.rule)],
-              ['故障注入', faults[run.fault]],
-              ['重试次数', run.retries],
+              [tr('Submitted'), clock(run.created_at, true)],
+              [tr('Principal'), run.submitter],
+              [tr('Task description'), run.intent.reason],
+              [tr('Model'), String(run.usage?.model ?? run.model)],
+              [tr('Tools'), run.intent.tool],
+              [tr('Policy result'), explain(run.error ?? run.decision?.rule)],
+              [tr('Fault injection'), faults()[run.fault]],
+              [tr('Retries'), run.retries],
               ...(run.source_run
                 ? [
                     [
-                      '原始记录',
+                      tr('Raw record'),
                       <a className="text-button" href={'#runs/' + run.source_run}>
                         {shortId(run.source_run)}
                         <ArrowUpRight size={14} />
@@ -558,10 +570,10 @@ export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case)
           {run.proposal && <p className="subtext">{run.proposal.rationale}</p>}
         </section>
         <section className="panel pad">
-          <h2>输入与输出</h2>
-          <Json label="输入参数" value={run.intent} />
+          <h2>{tr('Inputs & outputs')}</h2>
+          <Json label={tr('Arguments')} value={run.intent} />
           <Json
-            label={run.output ? '核验结果' : '当前执行结果'}
+            label={run.output ? tr('Verification result') : tr('Execution result')}
             value={run.output ?? run.receipt ?? run.simulation ?? run.decision ?? { error: run.error }}
           />
         </section>

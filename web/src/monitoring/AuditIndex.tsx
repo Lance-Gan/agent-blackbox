@@ -1,3 +1,4 @@
+import { counted, tr, phrase } from '../i18n'
 import { useState } from 'react'
 import { ArrowUpRight, OctagonAlert } from 'lucide-react'
 import { clock } from '../format'
@@ -20,10 +21,10 @@ export function AuditIndex({ rows, open }: { rows: AuditEvent[]; open: (event: A
   const exceptions = rows.filter(exception)
   const next = rows.slice(position + 1).find(exception) ?? exceptions[0]
   return (
-    <section className="audit-index" aria-label="本页事件定位">
+    <section className="audit-index" aria-label={tr('Event index')}>
       <div className="audit-range">
         <div>
-          <span>本页顺序</span>
+          <span>{tr('Order on page')}</span>
           <code>
             #{rows[0].sequence} → #{rows.at(-1)!.sequence}
           </code>
@@ -31,10 +32,14 @@ export function AuditIndex({ rows, open }: { rows: AuditEvent[]; open: (event: A
           {next && next !== focus ? (
             <button type="button" className="text-button" onClick={() => choose(next.sequence)}>
               <OctagonAlert size={13} />
-              异常或停止 {exceptions.length} 项{exceptions.length > 1 ? ' · 下一项' : ''}
+              {tr('Error or stop ')}
+              {counted(exceptions.length, ' items')}
+              {exceptions.length > 1 ? tr(' · Next') : ''}
             </button>
           ) : (
-            <span>{next ? '已定位本页唯一异常或停止事件' : '本页无异常或停止事件'}</span>
+            <span>
+              {next ? tr('Only error or stop on this page selected') : tr('No errors or stops on this page')}
+            </span>
           )}
         </div>
         <div className="audit-track">
@@ -48,8 +53,13 @@ export function AuditIndex({ rows, open }: { rows: AuditEvent[]; open: (event: A
             min={0}
             max={rows.length - 1}
             value={position}
-            aria-label="按本页顺序定位事件"
-            aria-valuetext={`第 ${position + 1} 项，事件 #${focus.sequence}，${eventTitle(focus)}`}
+            aria-label={tr('Locate event by position on page')}
+            aria-valuetext={phrase(
+              'Item {0}, event #{1}, {2}',
+              position + 1,
+              focus.sequence,
+              eventTitle(focus),
+            )}
             onChange={(e) => choose(rows[Number(e.target.value)].sequence)}
             disabled={rows.length === 1}
             onKeyDown={(e) => {

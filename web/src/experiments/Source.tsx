@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useState } from 'react'
 import { ArrowLeft, ChevronRight, GitFork, Search, Layers3, Plus } from 'lucide-react'
 import type { AgentSession } from '../../../sdk/typescript/src/runtime'
@@ -29,8 +30,8 @@ export function SelectSession({ pick, close }: { pick: (id: string) => void; clo
           data-focus-on-open
           type="search"
           maxLength={128}
-          aria-label="筛选评估来源"
-          placeholder="会话 ID、任务目标、工具或 SKU"
+          aria-label={tr('Filter evaluation sources')}
+          placeholder={tr('Session ID, objective, tool or SKU')}
           value={q}
           onChange={(e) => {
             set(e.target.value)
@@ -43,7 +44,7 @@ export function SelectSession({ pick, close }: { pick: (id: string) => void; clo
       ) : !data.data ? (
         <Loading />
       ) : !data.data.items.length ? (
-        <Empty title={q ? '没有符合条件的历史会话' : '还没有业务会话'}>
+        <Empty title={q ? tr('No matching historical sessions') : tr('No business sessions yet')}>
           {!q && (
             <button
               className="btn"
@@ -52,7 +53,7 @@ export function SelectSession({ pick, close }: { pick: (id: string) => void; clo
                 launch()
               }}
             >
-              发起 Agent 会话
+              {tr('Start agent session')}
             </button>
           )}
         </Empty>
@@ -68,7 +69,7 @@ export function SelectSession({ pick, close }: { pick: (id: string) => void; clo
                   <small>{row.objective}</small>
                   <small>
                     <code>{shortId(row.id)}</code> · {timeLabel(row.created_at)} ·{' '}
-                    {row.count ? row.count + ' 次调用' : '缺少读取记录'}
+                    {row.count ? counted(row.count, ' calls') : tr('No recorded reads')}
                   </small>
                 </div>
                 <SessionBadge status={row.status} />
@@ -108,9 +109,9 @@ function ChooseEvidence({
   if (first < 0 || index < first)
     return (
       <Callout tone="warn">
-        找不到与链接匹配且包含读取结果的事件。
+        {tr('No matching event with recorded reads.')}
         <a className="text-button" href={atUrl('session', row.id)}>
-          核对历史
+          {tr('Inspect history')}
         </a>
       </Callout>
     )
@@ -125,12 +126,14 @@ function ChooseEvidence({
           {title(row.target)} · {row.agent}
         </b>
         <code>
-          {shortId(row.id)} · 授权 v{revision}
+          {shortId(row.id)}
+          {tr(' · Grant v')}
+          {revision}
         </code>
         <p>{row.objective}</p>
       </div>
       <label>
-        来源时间点
+        {tr('Source point')}
         <select value={hash} onChange={(e) => choose(e.target.value)}>
           {trace.slice(first).map((e) => (
             <option key={e.hash} value={e.hash}>
@@ -142,7 +145,7 @@ function ChooseEvidence({
       <div className="ev-source-facts">
         <h3>
           <GitFork size={15} />
-          将使用的读取结果
+          {tr('Reads to reuse')}
         </h3>
         <p>
           {frame.history
@@ -150,15 +153,19 @@ function ChooseEvidence({
             .map((h) => title(h.tool))
             .join(' → ')}
         </p>
-        <small>只有该时间点前已记录的读取结果可用。切换到更早的事件可能导致后续调用缺少历史值。</small>
+        <small>
+          {tr(
+            'Only reads recorded by this point are available. An earlier event may leave later tools without values.',
+          )}
+        </small>
       </div>
       <div className="ev-prepared">
-        <h3>推荐用例</h3>
+        <h3>{tr('Suggested cases')}</h3>
         {cases.map((c) => (
           <div key={c.label}>
             <span>{c.label}</span>
             <small>
-              {summarize(c)} · {expected[c.expected]}
+              {summarize(c)} · {expected()[c.expected]}
             </small>
           </div>
         ))}
@@ -166,14 +173,19 @@ function ChooseEvidence({
       <div className="button-row ev-actions">
         <button className="btn" onClick={() => add([one])}>
           <Plus size={15} />
-          只添加当前输入
+          {tr('Add this input only')}
         </button>
         <button className="btn primary" disabled={remaining < 3} onClick={() => add(cases)}>
           <Layers3 size={15} />
-          添加 3 个用例
+          {tr('Add 3 cases')}
         </button>
       </div>
-      {remaining < 3 && <small>当前还能添加 {remaining} 项，请选择单条输入。</small>}
+      {remaining < 3 && (
+        <small>
+          {tr('Remaining capacity · ')}
+          {counted(remaining, ' cases. Select a single input.')}
+        </small>
+      )}
     </>
   )
 }
@@ -195,7 +207,8 @@ function Evidence({ id, pinned, ...props }: { id: string; pinned: boolean } & Se
     )
   if (!session.data || !log.data || !catalog.data) return <Loading />
   const profile = catalog.data.profiles.find((p) => p.agent === session.data!.agent)
-  if (!profile?.grant.enabled) return <Callout tone="warn">该会话的 Agent 当前没有执行授权。</Callout>
+  if (!profile?.grant.enabled)
+    return <Callout tone="warn">{tr('The agent in this session has no current grant.')}</Callout>
   return (
     <ChooseEvidence
       row={session.data}
@@ -214,7 +227,7 @@ export function Source({
   const [id, pick] = useState(initial)
   const [direct, setDirect] = useState(!!initial)
   return (
-    <Modal title={id ? '选择历史快照' : '选择业务会话'} onClose={close} size="wide">
+    <Modal title={id ? tr('Select snapshot') : tr('Choose a live session')} onClose={close} size="wide">
       {id ? (
         <div className="modal-content">
           <button
@@ -225,7 +238,7 @@ export function Source({
             }}
           >
             <ArrowLeft size={14} />
-            更换会话
+            {tr('Change session')}
           </button>
           <Evidence id={id} pinned={direct} {...selection} />
         </div>

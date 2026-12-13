@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useState } from 'react'
 import { ExecutionRegister } from '../monitoring/ExecutionRegister'
 import {
@@ -53,13 +54,19 @@ function NoSessions() {
         <span>
           <Workflow size={16} /> Agent Runtime
         </span>
-        <h2>{active.length ? '跟踪一次工具调用' : '接入你的第一个 Agent'}</h2>
+        <h2>{active.length ? tr('Trace a tool call') : tr('Connect your first agent')}</h2>
         <p>
           {demo
-            ? '从商品查询开始，跟踪库存和运费如何成为预留依据。写入需要单独审批，可以在审批前取消。'
+            ? tr(
+                'Follow product, stock and shipping data into a reservation. Writes require separate review. You can cancel before approval.',
+              )
             : active.length
-              ? '从已授权的工具选择目标。开始后可查看每一步的参数、结果与审批状态。'
-              : '先在工具中心登记工具权限、规划方式和执行预算。授权后即可通过控制台或 SDK 发起会话。'}
+              ? tr(
+                  'Choose a target from the granted tools. Inspect arguments, results and review status at every step.',
+                )
+              : tr(
+                  'Set tool permissions, planning mode and budgets in the catalog. Then start a session through the console or SDK.',
+                )}
         </p>
         <div className="button-row">
           {canSubmit(me.role) && active.length > 0 && (
@@ -69,11 +76,11 @@ function NoSessions() {
               onClick={() => (demo ? launch('fulfillment', 'inventory.reserve') : launch())}
             >
               <Play size={15} />
-              {demo ? '配置库存预留' : '发起会话'}
+              {demo ? tr('Set up a reservation') : tr('Start session')}
             </button>
           )}
           <a className="btn" href="#tools?tab=agents">
-            查看授权
+            {tr('Inspect grants')}
             <ArrowRight size={14} />
           </a>
         </div>
@@ -81,14 +88,14 @@ function NoSessions() {
       <aside>
         <h3>
           <Layers3 size={17} />
-          工作区能力
+          {tr('Workspace capabilities')}
         </h3>
         <dl>
           {[
-            ['已启用 Agent', active.length],
-            ['只读工具', data.tools.filter((t) => t.manifest.effect === 'read').length],
-            ['写入工具', data.tools.filter((t) => t.manifest.effect === 'write').length],
-            ['远程模型', data.remote_model ?? '未启用'],
+            [tr('Active agents'), active.length],
+            [tr('Read-only tools'), data.tools.filter((t) => t.manifest.effect === 'read').length],
+            [tr('Write tools'), data.tools.filter((t) => t.manifest.effect === 'write').length],
+            [tr('Remote model'), data.remote_model ?? tr('Not enabled')],
           ].map(([key, value]) => (
             <div key={String(key)}>
               <dt>{key}</dt>
@@ -114,11 +121,11 @@ function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent
     row.binding.tools.some((t) => t.name === h.tool && t.effect === 'read'),
   )
   return (
-    <section className="live-card panel" aria-label="会话执行监控">
+    <section className="live-card panel" aria-label={tr('Session monitor')}>
       <header className="panel-head wrap">
         <h2>
           <Activity size={18} />
-          实时执行
+          {tr('Live monitor')}
         </h2>
         <span className="live-target">
           <b>{row.agent}</b>
@@ -130,10 +137,11 @@ function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent
         <div className="button-row">
           <a href={atUrl('session', row.id)} className="btn compact">
             <History size={15} />
-            时间回放
+            {tr('Time Machine')}
           </a>
           <a href={'#agents/' + row.id} className="btn compact">
-            完整会话 <ArrowUpRight size={15} />
+            {tr('Full session ')}
+            <ArrowUpRight size={15} />
           </a>
         </div>
       </header>
@@ -146,12 +154,12 @@ function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent
           </div>
           <ToolGraph row={row} selected={tool || focused} onSelect={inspect} highlight={highlight} />
         </div>
-        <aside className="live-aside" aria-label="会话检查器">
+        <aside className="live-aside" aria-label={tr('Session inspector')}>
           {tool ? (
             <>
               <button className="text-button" onClick={() => inspect('')}>
                 <RefreshCcw size={14} />
-                跟随执行
+                {tr('Follow execution')}
               </button>
               <ToolPanel key={tool} row={row} selected={tool} />
             </>
@@ -169,21 +177,25 @@ function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent
                 <div className="live-stage">
                   <h3>
                     <Terminal size={16} />
-                    {activeSession(row.status) ? '当前步骤' : '最后一步'}
+                    {activeSession(row.status) ? tr('Current step') : tr('Last step')}
                   </h3>
                   <b>{title(focused)}</b>
-                  <p>{row.pending?.rationale ?? (last ? eventTitle(last) : '等待执行器领取任务')}</p>
+                  <p>
+                    {row.pending?.rationale ??
+                      (last ? eventTitle(last) : tr('Waiting for worker to claim task'))}
+                  </p>
                 </div>
               )}
               <section className="live-budget">
                 <h3>
                   <Gauge size={17} />
-                  执行预算<small>{controllers[row.model]}</small>
+                  {tr('Execution budget')}
+                  <small>{controllers()[row.model]}</small>
                 </h3>
                 {(
                   [
-                    ['工具调用', row.count, limits.steps],
-                    ['执行单位', row.spent, limits.units],
+                    [tr('Tool calls'), row.count, limits.steps],
+                    [tr('Execution units'), row.spent, limits.units],
                   ] as const
                 ).map(([label, value, max]) => (
                   <div className="rt-meter" key={label} data-limit={value >= max || undefined}>
@@ -196,13 +208,19 @@ function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent
                   </div>
                 ))}
                 <p>
-                  模型请求 {row.model_calls} · 重试 {row.retries} · 接管 {row.recoveries}
+                  {tr('Model requests ')}
+                  {row.model_calls}
+                  {tr(' · Retries ')}
+                  {row.retries}
+                  {tr(' · Takeovers ')}
+                  {row.recoveries}
                 </p>
               </section>
               {canSubmit(me.role) && last && recorded && (
                 <a className="text-button live-fork" href={forkUrl('session', row.id, last)}>
                   <Link2 size={15} />
-                  从最新事件模拟 <ArrowRight size={14} />
+                  {tr('Simulate from latest event ')}
+                  <ArrowRight size={14} />
                 </a>
               )}
             </>
@@ -214,7 +232,7 @@ function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent
       ) : trail ? (
         <ExecutionRegister id={row.id} trace={trail} session onInspect={light} />
       ) : (
-        <div className="live-sync">正在同步最新事件</div>
+        <div className="live-sync">{tr('Syncing latest events')}</div>
       )}
     </section>
   )
@@ -226,13 +244,13 @@ function Monitor({ id }: { id: string }) {
   const row = current.data
   const events = useSessionEvents(path, row?.sandbox ? undefined : row)
   if (current.error) return <ErrorNote error={current.error} retry={() => void current.refetch()} />
-  if (!row) return <Loading text="正在连接会话" />
+  if (!row) return <Loading text={tr('Connecting to session')} />
   if (row.sandbox)
     return (
       <Callout>
-        该会话属于沙箱分支。
+        {tr('This is a sandbox branch.')}
         <a className="text-button" href={'#agents/' + row.id}>
-          打开分支会话
+          {tr('Open branch session')}
         </a>
       </Callout>
     )
@@ -247,11 +265,11 @@ function SessionList({ rows, current }: { rows: SessionSummary[]; current: strin
       <header className="panel-head">
         <h2>
           <FileClock size={17} />
-          最近会话
+          {tr('Recent sessions')}
         </h2>
         <span className="spacer" />
         <a className="text-button" href={cohort(false)}>
-          查看全部
+          {tr('View all')}
           <ArrowRight size={14} />
         </a>
       </header>
@@ -274,8 +292,8 @@ function SessionList({ rows, current }: { rows: SessionSummary[]; current: strin
               </small>
             </span>
             <span>
-              <b>{row.spent} 单位</b>
-              <small>{row.count} 次调用</small>
+              <b>{counted(row.spent, ' units')}</b>
+              <small>{counted(row.count, ' calls')}</small>
             </span>
             <SessionBadge status={row.status} />
             <small>{timeLabel(row.created_at)}</small>
@@ -293,11 +311,12 @@ function Pending({ data }: { data: SessionOperations }) {
       <header className="panel-head">
         <h2>
           <ListChecks size={17} />
-          待处理<span className="queue-total">{data.open_count}</span>
+          {tr('Pending')}
+          <span className="queue-total">{data.open_count}</span>
         </h2>
         <span className="spacer" />
         <a className="text-button" href="#operations/sessions">
-          运行洞察
+          {tr('Run insights')}
           <ArrowRight size={14} />
         </a>
       </header>
@@ -310,10 +329,10 @@ function Pending({ data }: { data: SessionOperations }) {
           <small>
             {item.agent} ·{' '}
             {item.status === 'needs_reconciliation'
-              ? '仅查回执'
+              ? tr('Receipt only')
               : item.status === 'retrying'
-                ? '预计重试 ' + clock(item.due_at)
-                : '截止 ' + clock(Math.min(item.due_at, item.deadline), true)}
+                ? tr('Next retry ') + clock(item.due_at)
+                : tr('Due ') + clock(Math.min(item.due_at, item.deadline), true)}
           </small>
           <ChevronRight size={15} />
         </a>
@@ -321,8 +340,8 @@ function Pending({ data }: { data: SessionOperations }) {
       {!data.attention.length && (
         <div className="clear-queue">
           <CheckCircle2 size={23} />
-          <b>暂无待处理会话</b>
-          <span>审批、控制器提议、重试和回执核对会显示在这里。</span>
+          <b>{tr('No pending sessions')}</b>
+          <span>{tr('Approvals, controller proposals, retries and receipt checks appear here.')}</span>
         </div>
       )}
     </section>
@@ -355,9 +374,10 @@ function Workplace({
         )}
       </div>
       <p className="ops-scope">
-        <Clock3 size={13} /> 仅统计业务会话，按提交时间归组。待处理包含全部时间。
+        <Clock3 size={13} />
+        {tr(' Live sessions by submission time. Pending items cover all time.')}
         <a className="text-button" href="#operations/sandbox">
-          查看沙箱会话
+          {tr('View sandbox sessions')}
         </a>
       </p>
     </>
@@ -371,9 +391,9 @@ export default function LiveBoard({ query }: { query: string }) {
   if (focus !== null && !/^ses_[a-f0-9]{32}$/.test(focus))
     return (
       <Callout tone="warn">
-        会话标识无效。
+        {tr('Invalid session ID.')}
         <a href="#overview/sessions" className="text-button">
-          返回最新会话
+          {tr('Back to latest session')}
         </a>
       </Callout>
     )
@@ -387,7 +407,7 @@ export default function LiveBoard({ query }: { query: string }) {
         }}
       />
     )
-  if (!data.data || !recent.data) return <Loading text="正在加载业务会话" />
+  if (!data.data || !recent.data) return <Loading text={tr('Loading live sessions')} />
   return (
     <Workplace
       key={focus ?? (recent.data.items.length || data.data.attention.length ? 'ready' : 'empty')}

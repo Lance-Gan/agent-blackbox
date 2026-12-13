@@ -1,3 +1,4 @@
+import { phrase, byLocale, tr } from './i18n'
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { AuditEvent, Overview, Run, RunResults, RunCursor } from './types'
@@ -15,100 +16,136 @@ export class ApiError extends Error {
     super(message)
   }
 }
-const errors: Record<string, string> = {
-  ...releaseReasons,
-  'audit.event_mismatch': '本次校验中没有找到与链接一致的事件，请与独立保管的归档核对。',
-  'benchmark.stale': '模型、价格、输入或授权已变化。请返回编辑并重新预览。',
-  'benchmark.invalid_point': '无法核对所选工具提议。请回到原始会话确认事件。',
-  'benchmark.remote_disabled': '当前工作区未配置远程模型对照。',
-  'benchmark.egress_denied': '沙箱记录与未授权的工具上下文不能发送到远程模型。',
-  'benchmark.source_changed': '原会话的工具或授权已变化。请使用当前配置下的新会话。',
-  'benchmark.invalid_label': '预期与禁用项必须符合该节点可选的工具。',
-  'benchmark.not_found': '未找到模型对照，或当前身份无权查看。',
-  'benchmark.integrity': '对照记录与审计证据不一致，已停止展示。',
-  'experiment.integrity': '报告与固定清单或执行证据不一致，请核对原始审计记录。',
-  'experiment.missing': '没有找到该评估，或无权访问。',
-  'experiment.repeated': '存在相同的输入和执行条件。请合并重复测试，或修改故障条件、步数或库存假设。',
-  'experiment.assertion': '预期值与工具输出定义不匹配，或指定了会话范围外的工具。',
-  'simulation.unobserved': '选定时刻还未记录所需结果，沙箱不会访问在线工具补齐数据。',
-  'simulation.receipt_mismatch': '模拟核验未通过，请检查回执与参数差异。',
-  'simulation.missing': '没有找到该分支，或无权访问。',
-  'simulation.invalid_event': '事件与原始执行记录不匹配，请重新选择时间点。',
-  'simulation.integrity': '分支与其保存的执行记录不符，请核查审计链。',
-  'simulation.depth': '分支来源无效或已达到 32 层上限，请选择较早的节点。',
-  'simulation.stale': '执行授权或策略已更新，请重新载入并核对最新限制。',
-  'simulation.no_observation': '需要先选取一条已记录读取结果的事件。',
-  'simulation.no_stock': '所选时刻尚未记录库存，无法调整假设值。',
-  'simulation.no_receipt': '当前目标没有可模拟的写入回执。',
-  'simulation.schema_changed': '工具定义已变更，无法复用旧快照。请重新执行原任务。',
-  'simulation.limit': '预算超过当前 Agent 的授权上限。',
-  'runtime.action_pin': '授权指纹已失效或缺失，请由管理员核对并重新授权。',
-  'runtime.action_route_changed': '回执服务已变更，请先恢复原来的服务地址。',
-  'runtime.dispatch_missing': '原派发凭证缺失，请联系管理员调查。',
-  'runtime.dispatch_changed': '派发凭证与审计事件不一致，请立即核查。',
-  'runtime.dispatch_disabled': '原服务尚未启用，请检查配置。',
-  'runtime.not_reconcilable': '回执已在核对中或当前已无待核对操作，请刷新会话。',
-  'runtime.preview_changed': '任务、授权或工具路由已变更。已阻止启动，请返回编辑并重新预检。',
-  'runtime.ambiguous_input': '选择的工具对同名字段有不同约束，请移除冲突的观察。',
-  'runtime.graph_scope': '一次会话最多使用 16 个工具，仅目标可以写入。',
-  'runtime.session_missing': '没有找到这个会话，或无权访问。',
-  'runtime.grant_conflict': '授权版本已更新，请重新载入并核对变更。',
-  'runtime.schema_mismatch': '字段与工具声明不一致，请核对类型与范围。',
-  'runtime.tool_denied': '缺少工具或上游工具授权。',
-  'runtime.approval_changed': '审批依据已经变化，请重新检查会话。',
-  'runtime.approval_expired': '此次审批已过期。',
-  'runtime.not_controller': '只有发起会话的原控制器可以提交本轮提议。',
-  'runtime.stale_turn': '这一轮已经结束，请检查最新观察。',
-  'runtime.grant_changed': 'Agent 授权已变更，请检查新的调用范围。',
-  'runtime.agent_denied': '该 Agent 尚未获得运行权限。',
-  'runtime.model_disabled': '当前工作区或 Agent 尚未启用这个模型。',
-  'runtime.not_cancellable': '任务已结束或正在核验，无法取消。',
-  'runtime.suspended': '当前工作区已暂停执行。',
-  separation_of_duties: '提交人不能审批自己的任务，请由另一位审核人处理。',
-  approval_expired: '此审批已过期，请重新发起任务。',
-  already_decided: '此审批已由其他人处理。',
-  approval_integrity: '审批内容与历史证据不一致，无法批准。请联系管理员核查。',
-  stale_approval: '审批依据已更新，请重新核对。',
-  evaluation_unanchored: '此报告生成时尚未记录完整的版本证据，请重新运行评估。',
-  evaluation_integrity: '报告与审计记录不一致，已停止检查。请核对审计导出。',
-  evaluation_incomplete: '仅已完成的评估可以检查。',
-  invalid_suite: '请选择有效的 JSON 数组，检查是否包含重复字段。',
-  suite_integrity: '用例内容与保存时的审计记录不符，已停止操作。请联系管理员核查。',
-  suite_not_found: '找不到该测试集或版本。',
-  suite_changed: '版本与内容摘要不符，请重新加载并核对测试集。',
-  suite_unchanged: '本次内容与上一版相同，无需重复保存。',
-  snapshot_event_invalid: '无法核对历史事件，请重新加载运行记录。',
-  policy_hash_mismatch: '待发布策略与预览时不同，请重新核对。',
-  snapshot_mismatch: '任务和订单快照不一致，无法生成用例。',
-  invalid_case: '用例未通过校验，请检查订单号、整数分金额、快照和预期结果。',
-  body_too_large: '内容超过 64 KiB，请缩小测试集。',
-  release_criteria: '评估结果未满足部署条件，请检查用例数、调用数、违规与退步项。',
-  release_no_target: '此报告没有远程候选模型的配置摘要，请重新运行评估。',
-  release_expired: '评估记录不在有效期内，请核对时钟或重新评估。',
-  evaluation_busy: '已有评估在进行中，请等待当前评估完成。',
-  own_credential: '不能撤销当前登录凭据，请通过其他管理员身份操作。',
-  delivery_active: '此投递已恢复或正在处理，请刷新列表确认。',
-  delivery_destination_changed: '接收地址已停用或变更。请核实并恢复原地址后重试。',
-  delivery_not_found: '投递记录不存在。',
-  credential_not_found: '未找到对应凭据。',
-  refund_reference_required: '本工作区要求填写由上游系统生成的退款业务号。',
-  refund_reference_taken: '该业务号已受理。请查询原任务，勿换号重试。',
-  refund_reference_invalid: '仅实际退款可使用业务号。',
-  reference_setting_required: '请重新加载策略并核对退款业务号要求。',
-  budget_required: '请先核对当前退款预算，若要关闭预算请清空并明确保存。',
-  agent_grants_required: '请加载并核对当前 Agent 授权，再保存策略。',
-  revision_conflict: '其他人已保存新版本，请重新加载并核对后再保存。',
-  validation: '请检查必填项、金额精度和输入格式。',
-  forbidden: '当前角色无权执行此操作。',
-  not_cancellable: '任务已结束或已经开始写入，无法取消。',
-  unauthenticated: '登录凭据已失效。',
-  run_not_found: '未找到该任务。',
-  origin_denied: '请求来源与控制台地址不一致。',
-  no_snapshot: '原任务尚未获取业务快照，不能重新测试。',
-  agent_scope: '此凭据只能用于指定 Agent。',
-  key_conflict: '本次请求标识已被使用，请刷新后重试。',
-  too_many_runs: '进行中的任务已达到当前工作区上限。',
-}
+const errors = byLocale<Record<string, string>>(() => ({
+  ...releaseReasons(),
+  'audit.event_mismatch': tr(
+    'No verified event matches this link. Check the independently retained archive.',
+  ),
+  'benchmark.stale': tr(
+    'The model, price, input or grant changed. Edit the comparison and preview it again.',
+  ),
+  'benchmark.invalid_point': tr('Cannot verify this tool proposal. Check the event in the original session.'),
+  'benchmark.remote_disabled': tr('Remote comparisons are not configured for this workspace.'),
+  'benchmark.egress_denied': tr(
+    'Sandbox records and unauthorized tool context cannot be sent to a remote model.',
+  ),
+  'benchmark.source_changed': tr(
+    'The source tools or grants changed. Start a session with the current configuration.',
+  ),
+  'benchmark.invalid_label': tr('Only available tools can be expected or forbidden at this point.'),
+  'benchmark.not_found': tr('Comparison unavailable. Check its ID and your access.'),
+  'benchmark.integrity': tr('Comparison hidden because it conflicts with audit evidence.'),
+  'experiment.integrity': tr(
+    'The report conflicts with the pinned manifest or execution evidence. Check the source audit log.',
+  ),
+  'experiment.missing': tr('Evaluation unavailable. Check its ID and your access.'),
+  'experiment.repeated': tr(
+    'Duplicate inputs and conditions. Combine the cases or change the fault, step limit or stock assumption.',
+  ),
+  'experiment.assertion': tr(
+    'The expected value does not match the output schema or a tool is outside this session.',
+  ),
+  'simulation.unobserved': tr(
+    'No result was recorded at that point. Sandboxes never fetch missing values from live tools.',
+  ),
+  'simulation.receipt_mismatch': tr(
+    'Simulation verification failed. Compare the receipt with the arguments.',
+  ),
+  'simulation.missing': tr('Branch unavailable. Check its ID and your access.'),
+  'simulation.invalid_event': tr('Event does not match the original run. Select a different point.'),
+  'simulation.integrity': tr('The branch differs from its saved execution. Check the audit chain.'),
+  'simulation.depth': tr('Invalid source or 32-level limit reached. Choose an earlier node.'),
+  'simulation.stale': tr('Grants or policy changed. Reload and check the latest limits.'),
+  'simulation.no_observation': tr('Select an event with a recorded read first.'),
+  'simulation.no_stock': tr('No stock was recorded at that point. You cannot override it.'),
+  'simulation.no_receipt': tr('This target has no write receipt to simulate.'),
+  'simulation.schema_changed': tr(
+    'Tool definitions changed. Rerun the original task to capture a new snapshot.',
+  ),
+  'simulation.limit': tr("The budget exceeds this agent's grant."),
+  'runtime.action_pin': tr(
+    'Missing or invalid grant fingerprint. Ask an administrator to review and renew the grant.',
+  ),
+  'runtime.action_route_changed': tr('The receipt service changed. Restore its original address first.'),
+  'runtime.dispatch_missing': tr('The original dispatch record is missing. Contact an administrator.'),
+  'runtime.dispatch_changed': tr(
+    'Dispatch evidence conflicts with the audit event. Investigate immediately.',
+  ),
+  'runtime.dispatch_disabled': tr('The original service is disabled. Check its configuration.'),
+  'runtime.not_reconcilable': tr('Reconciliation is underway or no longer needed. Refresh the session.'),
+  'runtime.preview_changed': tr(
+    'Launch blocked because the task, grant or route changed. Review the draft and rerun preflight.',
+  ),
+  'runtime.ambiguous_input': tr(
+    'Selected tools constrain the same field differently. Remove the conflicting observation.',
+  ),
+  'runtime.graph_scope': tr('A session accepts up to 16 tools. Only the target can write.'),
+  'runtime.session_missing': tr('Session unavailable. Check its ID and your access.'),
+  'runtime.grant_conflict': tr('The grant version changed. Reload and review the changes.'),
+  'runtime.schema_mismatch': tr('The fields do not match the tool contract. Check types and ranges.'),
+  'runtime.tool_denied': tr('A required tool or upstream grant is missing.'),
+  'runtime.approval_changed': tr('Approval evidence changed. Review the session again.'),
+  'runtime.approval_expired': tr('This approval has expired.'),
+  'runtime.not_controller': tr('Only the original controller can propose a tool for this turn.'),
+  'runtime.stale_turn': tr('This turn has ended. Check the latest observation.'),
+  'runtime.grant_changed': tr('The agent grant changed. Review the new scope.'),
+  'runtime.agent_denied': tr('This agent has no permission to run yet.'),
+  'runtime.model_disabled': tr('The workspace or agent has not enabled this model.'),
+  'runtime.not_cancellable': tr('The task has ended or is being verified and cannot be cancelled.'),
+  'runtime.suspended': tr('This workspace has paused execution.'),
+  separation_of_duties: tr('You cannot approve your own request. Ask another reviewer.'),
+  approval_expired: tr('This approval expired. Start a new task.'),
+  already_decided: tr('Another reviewer has already decided this request.'),
+  approval_integrity: tr(
+    'Approval blocked because the request conflicts with recorded evidence. Contact an administrator.',
+  ),
+  stale_approval: tr('Approval evidence was updated. Check it again.'),
+  evaluation_unanchored: tr('This report predates complete version evidence. Rerun the evaluation.'),
+  evaluation_integrity: tr(
+    'Verification stopped because the report conflicts with the audit log. Check the audit export.',
+  ),
+  evaluation_incomplete: tr('Only completed evaluations can be checked.'),
+  invalid_suite: tr('Choose a valid JSON array and check for duplicate fields.'),
+  suite_integrity: tr('Stopped because the cases differ from their audit record. Contact an administrator.'),
+  suite_not_found: tr('Suite or version not found.'),
+  suite_changed: tr('The version and content digest differ. Reload and check the suite.'),
+  suite_unchanged: tr('The content matches the previous version. No changes to save.'),
+  snapshot_event_invalid: tr('Cannot verify the historical event. Reload run history.'),
+  policy_hash_mismatch: tr('The proposed policy differs from the preview. Review it again.'),
+  snapshot_mismatch: tr('The run and order snapshot conflict. Cannot create a case.'),
+  invalid_case: tr('Check the order ID, integer amount in cents, snapshot and expected result.'),
+  body_too_large: tr('The suite exceeds 64 KiB. Reduce its size.'),
+  release_criteria: tr(
+    'Deployment criteria were not met. Check case count, model calls, violations and regressions.',
+  ),
+  release_no_target: tr('No remote candidate configuration digest. Rerun the evaluation.'),
+  release_expired: tr('Evaluation outside the validity window. Check the clock or rerun.'),
+  evaluation_busy: tr('An evaluation is running. Wait for it to finish.'),
+  own_credential: tr('You cannot revoke your sign-in credential. Use another administrator account.'),
+  delivery_active: tr('This delivery resumed or is in progress. Refresh the list.'),
+  delivery_destination_changed: tr(
+    'The destination changed or was disabled. Restore the verified address before retrying.',
+  ),
+  delivery_not_found: tr('Delivery not found.'),
+  credential_not_found: tr('Credential not found.'),
+  refund_reference_required: tr('This workspace requires a refund reference from the upstream system.'),
+  refund_reference_taken: tr('Reference already accepted. Find the original run and keep its reference.'),
+  refund_reference_invalid: tr('Only live refunds accept a reference.'),
+  reference_setting_required: tr('Reload the policy and check the refund reference requirement.'),
+  budget_required: tr('Check the current refund budget. To remove it, clear the value and save explicitly.'),
+  agent_grants_required: tr('Load and review the agent grants before saving this policy.'),
+  revision_conflict: tr('Someone saved a new version. Reload and review it before saving.'),
+  validation: tr('Check required fields, amount precision and input formats.'),
+  forbidden: tr('Your role does not allow this action.'),
+  not_cancellable: tr('This run ended or has started writing and cannot be cancelled.'),
+  unauthenticated: tr('Your sign-in credential is no longer valid.'),
+  run_not_found: tr('Run not found.'),
+  origin_denied: tr('The request origin differs from the console address.'),
+  no_snapshot: tr('No business snapshot is available yet for a retest.'),
+  agent_scope: tr('This credential is scoped to a specific agent.'),
+  key_conflict: tr('This request ID was already used. Refresh and retry.'),
+  too_many_runs: tr('The workspace has reached its concurrent run limit.'),
+}))
 let bearer = ''
 export function setBearer(token: string) {
   bearer = token
@@ -153,13 +190,13 @@ export async function request<T>(
     const detail = await result.json().catch(() => null)
     const code = typeof detail?.code === 'string' ? detail.code : 'unavailable'
     const hint = typeof detail?.message === 'string' ? detail.message : ''
-    const known = Object.hasOwn(errors, code) ? errors[code] : undefined
+    const known = Object.hasOwn(errors(), code) ? errors()[code] : undefined
     if (result.status === 401 && path !== '/v1/me') window.dispatchEvent(new Event('blackbox:revoked'))
     if (result.status === 429) {
       throw new ApiError(
         code,
         result.status,
-        known ?? '请求过于频繁，请稍后重试。',
+        known ?? tr('Too many requests. Try again later.'),
         retryAfter(result.headers.get('Retry-After')),
       )
     }
@@ -167,8 +204,8 @@ export async function request<T>(
       code,
       result.status,
       code === 'invalid_case' && /^Invalid case \d+$/.test(hint)
-        ? '第 ' + hint.split(' ').pop() + ' 项' + errors.invalid_case
-        : known || hint || '服务暂时不可用，请稍后重试。',
+        ? phrase('Case {0}. ', hint.split(' ').pop()!) + errors().invalid_case
+        : known || hint || tr('Service temporarily unavailable. Try again later.'),
     )
   }
   return result.status === 204 ? (undefined as T) : result.json()
@@ -221,7 +258,7 @@ export function useRunSearch(
     return () => clearTimeout(timer)
   }, [text, term])
   const pending = term !== text
-  const tool = Object.entries(tools).find(([, title]) => title === term)?.[0]
+  const tool = Object.entries(tools()).find(([, title]) => title === term)?.[0]
   const body = {
     q: tool ? undefined : term || undefined,
     tool,
@@ -259,7 +296,7 @@ export function useTrace(id: string | undefined) {
         const page = await request<AuditEvent[]>('/v1/events?' + params, 'GET', undefined, undefined, signal)
         const last = page.at(-1)
         if (rows.length && page.length && page[0].sequence >= rows.at(-1)!.sequence)
-          throw Error('事件游标异常，请刷新后重试。')
+          throw Error(tr('Invalid event cursor. Refresh and try again.'))
         rows.push(...page)
         if (page.length < 200 || !last || last.sequence <= 1) return rows.reverse()
         params.set('through', String(last.sequence - 1))
@@ -350,5 +387,5 @@ export function useRealtime(board: Overview | undefined) {
 }
 
 export function message(error: unknown) {
-  return error instanceof Error ? error.message : '操作失败，请重试。'
+  return error instanceof Error ? error.message : tr('Action failed. Try again.')
 }

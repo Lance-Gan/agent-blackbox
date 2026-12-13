@@ -1,3 +1,5 @@
+import { tr, locale, useLocale } from './i18n'
+import { LanguageButton, LanguageChoice } from './i18n/Language'
 import { readPreference, savePreference } from './design/preferences'
 import { SearchDialog } from './shell/SearchDialog'
 import { OverviewSwitch } from './monitoring/Summary'
@@ -74,18 +76,19 @@ function Login({ retry }: { retry: () => void }) {
             <path d="M215 58V96M223 58V96" stroke="var(--signal)" strokeWidth="3" />
           </svg>
           <div>
-            <b>智能体运行控制台</b>
-            <p>查看执行记录，审核工具请求，核验每一次操作。</p>
+            <b>{tr('Agent runtime console')}</b>
+            <p>{tr('Trace executions, review tool requests and verify outcomes.')}</p>
           </div>
         </div>
         <div className="login-entry">
+          <LanguageButton />
           <Logo />
-          <h1>登录控制台</h1>
-          <p>使用企业身份或个人访问令牌登录工作区。</p>
+          <h1>{tr('Sign in to Blackbox')}</h1>
+          <p>{tr('Use your organization account or a personal access token.')}</p>
           {config.data?.sso && (
             <a className="btn primary full" href="/auth/login">
               <Building2 size={17} />
-              使用单点登录
+              {tr('Continue with SSO')}
             </a>
           )}
           <form
@@ -95,7 +98,7 @@ function Login({ retry }: { retry: () => void }) {
                 setBearer(value.trim())
                 try {
                   const me = await request<Me>('/v1/me')
-                  if (me.agent) throw Error('Agent 令牌只能通过 SDK 或 API 调用。')
+                  if (me.agent) throw Error(tr('Agent tokens work only with the SDK or API.'))
                   queryClient.setQueryData(['/v1/me'], me)
                   retry()
                 } catch (err) {
@@ -106,7 +109,7 @@ function Login({ retry }: { retry: () => void }) {
             }}
           >
             <label>
-              访问令牌
+              {tr('Access token')}
               <input
                 type="password"
                 placeholder="bb_…"
@@ -119,10 +122,10 @@ function Login({ retry }: { retry: () => void }) {
             {error != null && <ErrorNote error={error} />}
             <button disabled={busy} className="btn primary full">
               <KeyRound size={16} />
-              登录
+              {tr('Sign in')}
             </button>
           </form>
-          <small>令牌仅保存在当前页面内存中，刷新页面后需重新登录。</small>
+          <small>{tr("Your token stays in this tab's memory. Refreshing requires a new sign-in.")}</small>
         </div>
       </main>
     </div>
@@ -145,7 +148,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   const [page, id] = hash.split('?')[0].split('/')
   const historical = page === 'time' || (page === 'runs' && !!id && hash.split('?')[0].endsWith('/replay'))
   const sessionHome = page === 'overview' && id === 'sessions'
-  const current = navigation.find((item) => item.id === (historical ? 'time' : page)) ?? navigation[0]
+  const current = navigation().find((item) => item.id === (historical ? 'time' : page)) ?? navigation()[0]
   const [modal, setModal] = useState<Dialog | null>(null)
   const [mobile, setMobile] = useState(false)
   const content = useRef<HTMLElement>(null)
@@ -227,7 +230,11 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     if (!existing && !savePreference('bb:demo-key', key)) {
       // Reloading without a persistent idempotency key would enqueue a fresh request each time.
       setDemoReady(true)
-      notify('浏览器无法保存演示标识，已跳过自动运行。你仍可手动新建任务。')
+      notify(
+        tr(
+          'Your browser could not store the demo ID. Automatic launch was skipped. You can still start a run manually.',
+        ),
+      )
       return
     }
     void request<Run>('/v1/demo/start', 'POST', undefined, key)
@@ -236,7 +243,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         setPinned((current) => current ?? run.id)
         void refresh()
       })
-      .catch(() => notify('启动演示失败，请使用新建任务重试。', true))
+      .catch(() => notify(tr('The demo could not start. Use New run to retry.'), true))
       .finally(() => setDemoReady(true))
   }, [board, me.mode, page, sessionHome, notify])
   if (!board)
@@ -246,7 +253,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         {overview.error ? (
           <ErrorNote error={overview.error} retry={() => void overview.refetch()} />
         ) : (
-          <Loading text="正在连接运行时" />
+          <Loading text={tr('Connecting to the runtime')} />
         )}
       </div>
     )
@@ -264,33 +271,39 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   const close = () => setModal(null)
   const workspace = () => {
     return (
-      <Modal onClose={close} title="当前工作区">
+      <Modal onClose={close} title={tr('Current workspace')}>
         <div className="modal-content">
           <Fields
             rows={[
-              ['组织', board.workspace],
-              ['租户 ID', me.tenant],
-              ['身份', me.subject],
-              ['权限', roles[me.role]],
-              ['执行目标', me.target === 'ledger' ? '本地业务账本' : me.target.split(':')[0].toUpperCase()],
-              ['连接状态', live ? '在线' : '正在连接'],
+              [tr('Organization'), board.workspace],
+              [tr('Tenant ID'), me.tenant],
+              [tr('Identity'), me.subject],
+              [tr('Role'), roles()[me.role]],
               [
-                '最近心跳',
-                board.worker_seen ? new Date(board.worker_seen).toLocaleString('zh-CN') : '暂无执行器心跳',
+                tr('Execution target'),
+                me.target === 'ledger' ? tr('Local ledger') : me.target.split(':')[0].toUpperCase(),
               ],
-              ['事件流', connection === 'live' ? '已连接' : '正在重连'],
-              ['事件序号', '#' + board.cursor],
-              ['策略版本', 'v' + board.revision],
+              [tr('Connection'), live ? tr('Online') : tr('Connecting')],
+              [
+                tr('Last heartbeat'),
+                board.worker_seen
+                  ? new Date(board.worker_seen).toLocaleString(locale())
+                  : tr('No worker heartbeat yet'),
+              ],
+              [tr('Event stream'), connection === 'live' ? tr('Connected') : tr('Reconnecting')],
+              [tr('Event number'), '#' + board.cursor],
+              [tr('Policy version'), 'v' + board.revision],
             ]}
           />
+          <LanguageChoice />
           <div className="theme-choice">
-            <b>界面外观</b>
-            <div role="group" aria-label="界面外观" className="segmented">
+            <b>{tr('Appearance')}</b>
+            <div role="group" aria-label={tr('Appearance')} className="segmented">
               {(
                 [
-                  ['light', '浅色', Sun],
-                  ['dark', '深色', Moon],
-                  ['system', '跟随系统', Monitor],
+                  ['light', tr('Light'), Sun],
+                  ['dark', tr('Dark'), Moon],
+                  ['system', tr('System'), Monitor],
                 ] as const
               ).map(([key, label, Icon]) => (
                 <button key={key} type="button" aria-pressed={theme === key} onClick={() => choose(key)}>
@@ -301,7 +314,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             </div>
           </div>
           <a href="#settings" onClick={close} className="btn">
-            查看接入设置
+            {tr('Open connection settings')}
             <ChevronRight size={15} />
           </a>
         </div>
@@ -335,10 +348,14 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     >
       <div className={'app' + (mini ? ' mini' : '')}>
         <button className="skip-main btn" onClick={() => content.current?.focus()}>
-          跳至主要内容
+          {tr('Skip to main content')}
         </button>
         {mobile ? (
-          <DialogSurface label="工作区导航" className="nav-drawer" onClose={() => setMobile(false)}>
+          <DialogSurface
+            label={tr('Workspace navigation')}
+            className="nav-drawer"
+            onClose={() => setMobile(false)}
+          >
             {sidebar}
           </DialogSurface>
         ) : (
@@ -358,16 +375,16 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 className="workspace-switch"
                 title={board.workspace}
                 onClick={() => setModal({ type: 'workspace' })}
-                aria-label={'当前工作区 ' + board.workspace}
+                aria-label={tr('Workspace · ') + board.workspace}
               >
                 <span>{board.workspace}</span>
                 <ChevronDown size={13} />
               </button>
-              {me.mode === 'demo' && <small>演示</small>}
+              {me.mode === 'demo' && <small>{tr('Demo')}</small>}
             </div>
             <button
               className="icon-button mobile-only"
-              aria-label="打开导航"
+              aria-label={tr('Open navigation')}
               aria-expanded={mobile}
               aria-haspopup="dialog"
               onClick={() => setMobile(true)}
@@ -376,9 +393,9 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             </button>
             <button
               className="icon-button collapse"
-              aria-label={mini ? '展开导航' : '折叠导航'}
+              aria-label={mini ? tr('Expand navigation') : tr('Collapse navigation')}
               aria-expanded={!mini}
-              title={mini ? '展开导航' : '折叠导航'}
+              title={mini ? tr('Expand navigation') : tr('Collapse navigation')}
               onClick={() => {
                 setMini(!mini)
                 savePreference('bb:mini', String(!mini))
@@ -405,34 +422,35 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               <button
                 onClick={() => setModal({ type: 'workspace' })}
                 className={'live ' + (live ? '' : 'offline')}
-                title={connection === 'live' ? 'SSE 已连接' : '事件流正在重连'}
+                title={connection === 'live' ? tr('SSE connected') : tr('Reconnecting to the event stream')}
               >
                 <i aria-hidden />
                 {live
-                  ? '实时连接'
+                  ? tr('Live')
                   : connection === 'retry'
-                    ? '正在重连'
+                    ? tr('Reconnecting')
                     : connection === 'connecting'
-                      ? '连接中'
-                      : '等待执行器'}
+                      ? tr('Connecting…')
+                      : tr('Waiting for worker')}
               </button>
               <button
                 className="command"
-                aria-label="搜索运行 K"
+                aria-label={tr('Find runs K')}
                 aria-keyshortcuts="Control+K Meta+K"
                 onClick={() => setModal({ type: 'search' })}
               >
                 <Search size={16} />
-                <span>搜索运行</span>
+                <span>{tr('Find runs')}</span>
                 <kbd aria-hidden="true">
                   <Command size={11} /> K
                 </kbd>
               </button>
+              <LanguageButton />
               <button
                 type="button"
                 className="icon-button theme-trigger"
-                aria-label={dark ? '切换浅色外观' : '切换深色外观'}
-                title={dark ? '切换浅色外观' : '切换深色外观'}
+                aria-label={dark ? tr('Switch to light mode') : tr('Switch to dark mode')}
+                title={dark ? tr('Switch to light mode') : tr('Switch to dark mode')}
                 onClick={() => choose(dark ? 'light' : 'dark')}
               >
                 {dark ? <Sun size={17} /> : <Moon size={17} />}
@@ -442,10 +460,10 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                   className="btn primary"
                   onClick={() => (page === 'agents' || page === 'tools' || sessionHome ? launch() : create())}
                   disabled={board.policy.suspended}
-                  aria-label={sessionHome ? '新建会话' : '新建任务'}
+                  aria-label={sessionHome ? tr('New session') : tr('New run')}
                 >
                   <Plus size={17} />
-                  <span>{sessionHome ? '新建会话' : '新建任务'}</span>
+                  <span>{sessionHome ? tr('New session') : tr('New run')}</span>
                 </button>
               )}
             </div>
@@ -460,7 +478,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
             {board.policy.suspended && (
               <a href="#policies" className="alert warn">
                 <TriangleAlert size={17} />
-                工作区已暂停执行，未写入的操作将被拦截。
+                {tr('Execution is paused in this workspace. Pending writes will be blocked.')}
                 <ChevronRight size={14} />
               </a>
             )}
@@ -510,21 +528,21 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 <Policies />
               ) : page === 'lab' ? (
                 <>
-                  <div className="ev-navigation" role="group" aria-label="评估类型">
+                  <div className="ev-navigation" role="group" aria-label={tr('Evaluation type')}>
                     <a
                       href="#lab"
                       aria-current={id !== 'sessions' && id !== 'decisions' ? 'page' : undefined}
                     >
                       <FlaskConical size={16} />
-                      订单模型
+                      {tr('Order models')}
                     </a>
                     <a href="#lab/sessions" aria-current={id === 'sessions' ? 'page' : undefined}>
                       <Layers size={16} />
-                      会话回归
+                      {tr('Session regression')}
                     </a>
                     <a href="#lab/decisions" aria-current={id === 'decisions' ? 'page' : undefined}>
                       <GitFork size={16} />
-                      模型对照
+                      {tr('Model comparison')}
                     </a>
                   </div>
                   {id === 'decisions' ? (
@@ -544,7 +562,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               ) : page === 'settings' ? (
                 <Settings />
               ) : page === 'overview' && !board.policy.suspended && !demoReady && !pinned ? (
-                <Loading text="正在准备本次演示订单" />
+                <Loading text={tr('Preparing your demo order')} />
               ) : (
                 <OverviewPage pinned={pinned} setPinned={setPinned} />
               )}
@@ -564,80 +582,90 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         {modal?.type === 'search' && <SearchDialog close={close} />}
         {modal?.type === 'workspace' && workspace()}
         {modal?.type === 'help' && (
-          <Modal title="开始使用 Blackbox" onClose={close}>
+          <Modal title={tr('Get started with Blackbox')} onClose={close}>
             <div className="modal-content guide">
               <div>
                 <Activity />
                 <span>
-                  <strong>跟踪一次任务</strong>
-                  <p>新建退款或订单查询，点击执行图的节点，查看真实输入、输出与策略依据。</p>
+                  <strong>{tr('Trace a run')}</strong>
+                  <p>
+                    {tr(
+                      'Start a refund or look up an order. Select a node to inspect the inputs, outputs and policy decision.',
+                    )}
+                  </p>
                 </span>
               </div>
               <div>
                 <Cpu />
                 <span>
-                  <strong>运行多步 Agent</strong>
+                  <strong>{tr('Run a multistep agent')}</strong>
                   <p>
-                    在
+                    {tr('In ')}
                     <a href="#tools" onClick={close}>
-                      工具中心
+                      {tr('Tool catalog')}
                     </a>
-                    选择目标，用「预检与接入」查看首轮候选、审批要求和 SDK 示例。
+                    {tr(
+                      ', choose a target. Open Preflight & integration to see the first tool choices, approval rules and SDK examples.',
+                    )}
                   </p>
                 </span>
               </div>
               <div>
                 <ShieldCheck />
                 <span>
-                  <strong>复核高风险操作</strong>
+                  <strong>{tr('Review high-risk actions')}</strong>
                   <p>
-                    在
+                    {tr('In ')}
                     <a href="#approvals" onClick={close}>
-                      审批中心
+                      {tr('Approvals')}
                     </a>
-                    核对订单、库存或外部记录的版本与预期影响。审批通过后系统会再次校验。
+                    {tr(
+                      'Check the version and projected effect on the order, stock or external record. The runtime checks again after approval.',
+                    )}
                   </p>
                 </span>
               </div>
               <div>
                 <Layers />
                 <span>
-                  <strong>安全复测</strong>
+                  <strong>{tr('Retest safely')}</strong>
                   <p>
-                    在{' '}
+                    {tr('In ')}{' '}
                     <a href="#time" onClick={close}>
                       Time Machine
                     </a>{' '}
-                    固定历史事件，到{' '}
+                    {tr('Pin an event, then open ')}{' '}
                     <a href="#simulation" onClick={close}>
                       Simulation Lab
                     </a>{' '}
-                    分支和注入故障，或将会话保存为
+                    {tr(' to fork the session and inject faults. You can also save the session as a ')}
                     <a href="#lab/sessions" onClick={close}>
-                      版本评估
+                      {tr('regression')}
                     </a>
-                    用例。
+                    {tr(' case.')}
                   </p>
                 </span>
               </div>
               <div>
                 <Keyboard />
                 <span>
-                  <strong>键盘操作</strong>
+                  <strong>{tr('Keyboard controls')}</strong>
                   <p>
-                    按 Ctrl 或 ⌘ 加 K 查找任务，Esc 关闭当前弹窗。在回放滑块上用方向键切换事件，Home 和 End
-                    跳至首尾。
+                    {tr(
+                      'Press Ctrl or ⌘ + K to search. Esc closes the current dialog. On the replay slider, use the arrow keys to move between events and Home or End to jump to either end.',
+                    )}
                   </p>
                 </span>
               </div>
               {me.mode === 'demo' && canSubmit(me.role) && (
                 <a className="btn primary" onClick={close} href="#simulation/drill">
-                  <Radio size={16} /> 体验拦截与失联恢复
+                  <Radio size={16} />
+                  {tr(' Try interception and worker recovery')}
                 </a>
               )}
               <a className="btn" onClick={close} href="#settings">
                 <SquareTerminal size={16} />
-                查看 API 与 SDK 接入方式
+                {tr('Explore the API and SDKs')}
               </a>
             </div>
           </Modal>
@@ -646,7 +674,11 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
           <div className={'toast' + (notice.error ? ' error' : '')} role="status">
             {notice.error ? <TriangleAlert size={17} /> : <CheckCircle2 size={17} />}
             {notice.text}
-            <button className="icon-button tiny" aria-label="关闭提示" onClick={() => setNotice(null)}>
+            <button
+              className="icon-button tiny"
+              aria-label={tr('Dismiss notice')}
+              onClick={() => setNotice(null)}
+            >
               <Check size={13} />
             </button>
           </div>
@@ -657,6 +689,8 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
 }
 
 export default function App() {
+  // Rerender the existing tree so locale changes preserve focus, drafts, identity and query data.
+  useLocale()
   const session = useApi<Me>('/v1/me')
   const logout = useCallback(async () => {
     if (!hasBearer() && session.data?.mode !== 'demo')

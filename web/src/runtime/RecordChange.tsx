@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { ArrowRight, FileCheck2, KeyRound, RefreshCw, ShieldAlert } from 'lucide-react'
 import type { AgentSession, CatalogItem, RuntimeGrant } from '../../../sdk/typescript/src/runtime'
 import type { AuditEvent } from '../types'
@@ -28,14 +29,15 @@ export function ActionGrant({
       <header>
         <KeyRound size={16} />
         <strong>{manifest.name}</strong>
-        <span className="badge amber">外部变更</span>
+        <span className="badge amber">{tr('External change')}</span>
       </header>
       <p>{manifest.description}</p>
       <dl>
         <div>
-          <dt>记录来源</dt>
+          <dt>{tr('Record source')}</dt>
           <dd>
-            <code>{manifest.inputs.resource_id.source}</code> · 按原版本更新
+            <code>{manifest.inputs.resource_id.source}</code>
+            {tr(' · Check original version')}
           </dd>
         </div>
         {fields.map(([key, p]) => (
@@ -46,17 +48,21 @@ export function ActionGrant({
                 ? p.choices.join(' / ')
                 : p.kind === 'boolean'
                   ? 'true / false'
-                  : p.minimum + ' 至 ' + p.maximum}
+                  : p.minimum + tr(' to ') + p.maximum}
             </dd>
           </div>
         ))}
       </dl>
       <div className="change-pin">
-        <span>授权指纹</span>
+        <span>{tr('Grant fingerprint')}</span>
         <code>{fingerprint}</code>
-        <CopyButton value={fingerprint} label={'复制授权指纹 ' + manifest.name} />
+        <CopyButton value={fingerprint} label={tr('Copy grant fingerprint ') + manifest.name} />
       </div>
-      {pin && !current && <Callout tone="warn">工具或路由已变化。先前的授权指纹已失效，请重新核对。</Callout>}
+      {pin && !current && (
+        <Callout tone="warn">
+          {tr('Tools or routing changed. The previous fingerprint is invalid. Review the grant again.')}
+        </Callout>
+      )}
       {onChange && (
         <label>
           <input
@@ -69,7 +75,9 @@ export function ActionGrant({
               onChange({ ...grant, action_pins: pins })
             }}
           />
-          我已核对 {manifest.name} 的变更范围和指纹，允许独立审批后写入
+          {tr('I verified the scope and fingerprint of ')}
+          {manifest.name}
+          {tr(' and allow writes after independent review')}
         </label>
       )}
     </section>
@@ -83,11 +91,14 @@ export function RecordImpact({ row, compact = false }: { row: AgentSession; comp
   const observed = row.history.find((h) => h.tool === source)?.output
   const changes = Object.entries(args).filter(([key]) => !['expected_version', 'resource_id'].includes(key))
   return (
-    <section className={'record-impact' + (compact ? ' compact' : '')} aria-label="外部记录变更预览">
+    <section
+      className={'record-impact' + (compact ? ' compact' : '')}
+      aria-label={tr('External change preview')}
+    >
       <header>
         <span>
           <ShieldAlert size={16} />
-          外部变更
+          {tr('External change')}
         </span>
         <code>{row.target}</code>
       </header>
@@ -97,7 +108,13 @@ export function RecordImpact({ row, compact = false }: { row: AgentSession; comp
           v{args.expected_version} <ArrowRight size={14} /> v{Number(args.expected_version) + 1}
         </span>
       </div>
-      {!compact && <small>标识与版本来自 {source} · 需以最新记录版本为准</small>}
+      {!compact && (
+        <small>
+          {tr('ID and version from ')}
+          {source}
+          {tr(' · Must match the latest record')}
+        </small>
+      )}
       <dl>
         {changes.map(([key, value]) => (
           <div key={key}>
@@ -116,7 +133,7 @@ export function RecordImpact({ row, compact = false }: { row: AgentSession; comp
       </dl>
       {!compact && observed && (
         <details>
-          <summary>核对原始读取结果</summary>
+          <summary>{tr('Inspect original read')}</summary>
           <dl>
             {Object.entries(observed).map(([key, value]) => (
               <div key={key}>
@@ -142,7 +159,7 @@ export function DispatchStatus({ row, trail }: { row: AgentSession; trail?: Audi
   function reconcile() {
     void act(async () => {
       await request(sessions + '/' + row.id + '/reconcile', 'POST')
-      notify('已安排只读核对，不会重新发送变更')
+      notify(tr('Read-only check scheduled. The change will not be resent.'))
       await refresh()
     })
   }
@@ -150,35 +167,41 @@ export function DispatchStatus({ row, trail }: { row: AgentSession; trail?: Audi
     <section className="panel dispatch-status">
       <h3>
         <FileCheck2 size={17} />
-        {unresolved ? '外部回执待核对' : declined ? '接收端已拒绝' : '正在核对外部回执'}
+        {unresolved
+          ? tr('External receipt unconfirmed')
+          : declined
+            ? tr('Destination declined')
+            : tr('Checking external receipt')}
       </h3>
       <p>
         {unresolved
-          ? '写入结果尚未确认。请按原操作 ID 查询业务系统，勿创建替代任务。'
+          ? tr(
+              'Write outcome unknown. Query the business system by the original operation ID. Do not create a replacement task.',
+            )
           : declined
-            ? '接收端确认未应用本次变更。'
-            : '派发记录已保存。仅查询回执，不再发送变更请求。'}
+            ? tr('The destination confirmed the change was not applied.')
+            : tr('Dispatch recorded. Only the receipt will be queried. The change will not be resent.')}
       </p>
       <div className="change-pin">
-        <span>操作 ID</span>
+        <span>{tr('Operation ID')}</span>
         <code>{shortId(row.id)}</code>
-        <CopyButton value={row.id} label="复制操作 ID" />
+        <CopyButton value={row.id} label={tr('Copy operation ID')} />
       </div>
       {typeof hash === 'string' && (
         <div className="change-pin">
-          <span>请求摘要</span>
+          <span>{tr('Request digest')}</span>
           <code>{hash}</code>
-          <CopyButton value={hash} label="复制派发请求摘要" />
+          <CopyButton value={hash} label={tr('Copy dispatch digest')} />
         </div>
       )}
       {unresolved &&
         (canSubmit(me.role) ? (
           <button className="btn primary" disabled={busy} onClick={reconcile}>
             <RefreshCw size={15} />
-            只读核对回执
+            {tr('Check receipt without writing')}
           </button>
         ) : (
-          <small>请由操作员或管理员重新查询原回执。</small>
+          <small>{tr('Ask an operator or administrator to check the original receipt.')}</small>
         ))}
       {error != null && <ErrorNote error={error} />}
     </section>

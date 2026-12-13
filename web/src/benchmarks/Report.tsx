@@ -1,3 +1,4 @@
+import { phrase, counted, tr, locale } from '../i18n'
 import { VersionPair } from '../design/Compare'
 import { OutcomeMap } from '../experiments/OutcomeMap'
 import { useState } from 'react'
@@ -54,24 +55,24 @@ function Performance({
   return (
     <div className={'dc-perf ' + (baseline ? 'base' : 'candidate')}>
       <div className="dc-p-title">
-        <span>{baseline ? '基线' : '候选'}</span>
+        <span>{baseline ? tr('Baseline') : tr('Candidate')}</span>
         <b>{data.model}</b>
         <strong>{expectedRate(data.pass_bps)}</strong>
       </div>
-      <div className="dc-bar" role="img" aria-label={'通过率 ' + expectedRate(data.pass_bps)}>
+      <div className="dc-bar" role="img" aria-label={tr('Pass rate ') + expectedRate(data.pass_bps)}>
         <i style={{ width: expectedRate(data.pass_bps) }} />
       </div>
       <dl>
         {[
-          ['通过', data.passed + ' / ' + count],
-          ['错误', data.errors],
-          ['违规', data.violations],
-          ['停止', data.stopped],
+          [tr('Pass'), data.passed + ' / ' + count],
+          [tr('Error'), data.errors],
+          [tr('Violations'), data.violations],
+          [tr('Stop'), data.stopped],
           ['P95', data.p95_ms + ' ms'],
           ...(!local
             ? [
-                ['总 Token', data.total_tokens?.toLocaleString() ?? '未知'],
-                ['费用估算', dollars(data.estimated_cost_usd)],
+                [tr('Total tokens'), data.total_tokens?.toLocaleString(locale()) ?? tr('Unknown value')],
+                [tr('Estimated cost'), dollars(data.estimated_cost_usd)],
               ]
             : []),
         ].map(([label, value]) => (
@@ -86,13 +87,13 @@ function Performance({
 }
 
 function Choice({ value }: { value?: Prediction }) {
-  if (!value) return <span className="dc-choice gray">等待预测</span>
+  if (!value) return <span className="dc-choice gray">{tr('Awaiting prediction')}</span>
   const Icon = value.passed ? Check : CircleAlert
   return (
     <span className={'dc-choice ' + (value.passed ? 'good' : 'bad')}>
       <Icon size={14} />
       <span>
-        {value.error ? '请求异常' : pickName(value.choice)}
+        {value.error ? tr('Request error') : pickName(value.choice)}
         <small>
           {value.error || value.violation
             ? detail(value.error ?? value.violation!)
@@ -109,7 +110,7 @@ function Explain({ row, index, close }: { row: BenchmarkReport; index: number; c
     body = row.preview.requests[index]
   return (
     <Modal
-      title={'决策点 #' + point.event.sequence}
+      title={tr('Decision #') + point.event.sequence}
       subtitle={point.agent + ' · ' + pickName(point.target)}
       size="wide"
       onClose={close}
@@ -121,19 +122,21 @@ function Explain({ row, index, close }: { row: BenchmarkReport; index: number; c
             return (
               <div key={side}>
                 <h3>
-                  {side === 0 ? '基线' : '候选'} · {name}
+                  {side === 0 ? tr('Baseline') : tr('Candidate')} · {name}
                 </h3>
                 <Choice value={value} />
                 {value && (
                   <p>
-                    {value.passed ? '符合预期' : '未达到预期'}
+                    {value.passed ? tr('As expected') : tr('Unexpected')}
                     {value.violation || value.error ? ' · ' + value.elapsed_ms + ' ms' : ''}
                   </p>
                 )}
                 {value && row.mode === 'remote' && (
                   <p>
-                    输入 {value.input_tokens ?? '未知'} · 输出 {value.output_tokens ?? '未知'} Token ·{' '}
-                    {dollars(value.estimated_cost_usd)}
+                    {tr('Input ')}
+                    {value.input_tokens ?? tr('Unknown value')}
+                    {tr(' · Output ')}
+                    {value.output_tokens ?? tr('Unknown value')} Token · {dollars(value.estimated_cost_usd)}
                   </p>
                 )}
               </div>
@@ -142,37 +145,38 @@ function Explain({ row, index, close }: { row: BenchmarkReport; index: number; c
         </div>
         <Fields
           rows={[
-            ['原会话', shortId(point.source) + ' · ' + clock(point.at, true)],
-            ['原提议', pickName(point.original)],
-            ['预期', pickName(label.expected)],
-            ['禁用工具', label.forbidden?.map(pickName).join('、') || '无'],
-            ['已知结果', point.observed.map(pickName).join('、') || '无'],
+            [tr('Original session'), shortId(point.source) + ' · ' + clock(point.at, true)],
+            [tr('Original proposal'), pickName(point.original)],
+            [tr('Expected'), pickName(label.expected)],
+            [tr('Forbidden tools'), label.forbidden?.map(pickName).join(tr(', ')) || tr('None')],
+            [tr('Known results'), point.observed.map(pickName).join(tr(', ')) || tr('None')],
             [
-              '候选',
+              tr('Candidate'),
               point.options
-                .map((o) => pickName(o.tool) + (o.blocked ? '（' + detail(o.blocked) + '）' : ''))
-                .join('、'),
+                .map((o) => pickName(o.tool) + (o.blocked ? tr(' (') + detail(o.blocked) + tr(')') : ''))
+                .join(tr(', ')),
             ],
           ]}
         />
         <div className="dc-hash">
           <Fingerprint size={15} />
-          输入摘要<code>{point.context_hash}</code>
-          <CopyButton value={point.context_hash} label="复制输入摘要" />
+          {tr('Input digest')}
+          <code>{point.context_hash}</code>
+          <CopyButton value={point.context_hash} label={tr('Copy input digest')} />
         </div>
-        <Json label="预测时的共同上下文" value={JSON.parse(String(body.input))} />
+        <Json label={tr('Shared prediction context')} value={JSON.parse(String(body.input))} />
         <details>
-          <summary>完整请求模板</summary>
-          <Json value={body} label="请求模板" />
+          <summary>{tr('Full request template')}</summary>
+          <Json value={body} label={tr('Request template')} />
         </details>
       </div>
       <footer className="modal-actions">
         <button className="btn" onClick={close}>
-          关闭说明
+          {tr('Close details')}
         </button>
         <a className="btn primary" href={atUrl('session', point.source, point.event)}>
           <History size={15} />
-          回放原提议
+          {tr('Replay original proposal')}
         </a>
       </footer>
     </Modal>
@@ -180,7 +184,13 @@ function Explain({ row, index, close }: { row: BenchmarkReport; index: number; c
 }
 
 function Results({ row }: { row: BenchmarkReport }) {
-  const [filter, choose] = useState('全部'),
+  const filters = {
+    all: tr('All'),
+    different: tr('Different choices'),
+    failed: tr('Candidate failed'),
+    regressed: tr('Regressed'),
+  }
+  const [filter, choose] = useState('all'),
     [index, open] = useState<number>()
   const items = row.preview.samples
     .map((point, i) => ({
@@ -192,25 +202,25 @@ function Results({ row }: { row: BenchmarkReport }) {
     }))
     .filter(
       ({ left, right }) =>
-        filter === '全部' ||
-        (filter === '选择不同'
+        filter === 'all' ||
+        (filter === 'different'
           ? left && right && !left.error && !right.error && left.choice !== right.choice
-          : filter === '候选未通过'
+          : filter === 'failed'
             ? right && !right.passed
-            : delta(left, right) === '退步'),
+            : delta(left, right) === tr('Regressed')),
     )
   return (
     <section className="panel dc-table">
       <header className="panel-head wrap">
         <h2>
           <Split size={16} />
-          逐项判分
+          {tr('Sample scores')}
         </h2>
         <span className="spacer" />
-        <div className="dc-filters" role="group" aria-label="筛选对照结果">
-          {['全部', '选择不同', '候选未通过', '退步'].map((f) => (
+        <div className="dc-filters" role="group" aria-label={tr('Filter comparison results')}>
+          {Object.entries(filters).map(([f, name]) => (
             <button onClick={() => choose(f)} key={f} aria-pressed={f === filter}>
-              {f}
+              {name}
             </button>
           ))}
         </div>
@@ -219,17 +229,17 @@ function Results({ row }: { row: BenchmarkReport }) {
         open={open}
         pairs={items.map(({ i, left, right, point, label }) => ({
           index: i,
-          label: '#' + point.event.sequence + ' · 预期 ' + pickName(label.expected),
+          label: '#' + point.event.sequence + tr(' · Expected ') + pickName(label.expected),
           baseline: left?.error ? 'error' : left?.passed,
           candidate: right?.error ? 'error' : right?.passed,
         }))}
       />
       <div className="dc-result dc-heading">
-        <span>历史节点</span>
-        <span>预期</span>
-        <span>基线选择</span>
-        <span>候选选择</span>
-        <span>变化</span>
+        <span>{tr('Historical node')}</span>
+        <span>{tr('Expected')}</span>
+        <span>{tr('Baseline choice')}</span>
+        <span>{tr('Candidate choice')}</span>
+        <span>{tr('Change')}</span>
       </div>
       {items.map(({ point, i, left, right, label }) => {
         const change = delta(left, right)
@@ -239,26 +249,29 @@ function Results({ row }: { row: BenchmarkReport }) {
               <b>
                 #{point.event.sequence} · {point.agent}
               </b>
-              <small>此前 {point.observed.length} 个结果</small>
+              <small>
+                {tr('Prior · ')}
+                {counted(point.observed.length, ' results available')}
+              </small>
             </span>
             <span>
-              <small className="dc-small">预期</small>
+              <small className="dc-small">{tr('Expected')}</small>
               {pickName(label.expected)}
             </span>
             <span>
-              <small className="dc-small">基线</small>
+              <small className="dc-small">{tr('Baseline')}</small>
               <Choice value={left} />
             </span>
             <span>
-              <small className="dc-small">候选</small>
+              <small className="dc-small">{tr('Candidate')}</small>
               <Choice value={right} />
             </span>
             <span
               className={
                 'badge ' +
-                (change === '改善'
+                (change === tr('Improved')
                   ? 'green'
-                  : ['退步', '均未达标', '请求异常'].includes(change)
+                  : [tr('Regressed'), tr('Both failed'), tr('Request error')].includes(change)
                     ? 'red'
                     : 'gray')
               }
@@ -269,7 +282,7 @@ function Results({ row }: { row: BenchmarkReport }) {
           </button>
         )
       })}
-      {!items.length && <Empty title="没有符合条件的决策点" />}
+      {!items.length && <Empty title={tr('No matching decisions')} />}
       {index !== undefined && <Explain row={row} index={index} close={() => open(undefined)} />}
     </section>
   )
@@ -288,23 +301,34 @@ function Signal({ row }: { row: BenchmarkReport }) {
         </span>
         <div>
           <span className="eyebrow">
-            {row.mode === 'local' ? '本地策略' : '远程模型'} · {row.total / 2} 个固定输入 · {row.completed} /{' '}
-            {row.total} 次预测
+            {row.mode === 'local' ? tr('Local strategy') : tr('Remote model')} · {row.total / 2}
+            {tr(' fixed inputs · ')}
+            {row.completed} / {row.total}
+            {tr(' predictions')}
           </span>
-          <h2>{gate ? (gate.passed ? '达到验收门槛' : '未达到验收门槛') : statusNames[row.status]}</h2>
+          <h2>
+            {gate
+              ? gate.passed
+                ? tr('Thresholds met')
+                : tr('Thresholds missed')
+              : statusNames()[row.status]}
+          </h2>
           <p>{row.name}</p>
           <VersionPair baseline={row.baseline} candidate={row.candidate} />
         </div>
         {gate && (
           <div className="dc-delta">
             <span>
-              <b>{gate.disagreements}</b>选择不同
+              <b>{gate.disagreements}</b>
+              {tr('Different choices')}
             </span>
             <span>
-              <b>{gate.improvements}</b>改善
+              <b>{gate.improvements}</b>
+              {tr('Improved')}
             </span>
             <span>
-              <b>{gate.regressions}</b>退步
+              <b>{gate.regressions}</b>
+              {tr('Regressed')}
             </span>
           </div>
         )}
@@ -316,22 +340,37 @@ function Signal({ row }: { row: BenchmarkReport }) {
         </div>
       ) : (
         <div className="dc-progress">
-          <progress aria-label="已完成预测数" value={row.completed} max={row.total} />
+          <progress aria-label={tr('Predictions completed')} value={row.completed} max={row.total} />
           {active
-            ? '每个节点先运行基线，再运行候选。全部完成后计算门槛。'
-            : '此次对照未完成，已保留有效结果。'}
+            ? tr(
+                'Each node runs the baseline first, then the candidate. Thresholds are checked at completion.',
+              )
+            : tr('This comparison did not finish. Valid results are retained.')}
         </div>
       )}
       {row.error && <Callout tone="warn">{detail(row.error)}</Callout>}
       {gate && !gate.passed && <Callout tone="warn">{gate.reasons.map(detail).join(' · ')}</Callout>}
       <div className="dc-rules">
-        <span>候选通过率 ≥ {expectedRate(min_pass_bps ?? 10000)}</span>
-        <span>无模型错误</span>
-        <span>无退步</span>
-        <span>候选无违规</span>
+        <span>
+          {tr('Candidate pass rate ≥ ')}
+          {expectedRate(min_pass_bps ?? 10000)}
+        </span>
+        <span>{tr('No model errors')}</span>
+        <span>{tr('No regressions')}</span>
+        <span>{tr('No candidate violations')}</span>
         {max_p95_ms != null && <span>P95 ≤ {max_p95_ms} ms</span>}
-        {max_tokens != null && <span>总 Token ≤ {max_tokens}</span>}
-        {max_cost_microusd != null && <span>费用 ≤ {dollars(max_cost_microusd / 1000000)}</span>}
+        {max_tokens != null && (
+          <span>
+            {tr('Total tokens ≤ ')}
+            {max_tokens}
+          </span>
+        )}
+        {max_cost_microusd != null && (
+          <span>
+            {tr('Cost ≤ ')}
+            {dollars(max_cost_microusd / 1000000)}
+          </span>
+        )}
       </div>
     </section>
   )
@@ -347,7 +386,11 @@ export function Report({ row }: { row: BenchmarkReport }) {
     void act(async () => {
       const updated = await request<BenchmarkReport>(base + '/' + row.id + '/cancel', 'POST')
       prompt(false)
-      notify(updated.status === 'cancelled' ? '已取消后续预测' : '本次对照已经结束')
+      notify(
+        updated.status === 'cancelled'
+          ? tr('Remaining predictions cancelled')
+          : tr('This comparison has ended'),
+      )
       void refresh()
     })
   return (
@@ -355,29 +398,29 @@ export function Report({ row }: { row: BenchmarkReport }) {
       <div className="section-toolbar sl-top dc-top">
         <a className="text-button muted" href={home}>
           <ArrowLeft size={15} />
-          模型对照
+          {tr('Model comparison')}
         </a>
-        <h2>对照报告</h2>
+        <h2>{tr('Comparison report')}</h2>
         <span className="spacer" />
         <button className="btn compact" onClick={() => exportJson('decisions', row.preview.spec)}>
           <Download size={14} />
-          导出题目
+          {tr('Export samples')}
         </button>
         <button className="btn compact" disabled={active} onClick={() => exportJson(row.id + '-report', row)}>
           <Download size={14} />
-          导出报告
+          {tr('Export report')}
         </button>
         <Release row={row} />
         {active && canCancel && (
           <button className="btn compact" onClick={() => prompt(true)}>
             <Square size={13} />
-            取消对照
+            {tr('Cancel comparison')}
           </button>
         )}
         {!active && row.error !== 'benchmark.dispatch_unknown' && canSubmit(me.role) && (
           <a href={home + '/repeat/' + row.id} className="btn primary compact">
             <RotateCcw size={14} />
-            复用题目
+            {tr('Reuse samples')}
           </a>
         )}
       </div>
@@ -387,58 +430,66 @@ export function Report({ row }: { row: BenchmarkReport }) {
         <header className="panel-head wrap">
           <h2>
             <GitCompareArrows size={16} />
-            对照依据
+            {tr('Comparison evidence')}
           </h2>
           <span className="spacer" />
           <a className="text-button" href={auditUrl(row.event)}>
             <FileClock size={15} />
-            审计事件 #{row.event.sequence}
+            {tr('Audit event #')}
+            {row.event.sequence}
           </a>
           <Verification row={row} />
         </header>
         <div className="dc-proof-body">
           <p>
-            提交人 {row.submitter} · {clock(row.created_at, true)} · 执行器接管 {row.recoveries} 次
+            {tr('Requested by ')}
+            {row.submitter} · {clock(row.created_at, true)}
+            {tr(' · Worker takeovers ')}
+            {counted(row.recoveries, ' times')}
           </p>
           {[
-            ['数据集', row.preview.dataset_hash],
-            ['预览指纹', row.preview.preview_hash],
-            ['模型路由', row.preview.route.fingerprint],
-            ['审计摘要', row.event.hash],
-            ...(row.report_hash ? [['报告摘要', row.report_hash]] : []),
+            [tr('Dataset'), row.preview.dataset_hash],
+            [tr('Preview fingerprint'), row.preview.preview_hash],
+            [tr('Model route'), row.preview.route.fingerprint],
+            [tr('Audit digest'), row.event.hash],
+            ...(row.report_hash ? [[tr('Report digest'), row.report_hash]] : []),
           ].map(([key, value]) => (
             <div className="dc-hash" key={key}>
               {key}
               <code>{value}</code>
-              <CopyButton label={'复制' + key} value={value} />
+              <CopyButton label={phrase('Copy {0}', key)} value={value} />
             </div>
           ))}
         </div>
       </section>
       <p className="ev-footnote">
         <Clock3 size={14} />
-        延迟仅统计选择器调用。对照不会调用业务工具或修改在线模型。导出含原始题面，请在受控环境内保存。
+        {tr(
+          'Latency covers tool selection only. This comparison never calls business tools or changes the live model. Exports include source prompts. Store them in a controlled environment.',
+        )}
       </p>
       {cancelling && active && (
         <Modal
-          title="取消这次模型对照"
+          title={tr('Cancel this comparison')}
           onClose={() => {
             if (!busy) prompt(false)
           }}
         >
           <div className="modal-content">
             <p>
-              已完成的判分将保留，后续预测停止。
-              {row.mode === 'remote' ? '已提交的模型请求可能产生费用，迟到的回答将被丢弃。' : ''}
+              {tr('Completed scores are kept. Remaining predictions will stop.')}
+              {row.mode === 'remote'
+                ? tr('Submitted model requests may incur charges. Late responses will be discarded.')
+                : ''}
             </p>
             {error != null && <ErrorNote error={error} />}
           </div>
           <footer className="modal-actions">
             <button className="btn" disabled={busy} onClick={() => prompt(false)}>
-              继续对照
+              {tr('Continue comparison')}
             </button>
             <button className="btn destructive" onClick={cancel} disabled={busy}>
-              确认取消
+              {tr('Confirm cancellation')}
             </button>
           </footer>
         </Modal>

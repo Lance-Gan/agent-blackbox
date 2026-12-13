@@ -1,3 +1,4 @@
+import { counted, tr } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -73,28 +74,33 @@ function Forecast({ result }: { result: OrderPreview }) {
     <div className="sl-forecast">
       <header>
         <ShieldCheck size={16} />
-        <h3>策略预演</h3>
+        <h3>{tr('Policy preview')}</h3>
         <span className="spacer" />
-        <small>策略 v{result.baseline.revision}</small>
+        <small>
+          {tr('Policy v')}
+          {result.baseline.revision}
+        </small>
       </header>
       {(['baseline', 'candidate'] as const).map((key) => {
         const row = result[key]
         return (
           <div key={key}>
             <header>
-              <b>{key === 'baseline' ? '当前策略 · 规划器 v2' : '候选方案'}</b>
+              <b>{key === 'baseline' ? tr('Current policy · Planner v2') : tr('Candidate setup')}</b>
               <span
                 className={
                   'badge ' + (row.verdict === 'deny' ? 'red' : row.verdict === 'allow' ? 'green' : 'amber')
                 }
               >
-                {verdicts[row.verdict]}
+                {verdicts()[row.verdict]}
               </span>
             </header>
             <p>{labError(row.rule)}</p>
             <small>
-              {tools[row.proposal as Tool]} · 自动 {money(row.limits.auto_limit_cents, true)} · 硬上限{' '}
-              {money(row.limits.hard_limit_cents, true)}
+              {tools()[row.proposal as Tool]}
+              {tr(' · Auto ')}
+              {money(row.limits.auto_limit_cents, true)}
+              {tr(' · Hard limit')} {money(row.limits.hard_limit_cents, true)}
             </small>
             {row.impact && (
               <strong>
@@ -104,7 +110,11 @@ function Forecast({ result }: { result: OrderPreview }) {
           </div>
         )
       })}
-      <small>基线使用当前工作区策略与本地 v2。预演只计算判定，故障恢复和最终核验要运行分支后才能观察。</small>
+      <small>
+        {tr(
+          'The baseline uses the current workspace policy and local v2. Preview predicts decisions only. Run the branches to inspect recovery and verification.',
+        )}
+      </small>
     </div>
   )
 }
@@ -138,7 +148,7 @@ function Observations({
     <div className="sl-observations">
       <header>
         <Boxes size={17} />
-        <h3>可复用的观察</h3>
+        <h3>{tr('Reusable observations')}</h3>
         <span className="spacer" />
         <small>#{row.events.at(-1)}</small>
       </header>
@@ -151,25 +161,30 @@ function Observations({
             <span className="spacer" />
             <small>
               {t.effect === 'write'
-                ? '仅合成回执'
+                ? tr('Synthetic receipt only')
                 : captured
                   ? t.name === 'inventory.check' && available !== ''
-                    ? '设为 ' + available + ' 件'
-                    : '使用历史值'
-                  : '尚未记录'}
+                    ? tr('Set to ') + available + tr(' pcs')
+                    : tr('Use historical value')
+                  : tr('Not recorded')}
             </small>
           </div>
         )
       })}
-      {missing && <Callout tone="warn">缺少必要读取结果，运行到该工具时会停止。</Callout>}
+      {missing && (
+        <Callout tone="warn">{tr('A required read is missing. Execution will stop at that tool.')}</Callout>
+      )}
       {(minimum > units || required.size > steps) && (
         <Callout tone="warn">
-          完成目标至少需要 {required.size} 步和 {minimum} 单位。当前限制会触发拦截。
+          {tr('The target needs at least ')}
+          {counted(required.size, ' steps and ')}
+          {counted(minimum, ' units. The current limits will block it.')}
         </Callout>
       )}
       <small>
-        v1 优先试算运费。v2
-        优先查询库存，在商品不足时提前停止。只使用当时已知的值，参数不匹配时不会调用在线工具补全。
+        {tr(
+          'v1 checks shipping first. v2 checks stock first and stops on shortages. Only recorded values are available. Argument mismatches never trigger live calls.',
+        )}
       </small>
     </div>
   )
@@ -183,7 +198,7 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
   const revision = isOrder ? board.revision : source.profile.revision
   const [pin] = useState(revision)
   const stale = revision !== pin
-  const [name, setName] = useState(isOrder ? '订单权限实验' : '工具选择实验')
+  const [name, setName] = useState(isOrder ? tr('Order policy experiment') : tr('Tool choice experiment'))
   const [mode, changeMode] = useState<Pair>(isOrder ? 'control' : 'planner')
   const [model, setModel] = useState<LocalModel>('local-v2')
   const [fault, setFault] = useState<Fault>('none')
@@ -241,7 +256,7 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
   const keys = useRef(new Map<string, string>())
   const base = {
     ...common,
-    label: '基线 · ' + common.label,
+    label: tr('Baseline · ') + common.label,
     model: 'local-v2' as const,
     fault: 'none' as const,
   }
@@ -288,7 +303,7 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
       if (location.hash === original)
         location.hash =
           created.length === 1 ? branchUrl(created[0].id) : compareUrl(created.map((item) => item.id))
-      notify('已提交 ' + created.length + ' 个隔离分支')
+      notify(tr('Queued ') + created.length + tr(' isolated branches'))
       void refresh()
     })
   }
@@ -304,26 +319,26 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
         <header className="panel-head">
           <h2>
             <SlidersHorizontal size={17} />
-            实验配置
+            {tr('Experiment setup')}
           </h2>
           <span className="spacer" />
           <span className="badge violet">
             <LockKeyhole size={12} />
-            隔离运行
+            {tr('Isolated run')}
           </span>
         </header>
         <fieldset className="sl-fields" disabled={busy}>
           <label>
-            实验名称
+            {tr('Experiment name')}
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={54} required />
           </label>
           <fieldset className="sl-mode">
-            <legend>对比方式</legend>
+            <legend>{tr('Comparison mode')}</legend>
             {(
               [
-                ['single', '单一分支', '只运行下方配置'],
-                ['control', '对照实验', '当前配置与候选方案'],
-                ['planner', '版本对比', '同一配置对比 v1 和 v2'],
+                ['single', tr('Single branch'), tr('Run only this configuration')],
+                ['control', tr('Paired test'), tr('Current vs candidate settings')],
+                ['planner', tr('Version comparison'), tr('Compare v1 and v2 under the same conditions')],
               ] as const
             ).map(([value, label, hint]) => (
               <label key={value} className={mode === value ? 'selected' : ''}>
@@ -346,10 +361,10 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
           <div className="form-row">
             {mode !== 'planner' ? (
               <label>
-                规划版本
+                {tr('Planner version')}
                 <select value={model} onChange={(e) => setModel(e.target.value as LocalModel)}>
-                  <option value="local-v2">{controllers['local-v2']}</option>
-                  <option value="local-v1">{controllers['local-v1']}</option>
+                  <option value="local-v2">{controllers()['local-v2']}</option>
+                  <option value="local-v1">{controllers()['local-v1']}</option>
                 </select>
               </label>
             ) : (
@@ -359,28 +374,32 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
               </div>
             )}
             <label>
-              故障注入
+              {tr('Fault injection')}
               <select value={fault} onChange={(e) => setFault(e.target.value as Fault)}>
-                {Object.entries(faults)
+                {Object.entries(faults())
                   .filter(
                     ([key]) =>
                       (isOrder || key !== 'order_frozen') && (needsReceipt || key !== 'verify_mismatch'),
                   )
                   .map(([key, label]) => (
                     <option key={key} value={key}>
-                      {key === 'verify_mismatch' ? '模拟回执不一致' : label}
+                      {key === 'verify_mismatch' ? tr('Simulated receipt mismatch') : label}
                     </option>
                   ))}
               </select>
             </label>
           </div>
           {fault === 'lease_loss' && (
-            <Callout>首次领取计划步骤后中止处理。短租约到期时，队列会重新领取任务并记录恢复证据。</Callout>
+            <Callout>
+              {tr(
+                'Interrupt the first claimed planning step. After the short lease expires, another claim records recovery evidence.',
+              )}
+            </Callout>
           )}
           <div className="sl-subtitle">
-            <h3>{isOrder ? '假设策略' : '执行预算与观察值'}</h3>
+            <h3>{isOrder ? tr('Hypothetical policy') : tr('Budget & observations')}</h3>
             <span>
-              {isOrder ? '策略' : '授权'} v{pin}
+              {isOrder ? tr('Policy') : tr('Grant')} v{pin}
             </span>
           </div>
           {isOrder ? (
@@ -395,7 +414,7 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
                     setAgent('inherit')
                   }}
                 >
-                  恢复当前策略
+                  {tr('Restore current policy')}
                 </button>
                 {needsReceipt && (
                   <>
@@ -408,7 +427,7 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
                         setAgent('inherit')
                       }}
                     >
-                      自动额度覆盖本单
+                      {tr('Auto limit covers order')}
                     </button>
                     <button
                       type="button"
@@ -419,7 +438,7 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
                         setAgent('inherit')
                       }}
                     >
-                      全部转审
+                      {tr('Review all')}
                     </button>
                     <button
                       type="button"
@@ -430,14 +449,14 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
                         setAgent('inherit')
                       }}
                     >
-                      低于本单硬上限
+                      {tr('Cap below order total')}
                     </button>
                   </>
                 )}
               </div>
               <div className="form-row">
                 <label>
-                  自动额度（元）
+                  {tr('Auto limit (CNY)')}
                   <input
                     value={auto}
                     required
@@ -446,7 +465,7 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
                   />
                 </label>
                 <label>
-                  硬上限（元）
+                  {tr('Hard cap (CNY)')}
                   <input
                     value={hard}
                     required
@@ -456,21 +475,23 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
                 </label>
               </div>
               <label>
-                Agent 额外限制
+                {tr('Extra agent limit')}
                 <select value={agent} onChange={(e) => setAgent(e.target.value as 'inherit' | 'readonly')}>
-                  <option value="inherit">保留当前限制</option>
-                  <option value="readonly">仅允许查询</option>
+                  <option value="inherit">{tr('Keep current limit')}</option>
+                  <option value="readonly">{tr('Allow lookups only')}</option>
                 </select>
               </label>
               <p>
-                仅调整这个分支的参数。实际执行中的权限、暂停和预算前置检查仍然生效。预演不会重建跨订单的历史滚动占用。
+                {tr(
+                  'Changes apply only to this branch. Live grant, pause and budget checks still apply. The preview does not reconstruct historical rolling usage across orders.',
+                )}
               </p>
             </>
           ) : (
             <>
               <div className="form-row">
                 <label>
-                  最大步数
+                  {tr('Step limit')}
                   <input
                     type="number"
                     required
@@ -481,7 +502,7 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
                   />
                 </label>
                 <label>
-                  执行单位上限
+                  {tr('Unit limit')}
                   <input
                     type="number"
                     required
@@ -495,45 +516,59 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
               {stock != null && (
                 <div className="sl-stock">
                   <label>
-                    假设可用库存
+                    {tr('Assumed available stock')}
                     <input
                       type="number"
                       min={0}
                       max={1000000}
                       value={quantity}
                       onChange={(e) => setQuantity(e.target.value)}
-                      placeholder={'使用记录值 ' + String(stock) + ' 件'}
+                      placeholder={tr('Use recorded value ') + String(stock) + tr(' pcs')}
                     />
                   </label>
                   <div className="sl-presets">
                     <button type="button" className="btn compact" onClick={() => setQuantity('0')}>
-                      模拟缺货
+                      {tr('Simulate shortage')}
                     </button>
                     <button type="button" className="btn compact" onClick={() => setQuantity('')}>
-                      恢复记录值
+                      {tr('Restore observation')}
                     </button>
                   </div>
                 </div>
               )}
               <p>
-                当前授权最多 {grant!.max_steps} 步、{grant!.max_units}{' '}
-                单位。可缩小预算以测试停止条件，或验证在库存不足时两种算法选择哪些工具。
+                {tr('Current grant allows up to ')}
+                {counted(grant!.max_steps, ' steps, ')}
+                {counted(
+                  grant!.max_units,
+                  ' units. Reduce the budget to test a stop or compare tool choices under a shortage.',
+                )}
               </p>
             </>
           )}
           {invalidLimits && (
             <Callout tone="warn">
-              {isOrder ? '请输入有效的元金额，自动额度不得超过硬上限。' : '预算或库存值不在允许范围内。'}
+              {isOrder
+                ? tr('Enter valid amounts in CNY. The automatic limit cannot exceed the hard limit.')
+                : tr('Budget or stock is outside the allowed range.')}
             </Callout>
           )}
           {identical && (
-            <Callout>当前两组配置相同，可作为重复性检查。调整候选额度或故障条件即可比较不同路径。</Callout>
+            <Callout>
+              {tr(
+                'Both configurations match. Use this as a repeatability check or change the candidate limit or fault.',
+              )}
+            </Callout>
           )}
-          {stale && <Callout tone="warn">配置版本已经变更。请重新打开实验，核对新版本后再提交。</Callout>}
+          {stale && (
+            <Callout tone="warn">
+              {tr('Configuration version changed. Reopen and review the experiment before resubmitting.')}
+            </Callout>
+          )}
           {error != null && <ErrorNote error={error} />}
           {!!done.length && !busy && (
             <Callout>
-              已提交的分支会保留，重试相同参数不会重复创建。
+              {tr('Submitted branches are kept. Retrying with the same settings does not create duplicates.')}
               {done.map((item) => (
                 <a className="text-button" key={item.id} href={branchUrl(item.id)}>
                   {item.label}
@@ -544,10 +579,10 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
           )}
         </fieldset>
         <footer>
-          <small>不调用线上模型、业务 API 或 Webhook</small>
+          <small>{tr('No live model, business API or webhook calls')}</small>
           <button className="btn primary" disabled={!ready || busy}>
             {busy ? <Loader2 className="spin" size={15} /> : <GitFork size={15} />}
-            {mode === 'single' ? '运行模拟分支' : '运行两个分支'}
+            {mode === 'single' ? tr('Run simulation') : tr('Run both branches')}
             <ArrowRight size={14} />
           </button>
         </footer>
@@ -557,11 +592,11 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
           <header className="panel-head">
             <h2>
               <FileClock size={17} />
-              来源快照
+              {tr('Source snapshot')}
             </h2>
             <span className="spacer" />
             <a className="text-button" href={atUrl(source.kind, row.id, event)}>
-              回放
+              {tr('Replay')}
               <ArrowUpRight size={14} />
             </a>
           </header>
@@ -569,35 +604,35 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
             <b>{isOrder ? runTitle(source.row) : title(source.row.target) + ' · ' + source.row.agent}</b>
             <Fields
               rows={[
-                ['来源', shortId(row.id)],
-                ['记录时间', clock(event.at, true)],
+                [tr('Source'), shortId(row.id)],
+                [tr('Recorded'), clock(event.at, true)],
                 ...(isOrder
                   ? ([
-                      ['订单版本', 'v' + source.snapshot.version],
-                      ['本单金额', money(source.row.intent.amount_cents)],
-                      ['已退款', money(source.snapshot.refunded_cents)],
+                      [tr('Order version'), 'v' + source.snapshot.version],
+                      [tr('Order amount'), money(source.row.intent.amount_cents)],
+                      [tr('Refunded total'), money(source.snapshot.refunded_cents)],
                     ] as [string, string][])
                   : ([
-                      ['目标', source.row.objective],
-                      ['已完成调用', source.row.count + ' 次'],
+                      [tr('Target'), source.row.objective],
+                      [tr('Completed calls'), counted(source.row.count, ' times')],
                     ] as [string, string][])),
               ]}
             />
             <p>
               <Fingerprint size={15} />#{event.sequence}
               <code>{event.hash.slice(0, 15)}…</code>
-              <CopyButton value={event.hash} label="复制快照哈希" />
+              <CopyButton value={event.hash} label={tr('Copy snapshot hash')} />
             </p>
           </div>
         </section>
         <section className="panel sl-preview">
           {isOrder ? (
             !valid ? (
-              <Callout>完成左侧配置后即可预演。</Callout>
+              <Callout>{tr('Complete the configuration to preview.')}</Callout>
             ) : preview.error ? (
               <ErrorNote error={preview.error} retry={() => void preview.refetch()} />
             ) : !preview.data ? (
-              <Loading text="正在比对策略" />
+              <Loading text={tr('Comparing policies')} />
             ) : (
               <Forecast result={preview.data} />
             )
@@ -631,9 +666,9 @@ function SelectPoint({
   if (!event)
     return (
       <Callout tone="warn">
-        指定的事件或哈希不匹配，不能用作分支起点。
+        {tr('The event or hash does not match. Cannot branch from this point.')}
         <a className="text-button" href={back}>
-          返回历史记录
+          {tr('Back to history')}
         </a>
       </Callout>
     )
@@ -647,14 +682,18 @@ function SelectPoint({
       <div className="section-toolbar sl-top">
         <a className="text-button muted" href="#simulation/new">
           <ArrowLeft size={15} />
-          更换来源
+          {tr('Change source')}
         </a>
-        <h2>新建实验</h2>
+        <h2>{tr('New experiment')}</h2>
         <span className="spacer" />
         <label>
           <GitFork size={14} />
-          分支起点
-          <select aria-label="选择分支起点" value={event.hash} onChange={(e) => setPin(e.target.value)}>
+          {tr('Branch point')}
+          <select
+            aria-label={tr('Select branch point')}
+            value={event.hash}
+            onChange={(e) => setPin(e.target.value)}
+          >
             {points.map((item) => (
               <option key={item.hash} value={item.hash}>
                 #{item.sequence} · {eventTitle(item)} · {clock(item.at)}
@@ -695,14 +734,24 @@ export default function Builder({ kind, id }: { kind: BranchKind; id: string }) 
     kind === 'session' ? catalog.data?.profiles.find((p) => p.agent === agent.data?.agent) : undefined
   const link = (
     <a className="text-button" href={atUrl(kind, id)}>
-      查看历史记录
+      {tr('Browse history')}
       <ArrowUpRight size={13} />
     </a>
   )
   if (kind === 'session' && !profile?.grant.enabled)
-    return <Callout tone="warn">来源 Agent 当前未获执行授权。{link}</Callout>
+    return (
+      <Callout tone="warn">
+        {tr('The source agent lacks a current execution grant.')}
+        {link}
+      </Callout>
+    )
   if (board.policy.suspended)
-    return <Callout tone="warn">工作区执行已暂停，暂停期间无法创建分支。{link}</Callout>
+    return (
+      <Callout tone="warn">
+        {tr('Workspace paused. Branches cannot be created.')}
+        {link}
+      </Callout>
+    )
   const first = trace.findIndex((item) => item.data.observation)
   const points =
     kind === 'order'
@@ -710,6 +759,6 @@ export default function Builder({ kind, id }: { kind: BranchKind; id: string }) 
       : first < 0
         ? []
         : trace.slice(first)
-  if (!points.length) return <Empty title="尚未记录可以复用的快照">{link}</Empty>
+  if (!points.length) return <Empty title={tr('No reusable snapshot recorded')}>{link}</Empty>
   return <SelectPoint row={source.data} kind={kind} profile={profile} trace={trace} points={points} />
 }

@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { useState } from 'react'
 import { CheckCircle2, Download, FileBadge, KeyRound, ShieldCheck, Terminal } from 'lucide-react'
 import type { BenchmarkReport } from '../../../sdk/typescript/src/benchmarks'
@@ -52,13 +53,16 @@ export function Verification({ row }: { row: RuntimeExperimentReport | Benchmark
   return (
     <>
       <button className="btn compact" onClick={() => show(true)}>
-        <ShieldCheck size={15} /> 离线核验
+        <ShieldCheck size={15} />
+        {tr(' Verify offline')}
       </button>
       {open && (
         <Modal
-          title={decision ? '离线核验模型对照' : '离线核验评估报告'}
+          title={decision ? tr('Verify comparison offline') : tr('Verify evaluation offline')}
           subtitle={
-            decision ? '核对历史题面、逐次预测、用量和验收结论' : '从审计记录重算判分、预算和验收结论'
+            decision
+              ? tr('Check historical prompts, individual predictions, usage and decision')
+              : tr('Recompute scores, budget and decision from the audit trail')
           }
           size="wide"
           onClose={() => show(false)}
@@ -69,68 +73,81 @@ export function Verification({ row }: { row: RuntimeExperimentReport | Benchmark
               <div>
                 <b>{row.name}</b>
                 <small>
-                  工作区 {me.tenant} · {decision ? row.preview.samples.length : row.count} 组对照 ·
-                  证据至少覆盖到 #{minimum}
+                  {tr('Workspace ')}
+                  {me.tenant} · {decision ? row.preview.samples.length : row.count}
+                  {tr(' pairs · Evidence required through #')}
+                  {minimum}
                 </small>
               </div>
               <button className="btn compact" onClick={download}>
                 <Download size={14} />
-                下载报告
+                {tr('Download report')}
               </button>
             </div>
             <section>
               <h3>
-                <span>1</span> 在受信任的机器上归档
+                <span>1</span>
+                {tr(' Archive on a trusted machine')}
               </h3>
               <p>
-                安装 Python SDK，进入新的受控目录，放入下载的报告。
+                {tr('Install the Python SDK. Save the report to a new restricted directory.')}
                 {me.mode === 'demo'
-                  ? '演示环境默认连接本机 8787 端口。'
-                  : '用 BB_URL 和 BB_TOKEN 指定工作区和有权导出完整历史的身份。'}
+                  ? tr('The demo connects to local port 8787 by default.')
+                  : tr(
+                      'Set BB_URL and BB_TOKEN for the workspace and a principal authorized to export the full history.',
+                    )}
               </p>
-              <Command label="复制归档命令" value={collect} />
+              <Command label={tr('Copy archive command')} value={collect} />
               <Callout tone="warn">
-                归档含整个工作区的明文事件，请留在受控环境内。单独保管并核对链头
-                head.json，防止它和归档一起被替换。
+                {tr(
+                  'The archive has plaintext events for the entire workspace. Keep it restricted. Store and check head.json separately to prevent joint replacement.',
+                )}
               </Callout>
             </section>
             <section>
               <h3>
-                <span>2</span> 在离线环境中核验
+                <span>2</span>
+                {tr(' Verify offline on an isolated machine')}
               </h3>
-              <div className="ev-proof-switch" role="group" aria-label="可信依据">
+              <div className="ev-proof-switch" role="group" aria-label={tr('Trust source')}>
                 <button className="btn compact" aria-pressed={!signed} onClick={() => sign(false)}>
                   <Terminal size={14} />
-                  独立链头
+                  {tr('Independent head')}
                 </button>
                 <button className="btn compact" aria-pressed={signed} onClick={() => sign(true)}>
                   <KeyRound size={14} />
-                  独立签名
+                  {tr('Independent signature')}
                 </button>
               </div>
               <p>
                 {signed
-                  ? '使用独立审核人签发的 OpenSSH 签名与受信任的 allowed_signers。按审核约定设置 BB_AUDITOR 和 BB_EXPECTED_TENANT。若有撤销清单，追加 --revocations 与文件路径。'
-                  : '使用与本次归档完全匹配的可信链头。先用独立记录确认报告 ID 和数据集摘要。核验过程无需令牌或网络。'}
+                  ? tr(
+                      "Use an independent reviewer's OpenSSH signature and trusted allowed_signers. Set BB_AUDITOR and BB_EXPECTED_TENANT. Supply --revocations and the path if a revocation list exists.",
+                    )
+                  : tr(
+                      'Use the trusted head for this exact archive. Confirm the report ID and dataset digest independently. Verification needs no token or network.',
+                    )}
               </p>
-              <Command label="复制核验命令" value={verify} />
+              <Command label={tr('Copy verification command')} value={verify} />
             </section>
             <section>
               <h3>
-                <span>3</span> 读取退出码
+                <span>3</span>
+                {tr(' Read the exit code')}
               </h3>
               <div className="ev-proof-codes">
                 <span>
-                  <CheckCircle2 size={15} />0 · 证据有效且达标
+                  <CheckCircle2 size={15} />
+                  {tr('0 · Valid evidence, passed')}
                 </span>
-                <span>3 · 证据有效，未达标</span>
-                <span>2 · 核验失败，停止发布</span>
+                <span>{tr('3 · Valid evidence, failed criteria')}</span>
+                <span>{tr('2 · Verification failed, stop release')}</span>
               </div>
             </section>
           </div>
           <footer className="modal-actions">
             <button className="btn" onClick={() => show(false)}>
-              关闭说明
+              {tr('Close details')}
             </button>
           </footer>
         </Modal>

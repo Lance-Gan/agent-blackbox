@@ -1,3 +1,4 @@
+import { counted, byLocale, tr } from '../i18n'
 import { Boxes, PackageCheck, PackageSearch, Truck, PlugZap, type LucideIcon } from 'lucide-react'
 import type {
   Manifest,
@@ -42,97 +43,114 @@ export function useSessionEvents(path: string, row: AgentSession | undefined) {
 }
 export const useCatalog = () => useApi<RuntimeCatalog>('/v1/runtime/catalog')
 export const useStock = (enabled = true) => useApi<Stock[]>('/v1/runtime/inventory', enabled)
-export const tools: Record<string, [string, LucideIcon, string]> = {
-  'catalog.lookup': ['商品目录', PackageSearch, 'blue'],
-  'inventory.check': ['库存查询', Boxes, 'violet'],
-  'delivery.quote': ['运费试算', Truck, 'green'],
-  'inventory.reserve': ['库存预留', PackageCheck, 'amber'],
-}
-export const title = (name: string) => tools[name]?.[0] ?? name
-export const symbol = (name: string) => tools[name]?.[1] ?? PlugZap
-export const tone = (name: string) => tools[name]?.[2] ?? 'blue'
-export const fields: Record<string, string> = {
-  sku: '商品 SKU',
-  warehouse: '发货仓',
-  quantity: '申请件数',
-  region: '收货区域',
-  weight_grams: '单件重量',
-  product: '商品名称',
-  stock_version: '库存版本',
-  fee_cents: '预估运费',
-  available: '可用库存',
-  reservation_id: '预留凭证',
-  reserved: '已预留',
-  remaining: '剩余库存',
-  version: '更新版本',
-  eta_days: '运输天数',
-}
-export const areas: Record<string, string> = { east: '华东', south: '华南', north: '华北', west: '西部' }
-export const controllers = {
-  'local-v2': '本地策略 v2',
-  'local-v1': '本地策略 v1',
-  sdk: 'SDK 控制器',
-  remote: '远程模型',
-}
-export const labels: Record<string, string> = {
-  ...releaseReasons,
-  'runtime.grant_changed': 'Agent 授权已变更，原会话停止执行。',
-  'runtime.route_changed': '工具清单或模型路由已变化。',
-  'runtime.actor_revoked': '发起人权限已失效。',
-  'runtime.reviewer_revoked': '审批人的权限已失效。',
-  'runtime.deadline': '会话已超过执行时限。',
-  'runtime.approval_expired': '人工审批已过期。',
-  'runtime.approval_changed': '策略或审批依据已改变。',
-  'runtime.checkpoint_changed': '持久化状态与审计证据不一致。',
-  'runtime.stock_changed': '库存版本已变化，旧申请无法继续写入。请重新查询后发起新会话。',
-  'runtime.stock_insufficient': '可用库存不足，已停止后续调用。',
-  'runtime.quantity_limit': '申请数量超过该 Agent 的单次上限。',
-  'runtime.cancelled': '提交人或操作员取消了会话。',
-  'runtime.rejected': '审核人已拒绝本次申请。',
-  'runtime.step_limit': '会话步数已达上限。',
-  'runtime.unit_limit': '剩余执行单位不足以调用目标工具。',
-  'runtime.arguments_changed': '工具参数与已授权输入不一致。',
-  'runtime.tool_denied': '提议超出已授权工具范围。',
-  'runtime.model_stopped': '模型选择停止执行。',
-  'runtime.model_invalid': '模型返回的提议未通过校验。',
-  'runtime.model_limit': '模型请求次数已达上限。',
-  'runtime.context_limit': '本轮上下文超出传输上限。',
-  'runtime.product_missing': '当前租户没有该商品记录。',
-  'runtime.suspended': '工作区已暂停执行。',
-  'runtime.provider_refused': '服务拒绝调用或返回了无效数据。',
-  'runtime.provider_unavailable': '服务暂时不可用。',
-  'runtime.response_mismatch': '工具返回的调用标识与请求不匹配。',
-  'runtime.schema_mismatch': '工具结果未通过字段校验。',
-  'runtime.receipt_mismatch': '回执与获批内容不一致，请核对原操作，勿重复提交。',
-  'runtime.action_pin': '授权指纹缺失或已失效，请联系管理员核对工具和来源。',
-  'runtime.dispatch_disabled': '原派发服务不可用，请核对部署配置。',
-  'runtime.record_invalid': '读取到的标识或版本不符合更新要求。',
-  'runtime.version_reserved': '该记录版本已有派发记录，请查询原会话。',
-  'runtime.action_declined': '外部服务确认未应用本次变更，请核对记录版本和审批时限。',
-  'runtime.receipt_invalid': '外部回执格式异常或服务拒绝访问。',
-  'runtime.receipt_pending': '外部服务尚未提供有效回执。',
-  'runtime.dispatch_missing': '未找到原派发凭证，请由管理员核查事件记录。',
-  'runtime.dispatch_changed': '派发凭证与审计证据不一致。',
-  'runtime.action_route_changed': '回执服务已变更，请由管理员恢复原路由。',
-}
+export const tools = byLocale<Record<string, [string, LucideIcon, string]>>(() => ({
+  'catalog.lookup': [tr('Product catalog'), PackageSearch, 'blue'],
+  'inventory.check': [tr('Stock lookup'), Boxes, 'violet'],
+  'delivery.quote': [tr('Shipping quote'), Truck, 'green'],
+  'inventory.reserve': [tr('Stock reservation'), PackageCheck, 'amber'],
+}))
+export const title = (name: string) => tools()[name]?.[0] ?? name
+export const symbol = (name: string) => tools()[name]?.[1] ?? PlugZap
+export const tone = (name: string) => tools()[name]?.[2] ?? 'blue'
+export const fields = byLocale<Record<string, string>>(() => ({
+  sku: tr('Product SKU'),
+  warehouse: tr('Warehouse'),
+  quantity: tr('Requested quantity'),
+  region: tr('Region'),
+  weight_grams: tr('Unit weight'),
+  product: tr('Product name'),
+  stock_version: tr('Stock version'),
+  fee_cents: tr('Estimated shipping'),
+  available: tr('Available inventory'),
+  reservation_id: tr('Reservation ID'),
+  reserved: tr('Reserved quantity'),
+  remaining: tr('Stock remaining'),
+  version: tr('New version'),
+  eta_days: tr('Transit days'),
+}))
+export const areas = byLocale<Record<string, string>>(() => ({
+  east: tr('East China'),
+  south: tr('South China'),
+  north: tr('North China'),
+  west: tr('West China'),
+}))
+export const controllers = byLocale(() => ({
+  'local-v2': tr('Local planner v2'),
+  'local-v1': tr('Local planner v1'),
+  sdk: tr('SDK controller'),
+  remote: tr('Remote model'),
+}))
+export const labels = byLocale<Record<string, string>>(() => ({
+  ...releaseReasons(),
+  'runtime.grant_changed': tr('The agent grant changed. The original session stopped.'),
+  'runtime.route_changed': tr('The tool manifest or model route changed.'),
+  'runtime.actor_revoked': tr('The requester lost access.'),
+  'runtime.reviewer_revoked': tr('The reviewer lost access.'),
+  'runtime.deadline': tr('Session deadline exceeded.'),
+  'runtime.approval_expired': tr('Human approval expired.'),
+  'runtime.approval_changed': tr('Policy or approval evidence changed.'),
+  'runtime.checkpoint_changed': tr('Stored state conflicts with the audit evidence.'),
+  'runtime.stock_changed': tr(
+    'Stock version changed. The old request cannot write. Check stock and start a new session.',
+  ),
+  'runtime.stock_insufficient': tr('Insufficient stock. Further calls stopped.'),
+  'runtime.quantity_limit': tr("Quantity exceeds this agent's per-request limit."),
+  'runtime.cancelled': tr('The requester or an operator cancelled the session.'),
+  'runtime.rejected': tr('The reviewer rejected this request.'),
+  'runtime.step_limit': tr('Session step limit reached.'),
+  'runtime.unit_limit': tr('Insufficient units for the target tool.'),
+  'runtime.arguments_changed': tr('Arguments do not match the authorized input.'),
+  'runtime.tool_denied': tr('Proposal outside the granted tool scope.'),
+  'runtime.model_stopped': tr('The model chose to stop.'),
+  'runtime.model_invalid': tr('Model proposal failed validation.'),
+  'runtime.model_limit': tr('Model call limit reached.'),
+  'runtime.context_limit': tr('Turn context exceeds the transfer limit.'),
+  'runtime.product_missing': tr('This tenant has no record of this product.'),
+  'runtime.suspended': tr('Execution paused.'),
+  'runtime.provider_refused': tr('Provider declined the call or returned invalid data.'),
+  'runtime.provider_unavailable': tr('Provider temporarily unavailable.'),
+  'runtime.response_mismatch': tr('Tool call ID differs from the request.'),
+  'runtime.schema_mismatch': tr('Tool output failed field validation.'),
+  'runtime.receipt_mismatch': tr(
+    'The receipt conflicts with the approval. Check the original operation. Do not resubmit.',
+  ),
+  'runtime.action_pin': tr(
+    'Grant fingerprint missing or invalid. Ask an administrator to check the tool and source.',
+  ),
+  'runtime.dispatch_disabled': tr('Original dispatch service unavailable. Check the deployment.'),
+  'runtime.record_invalid': tr('The observed ID or version does not meet update requirements.'),
+  'runtime.version_reserved': tr('A dispatch exists for this record version. Check the original session.'),
+  'runtime.action_declined': tr(
+    'The provider confirmed no change was applied. Check record version and approval deadline.',
+  ),
+  'runtime.receipt_invalid': tr('Invalid external receipt or access denied.'),
+  'runtime.receipt_pending': tr('No valid receipt from the provider yet.'),
+  'runtime.dispatch_missing': tr(
+    'Original dispatch record missing. Ask an administrator to inspect the events.',
+  ),
+  'runtime.dispatch_changed': tr('Dispatch record conflicts with audit evidence.'),
+  'runtime.action_route_changed': tr(
+    'Receipt provider changed. Ask an administrator to restore the original route.',
+  ),
+}))
 export function explainRuntime(key: string) {
-  return labels[key] ?? key
+  return labels()[key] ?? key
 }
 export const activeSession = (s: SessionStatus) =>
   ['running', 'queued', 'retrying', 'awaiting_approval', 'awaiting_input'].includes(s)
 export function formatValue(key: string, val: unknown) {
   if (key === 'fee_cents' && typeof val === 'number') return money(val)
-  if (key === 'region') return areas[String(val)] ?? String(val)
+  if (key === 'region') return areas()[String(val)] ?? String(val)
   if (key === 'weight_grams') return String(val) + ' g'
-  if (key === 'eta_days') return String(val) + ' 天'
-  if (typeof val === 'boolean') return val ? '是' : '否'
+  if (key === 'eta_days') return counted(String(val), ' days')
+  if (typeof val === 'boolean') return val ? tr('Yes') : tr('No')
   return String(val)
 }
 export function graph(targets: string[], manifest: Manifest[]) {
   const ordered = new Map<string, Manifest>(),
     visiting = new Set<string>()
   const ports = new Map<string, Port>()
-  let reason = '当前工具依赖不完整，请联系管理员检查授权。'
+  let reason = tr('Missing tool dependencies. Ask an administrator to check grants.')
   const add = (name: string): boolean => {
     if (ordered.has(name)) return true
     const tool = manifest.find((item) => item.name === name)
@@ -152,7 +170,8 @@ export function graph(targets: string[], manifest: Manifest[]) {
             prior.maximum !== port.maximum ||
             JSON.stringify(prior.choices) !== JSON.stringify(port.choices))
         ) {
-          reason = '同名输入 ' + key + ' 的约束冲突，请移除冲突的观察。'
+          reason =
+            tr('Conflicting constraints for input ') + key + tr('. Remove the conflicting observation.')
           return false
         }
         ports.set(key, port)
@@ -164,7 +183,7 @@ export function graph(targets: string[], manifest: Manifest[]) {
   }
   let valid = targets.every(add)
   if (valid && (ports.size > 24 || ordered.size > 16)) {
-    reason = '单次会话最多使用 16 个工具与 24 个输入字段，请减少可选观察。'
+    reason = tr('A session supports 16 tools and 24 input fields. Remove optional observations.')
     valid = false
   }
   return {

@@ -1,3 +1,4 @@
+import { byLocale, tr } from './i18n'
 import { useState } from 'react'
 import { RefreshCw, Webhook } from 'lucide-react'
 import { useApi, refresh, request } from './api'
@@ -5,12 +6,12 @@ import { clock, shortId } from './format'
 import { CopyButton, Empty, ErrorNote, Loading, Pager, useAction, useWorkspace } from './ui'
 import type { Delivery } from './types'
 
-const states: Record<Delivery['state'], string> = {
-  dead: '投递失败',
-  pending: '等待投递',
-  sending: '投递中',
-  delivered: '已送达',
-}
+const states = byLocale<Record<Delivery['state'], string>>(() => ({
+  dead: tr('Delivery failed'),
+  pending: tr('Awaiting delivery'),
+  sending: tr('Delivering'),
+  delivered: tr('Delivered'),
+}))
 const colors = { dead: 'red', pending: 'amber', sending: 'violet', delivered: 'green' }
 const PAGE = 10
 
@@ -32,20 +33,20 @@ export function DeliveryHistory() {
   function retry(id: string) {
     void act(async () => {
       await request('/v1/deliveries/' + id + '/retry', 'POST')
-      notify('已使用原投递 ID 重新入队。')
+      notify(tr('Requeued with the original delivery ID.'))
       void refresh()
     })
   }
   return (
-    <section className="panel" aria-label="Webhook 投递">
+    <section className="panel" aria-label={tr('Webhook deliveries')}>
       <header className="panel-head wrap">
         <h2>
           <Webhook size={17} />
-          Webhook 投递
+          {tr('Webhook deliveries')}
         </h2>
         <span className="spacer" />
         <select
-          aria-label="投递状态"
+          aria-label={tr('Delivery status')}
           className="compact-select"
           value={state}
           onChange={(e) => {
@@ -53,8 +54,8 @@ export function DeliveryHistory() {
             setCursors([])
           }}
         >
-          <option value="">全部状态</option>
-          {Object.entries(states).map(([id, name]) => (
+          <option value="">{tr('Any status')}</option>
+          {Object.entries(states()).map(([id, name]) => (
             <option key={id} value={id}>
               {name}
             </option>
@@ -62,7 +63,7 @@ export function DeliveryHistory() {
         </select>
         <button
           className="icon-button"
-          aria-label="刷新投递记录"
+          aria-label={tr('Refresh deliveries')}
           disabled={page.isFetching}
           onClick={() => void page.refetch()}
         >
@@ -75,18 +76,18 @@ export function DeliveryHistory() {
       ) : page.isPending ? (
         <Loading />
       ) : !items.length ? (
-        <Empty title={state ? '没有符合条件的投递' : '暂无投递记录'} />
+        <Empty title={state ? tr('No matching deliveries') : tr('No deliveries yet')} />
       ) : (
         <div className="scroll-table">
           <table>
             <thead>
               <tr>
-                <th>事件</th>
-                <th>投递 ID</th>
-                <th>状态</th>
-                <th>尝试次数</th>
-                <th>错误</th>
-                <th>操作</th>
+                <th>{tr('Event')}</th>
+                <th>{tr('Delivery ID')}</th>
+                <th>{tr('Status')}</th>
+                <th>{tr('Attempts')}</th>
+                <th>{tr('Error')}</th>
+                <th>{tr('Action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -96,13 +97,16 @@ export function DeliveryHistory() {
                   <td>
                     <div className="key-subject">
                       <code title={item.id}>{shortId(item.id)}</code>
-                      <CopyButton value={item.id} label="复制投递 ID" />
+                      <CopyButton value={item.id} label={tr('Copy delivery ID')} />
                     </div>
                   </td>
                   <td>
-                    <span className={'badge ' + colors[item.state]}>{states[item.state]}</span>
+                    <span className={'badge ' + colors[item.state]}>{states()[item.state]}</span>
                     {item.state === 'pending' && (
-                      <small className="table-detail">计划于 {clock(item.due_at, true)}</small>
+                      <small className="table-detail">
+                        {tr('Scheduled for ')}
+                        {clock(item.due_at, true)}
+                      </small>
                     )}
                   </td>
                   <td>{item.attempts}</td>
@@ -113,7 +117,7 @@ export function DeliveryHistory() {
                     {item.state === 'dead' ? (
                       <button className="text-button" disabled={busy} onClick={() => retry(item.id)}>
                         <RefreshCw size={14} />
-                        重新投递
+                        {tr('Redeliver')}
                       </button>
                     ) : (
                       '—'
