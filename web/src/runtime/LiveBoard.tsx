@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ExecutionRegister } from '../monitoring/ExecutionRegister'
 import {
   Activity,
   ArrowRight,
@@ -24,7 +25,7 @@ import type { AuditEvent } from '../types'
 import { useApi } from '../api'
 import { canSubmit, clock, shortId, timeLabel } from '../format'
 import { Callout, ErrorNote, Loading, useWorkspace } from '../ui'
-import { atUrl, eventTitle, forkUrl, labError, phase } from '../time/model'
+import { atUrl, eventTitle, forkUrl, labError } from '../time/model'
 import { useSessionSearch } from '../time/search'
 import { cohort, currentWindow, inWindow } from '../Operations'
 import { activeSession, controllers, sessions, symbol, title, useCatalog, useSessionEvents } from './model'
@@ -100,26 +101,9 @@ function NoSessions() {
   )
 }
 
-function EventRail({ row, trail }: { row: AgentSession; trail: AuditEvent[] }) {
-  const tail = trail.slice(-4)
-  return (
-    <nav className="live-rail" aria-label="最近会话事件">
-      {tail.map((e) => (
-        <a key={e.sequence} href={atUrl('session', row.id, e)} data-phase={phase(e)}>
-          <span>
-            <i />
-            {clock(e.at)}
-            <small>#{e.sequence}</small>
-          </span>
-          <b>{eventTitle(e)}</b>
-        </a>
-      ))}
-    </nav>
-  )
-}
-
 function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent[]; error: unknown }) {
   const [tool, inspect] = useState('')
+  const [highlight, light] = useState<string>()
   const focused =
     row.pending?.tool ?? row.candidates[0]?.tool ?? row.history.at(-1)?.tool ?? row.binding.tools[0].name
   const pending = ['awaiting_approval', 'awaiting_input', 'needs_reconciliation'].includes(row.status)
@@ -157,17 +141,10 @@ function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent
         <div className="live-visual">
           <div className="live-caption">
             <Bot size={18} />
-            <span>{row.objective}</span>
+            <span title={row.objective}>{row.objective}</span>
             <code>{shortId(row.id)}</code>
           </div>
-          <ToolGraph row={row} selected={tool || focused} onSelect={inspect} />
-          {error != null ? (
-            <ErrorNote error={error} />
-          ) : trail ? (
-            <EventRail row={row} trail={trail} />
-          ) : (
-            <div className="live-sync">正在同步最新事件</div>
-          )}
+          <ToolGraph row={row} selected={tool || focused} onSelect={inspect} highlight={highlight} />
         </div>
         <aside className="live-aside" aria-label="会话检查器">
           {tool ? (
@@ -209,7 +186,7 @@ function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent
                     ['执行单位', row.spent, limits.units],
                   ] as const
                 ).map(([label, value, max]) => (
-                  <div className="rt-meter" key={label}>
+                  <div className="rt-meter" key={label} data-limit={value >= max || undefined}>
                     <div>
                       {label}
                       <span className="spacer" />
@@ -232,6 +209,13 @@ function LiveCard({ row, trail, error }: { row: AgentSession; trail?: AuditEvent
           )}
         </aside>
       </div>
+      {error != null ? (
+        <ErrorNote error={error} />
+      ) : trail ? (
+        <ExecutionRegister id={row.id} trace={trail} session onInspect={light} />
+      ) : (
+        <div className="live-sync">正在同步最新事件</div>
+      )}
     </section>
   )
 }
@@ -361,13 +345,15 @@ function Workplace({
   const current = focus ?? initial ?? rows[0]?.id
   return (
     <>
-      {current ? <Monitor id={current} key={current} /> : <NoSessions />}
-      {rows.length > 0 && (
-        <div className="live-bottom">
-          <SessionList rows={rows} current={current} />
-          <Pending data={data} />
-        </div>
-      )}
+      <div className={rows.length ? 'order-station session-station' : 'session-start'}>
+        {current ? <Monitor id={current} key={current} /> : <NoSessions />}
+        {rows.length > 0 && (
+          <div className="latest-grid live-bottom">
+            <SessionList rows={rows} current={current} />
+            <Pending data={data} />
+          </div>
+        )}
+      </div>
       <p className="ops-scope">
         <Clock3 size={13} /> 仅统计业务会话，按提交时间归组。待处理包含全部时间。
         <a className="text-button" href="#operations/sandbox">

@@ -1,3 +1,4 @@
+import { RefundThreshold } from './design/RefundThreshold'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -173,7 +174,6 @@ export function Inspector({ run }: { run: Run }) {
             ? '任务已停止'
             : '正在执行'
   const threshold = limitsFor(pending?.evidence.policy ?? board.policy, run.intent.agent).auto
-  const projected = run.intent.amount_cents + (run.snapshot?.refunded_cents ?? 0)
   const description = needsReview
     ? run.decision?.rule === 'evidence.changed'
       ? '审批依据已变更，请重新核对。'
@@ -191,6 +191,10 @@ export function Inspector({ run }: { run: Run }) {
     <aside
       className={'inspector ' + (needsReview ? 'waiting' : success ? 'success' : issue ? 'issue' : 'working')}
     >
+      <div className="decision-source">
+        <span>执行判定</span>
+        <code title={run.intent.tool}>{run.intent.tool}</code>
+      </div>
       <div className="inspector-heading">
         <span
           className={'icon-tile ' + (needsReview ? 'amber' : success ? 'green' : issue ? 'red' : 'violet')}
@@ -207,20 +211,16 @@ export function Inspector({ run }: { run: Run }) {
             <strong>{money(run.intent.amount_cents)}</strong>
           </div>
         )}
-        {needsReview && pending && projected > threshold && (
-          <div className="threshold">
-            <div aria-hidden>
-              <i style={{ width: (threshold / projected) * 100 + '%' }} />
-            </div>
-            <small>
-              <span>自动额度 {money(threshold, true)}</span>
-              <span>超出 {money(projected - threshold, true)}</span>
-            </small>
-          </div>
+        {needsReview && pending && (
+          <RefundThreshold
+            limit={threshold}
+            requested={pending.evidence.intent.amount_cents}
+            prior={pending.evidence.snapshot.refunded_cents}
+          />
         )}
         <Fields
           rows={[
-            ['订单编号', <code>{run.intent.order_id}</code>],
+            ['订单编号', <code className="inspector-order">{run.intent.order_id}</code>],
             ['执行主体', agentLabel(run.intent.agent)],
             ...(run.simulation
               ? [

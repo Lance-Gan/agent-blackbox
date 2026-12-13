@@ -40,6 +40,13 @@ test('session overview follows committed events and joins the correct historical
   await page.goto(pinned)
   await expect(page.locator('.live-card')).toContainText('等待独立审批')
   await expect(page.locator('.live-rail a')).toHaveCount(4)
+  const register = page.locator('.live-card .event-register')
+  await register.getByRole('button', { name: '展开全部' }).click()
+  const observed = register.locator('.reg-event').filter({ hasText: 'runtime.observed' }).first()
+  await observed.focus()
+  await expect(page.locator('.rt-node[data-history]')).toHaveCount(1)
+  await register.getByRole('button', { name: '只看最近 4 条' }).click()
+  await expect(page.locator('.live-rail a')).toHaveCount(4)
   await expect(page.locator('.live-list .live-entry[aria-current]')).toHaveAttribute(
     'href',
     '#overview/sessions?focus=' + sid,

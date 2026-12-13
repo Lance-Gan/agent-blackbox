@@ -1,12 +1,10 @@
 import { useRef, useEffect } from 'react'
 import {
-  ArrowUpRight,
   Boxes,
   Bot,
   BookOpen,
   CircleHelp,
   ChartNoAxesCombined,
-  ChevronsUpDown,
   FlaskConical,
   GitFork,
   Inbox,
@@ -20,21 +18,22 @@ import {
 } from 'lucide-react'
 import type { Me } from '../types'
 import { Logo } from '../ui'
+import { Mark } from './Marks'
 import { roles } from '../format'
 
 export const navigation = [
-  { id: 'overview', name: '运行总览', icon: PanelsTopLeft, group: '运行监控' },
-  { id: 'runs', name: '运行记录', icon: Rows3, group: '运行监控' },
-  { id: 'operations', name: '运行洞察', icon: ChartNoAxesCombined, group: '运行监控' },
-  { id: 'agents', name: 'Agent 运行时', icon: Bot, group: '智能体' },
-  { id: 'tools', name: '工具中心', icon: Boxes, group: '智能体' },
-  { id: 'approvals', name: '审批中心', icon: Inbox, group: '安全治理' },
-  { id: 'policies', name: '安全策略', icon: ShieldHalf, group: '安全治理' },
-  { id: 'audit', name: '审计日志', icon: BookOpen, group: '安全治理' },
-  { id: 'time', name: 'Time Machine', icon: History, group: '测试与验证' },
-  { id: 'simulation', name: 'Simulation Lab', icon: GitFork, group: '测试与验证' },
-  { id: 'lab', name: '评估实验室', icon: FlaskConical, group: '测试与验证' },
-  { id: 'settings', name: '接入设置', icon: Settings, group: '系统管理' },
+  { id: 'overview', short: '总览', name: '运行总览', icon: PanelsTopLeft, group: '运行监控' },
+  { id: 'runs', short: '记录', name: '运行记录', icon: Rows3, group: '运行监控' },
+  { id: 'operations', short: '洞察', name: '运行洞察', icon: ChartNoAxesCombined, group: '运行监控' },
+  { id: 'agents', short: '运行时', name: 'Agent 运行时', icon: Bot, group: '智能体' },
+  { id: 'tools', short: '工具', name: '工具中心', icon: Boxes, group: '智能体' },
+  { id: 'approvals', short: '审批', name: '审批中心', icon: Inbox, group: '安全治理' },
+  { id: 'policies', short: '策略', name: '安全策略', icon: ShieldHalf, group: '安全治理' },
+  { id: 'audit', short: '审计', name: '审计日志', icon: BookOpen, group: '安全治理' },
+  { id: 'time', short: '回放', name: 'Time Machine', icon: History, group: '测试与验证' },
+  { id: 'simulation', short: '模拟', name: 'Simulation Lab', icon: GitFork, group: '测试与验证' },
+  { id: 'lab', short: '评估', name: '评估实验室', icon: FlaskConical, group: '测试与验证' },
+  { id: 'settings', short: '设置', name: '接入设置', icon: Settings, group: '系统管理' },
 ]
 
 export function Navigation({
@@ -75,40 +74,35 @@ export function Navigation({
           <X size={18} />
         </button>
       </div>
-      <button
-        className="workspace-switch"
-        aria-label={'当前工作区 ' + workspace + (me.mode === 'demo' ? ' 演示工作区' : ' 企业工作区')}
-        onClick={showWorkspace}
-      >
-        <span className="workspace-icon">
-          <Boxes size={18} />
+      <button className="mobile-workspace" onClick={showWorkspace}>
+        <span className="side-value" title={workspace}>
+          {workspace}
         </span>
-        <span className="workspace-title">
-          <span className="side-value" title={workspace}>
-            {workspace}
-          </span>
-          <small>{me.mode === 'demo' ? '演示工作区' : '企业工作区'}</small>
-        </span>
-        <ChevronsUpDown size={14} />
+        <small>{me.mode === 'demo' ? '演示工作区' : '企业工作区'}</small>
       </button>
       <nav ref={owner} aria-label="主导航">
         {navigation.map((item, i) => (
           <div key={item.id} className={item.id === 'settings' ? 'nav-item nav-admin' : 'nav-item'}>
             {navigation[i - 1]?.group !== item.group && <small className="nav-group">{item.group}</small>}
-            <a
-              href={'#' + item.id}
-              onClick={close}
-              className={current === item.id ? 'active' : ''}
-              aria-current={current === item.id ? 'page' : undefined}
-              aria-label={
-                item.name + (item.id === 'approvals' && pendingCount ? ' ' + pendingCount + ' 条待审批' : '')
-              }
-              title={item.name}
-            >
-              <item.icon size={17} />
-              <span>{item.name}</span>
-              {item.id === 'approvals' && pendingCount > 0 && <b>{pendingCount}</b>}
-            </a>
+            <div className="nav-link">
+              <a
+                href={'#' + item.id}
+                onClick={close}
+                className={current === item.id ? 'active' : ''}
+                aria-current={current === item.id ? 'page' : undefined}
+                aria-label={
+                  item.name +
+                  (item.name.includes(item.short) ? '' : ' · ' + item.short) +
+                  (item.id === 'approvals' && pendingCount ? ' ' + pendingCount + ' 条待审批' : '')
+                }
+                title={item.name}
+              >
+                <Mark id={item.id} />
+                <span className="dock-label">{item.short}</span>
+                <span className="long-label">{item.name}</span>
+              </a>
+              {item.id === 'approvals' && pendingCount > 0 && <b aria-hidden="true">{pendingCount}</b>}
+            </div>
           </div>
         ))}
       </nav>
@@ -116,7 +110,6 @@ export function Navigation({
         <button className="side-help" onClick={help} title="使用帮助" aria-label="使用帮助">
           <CircleHelp size={18} />
           <span>使用帮助</span>
-          <ArrowUpRight size={15} />
         </button>
         <div className="profile">
           <button

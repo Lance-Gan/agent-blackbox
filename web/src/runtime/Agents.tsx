@@ -329,6 +329,11 @@ function Overview() {
         </section>
       ) : (
         <div className="rt-profiles">
+          <div className="rt-profile-index" aria-hidden>
+            <span>Agent 与授权</span>
+            <span>可调用工具</span>
+            <span>执行上限</span>
+          </div>
           {profiles.slice(0, 3).map((p) => {
             const change = Object.keys(p.grant.action_pins ?? {})[0]
             const write = p.grant.max_reservation > 0
@@ -364,7 +369,14 @@ function Overview() {
                 </header>
                 <div className="grant-pills">
                   {p.grant.tools.map((tool) => (
-                    <a key={tool} href={'#tools/' + tool}>
+                    <a
+                      key={tool}
+                      href={'#tools/' + tool}
+                      title={tool}
+                      data-write={
+                        p.grant.action_pins?.[tool] || tool === 'inventory.reserve' ? true : undefined
+                      }
+                    >
                       {title(tool)}
                       <ArrowUpRight size={12} />
                     </a>

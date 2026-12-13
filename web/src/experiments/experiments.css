@@ -199,7 +199,7 @@
   text-align: center;
 }
 .ev-samples [aria-pressed='true'] > span {
-  color: #fff;
+  color: var(--on-primary);
   background: var(--primary);
 }
 .ev-samples [aria-pressed='true'] b,
@@ -886,8 +886,8 @@
   line-height: 1.68;
 }
 .ev-command {
-  background: #101d30;
-  color: #e5eaff;
+  background: #1b2222;
+  color: #edf4f2;
   border-radius: 9px;
   padding: 11px 12px 11px 16px;
   align-items: flex-start;
@@ -900,12 +900,12 @@
   white-space: pre-wrap;
 }
 .ev-command .icon-button {
-  color: #cdd3f5;
+  color: #c6d6d0;
   flex: none;
 }
 .ev-command .icon-button:hover {
   color: #fff;
-  background: #343e5c;
+  background: #374541;
 }
 .ev-proof-switch,
 .ev-proof-codes {

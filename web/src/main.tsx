@@ -18,6 +18,8 @@ import './runtime/plan.css'
 import './time/time.css'
 import './time/drill.css'
 import './experiments/experiments.css'
+import './monitoring/station.css'
+import './design/workspace.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

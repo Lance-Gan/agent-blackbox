@@ -251,13 +251,6 @@
     grid-template-columns: repeat(2, 1fr);
     gap: 20px;
   }
-  .model-legend {
-    order: 4;
-    width: 100%;
-  }
-  .model-legend i:first-child {
-    margin-left: 0;
-  }
   .btn.compact {
     font-size: 12px;
     padding: 0 8px;

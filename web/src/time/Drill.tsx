@@ -1,4 +1,5 @@
-import { BranchDiagram } from './Blueprint'
+import { BranchDiagram, PairRoutes } from './Blueprint'
+import { Identifier } from '../design/Identifier'
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -15,7 +16,6 @@ import {
   Loader2,
   OctagonAlert,
   Play,
-  Radio,
   RotateCcw,
   ShieldCheck,
   ShieldEllipsis,
@@ -70,23 +70,18 @@ const conditions: { icon: LucideIcon; title: string; note: string; expectation: 
     expectation: '在分支中注入失联，等租约到期后重新接管。按事件核对失联、恢复和最终结果。',
   },
 ]
-function Intro({
-  step,
-  children,
-  preview,
-  selected,
-}: {
-  step: number
-  children: ReactNode
-  preview?: boolean
-  selected?: number
-}) {
+
+function Intro({ step, children }: { step: number; children: ReactNode }) {
   return (
     <div className="drill">
       <div className="section-toolbar">
         <a className="text-button muted" href="#simulation">
           <ArrowLeft size={15} /> Simulation Lab
         </a>
+        <span className="drill-separator" aria-hidden>
+          /
+        </span>
+        <span>故障恢复演练</span>
         <span className="spacer" />
         {step > 0 && (
           <a href={drillHome} className="text-button">
@@ -95,28 +90,28 @@ function Intro({
           </a>
         )}
       </div>
-      <div className={'drill-cover' + (preview ? ' preview' : '')}>
+      <header className="drill-cover">
         <div>
-          <span>
-            <Radio size={15} /> 故障恢复演练 · 演示工作区
-          </span>
           <h2>从一次拦截到六条模拟分支</h2>
-          {preview && (
-            <p>
-              让 Agent 读取商品、报价和库存，在写入前拦截。用同一份记录对照本地 v1 和 v2，全程不扣减库存。
-            </p>
-          )}
-          {preview && <BranchDiagram selected={selected} />}
-          <ol>
-            {['采集事实', '创建分支', '验证结果'].map((s, i) => (
-              <li key={s} aria-current={step === i ? 'step' : undefined} className={i < step ? 'done' : ''}>
-                <span>{i < step ? <Check size={14} /> : i + 1}</span>
-                {s}
-              </li>
-            ))}
-          </ol>
+          <p>
+            {
+              [
+                '在库存写入前停止，保留三次读取。用同一份记录对照两个本地版本。',
+                '检查采集到的证据和预算。六个分支各自隔离，不扣减库存。',
+                '按相同条件核验结果与消耗。选择分支可以回看原始事件。',
+              ][step]
+            }
+          </p>
         </div>
-      </div>
+        <ol aria-label="演练进度">
+          {['采集事实', '创建分支', '验证结果'].map((s, i) => (
+            <li key={s} aria-current={step === i ? 'step' : undefined} className={i < step ? 'done' : ''}>
+              <span>{i < step ? <Check size={14} /> : '0' + (i + 1)}</span>
+              {s}
+            </li>
+          ))}
+        </ol>
+      </header>
       {children}
     </div>
   )
@@ -138,27 +133,32 @@ function CapturePath({ session }: { session?: AgentSession }) {
           : stop
             ? ready
               ? '已拦截 · 未写入'
-              : '超出步数限制'
+              : session
+                ? '未确认写入'
+                : '计划拦截'
             : live
               ? '正在执行'
-              : name
+              : session
+                ? '未读取'
+                : '待读取'
         return (
           <li key={name} className={result ? 'done' : live ? 'active' : stop ? 'limit' : ''}>
+            <span className="path-id">0{i + 1}</span>
             <div>
               <Icon size={18} />
               {result ? (
-                <CheckCircle2 size={15} />
+                <CheckCircle2 size={14} />
               ) : live ? (
-                <Loader2 className="spin" size={17} />
+                <Loader2 className="spin" size={14} />
               ) : stop ? (
-                <ShieldEllipsis size={17} />
-              ) : (
-                <small>0{i + 1}</small>
-              )}
+                <ShieldEllipsis size={14} />
+              ) : null}
             </div>
-            <b>{title(name)}</b>
+            <span className="path-tool">
+              <b>{title(name)}</b>
+              <Identifier name={name} />
+            </span>
             <small>{note}</small>
-            {i < 3 && <ChevronRight size={16} />}
           </li>
         )
       })}
@@ -169,7 +169,6 @@ function CapturePath({ session }: { session?: AgentSession }) {
 function Start() {
   const stock = useStock()
   const { board } = useWorkspace()
-  const [selected, select] = useState<number>()
   const [choice, pick] = useState('')
   const goods = stock.data?.filter((item) => item.available > 0) ?? []
   const sku = choice || goods[0]?.sku
@@ -203,87 +202,79 @@ function Start() {
   }
   const valid = !!sku && goods.some((item) => item.sku === sku)
   return (
-    <Intro step={0} preview selected={selected}>
-      <div className="drill-setup">
-        <section className="panel drill-panel">
-          <div className="drill-heading">
+    <Intro step={0}>
+      <PlanMap />
+      <section className="drill-controls">
+        {stock.error ? (
+          <ErrorNote error={stock.error} retry={() => void stock.refetch()} />
+        ) : !stock.data ? (
+          <Loading />
+        ) : !goods.length ? (
+          <Callout tone="warn">
+            演示账本中没有可用库存，未创建任务。可以从 <a href="#time?kind=session">Time Machine</a>{' '}
+            选择历史记录进行模拟。
+          </Callout>
+        ) : (
+          <div className="drill-launch">
+            <label>
+              采集商品
+              <select value={sku} onChange={(e) => pick(e.target.value)} disabled={busy}>
+                {!valid && <option value={sku}>库存有变化，请重新选择</option>}
+                {goods.map((item) => (
+                  <option key={item.sku} value={item.sku}>
+                    {item.sku} · {item.name} · 可用 {item.available}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div>
-              <h3>采集一次受限会话</h3>
-              <p>fulfillment · 本地 v1 · 最多 3 步、5 个执行单位</p>
+              <b>预留意图</b>
+              <span>1 件 · 华东 · 不送审</span>
             </div>
-            <span className="badge amber">
-              <ShieldCheck size={14} /> 第 4 步不可执行
-            </span>
+            <button
+              className="btn primary"
+              onClick={start}
+              disabled={!valid || busy || board.policy.suspended}
+            >
+              <Play size={15} />
+              开始采集
+            </button>
           </div>
-          <CapturePath />
-          {stock.error ? (
-            <ErrorNote error={stock.error} retry={() => void stock.refetch()} />
-          ) : !stock.data ? (
-            <Loading />
-          ) : !goods.length ? (
-            <Callout tone="warn">
-              演示账本中没有可用库存，未创建任务。可以从 <a href="#time?kind=session">Time Machine</a>{' '}
-              选择历史记录进行模拟。
-            </Callout>
-          ) : (
-            <div className="drill-launch">
-              <label>
-                采集商品
-                <select value={sku} onChange={(e) => pick(e.target.value)} disabled={busy}>
-                  {!valid && <option value={sku}>库存有变化，请重新选择</option>}
-                  {goods.map((item) => (
-                    <option key={item.sku} value={item.sku}>
-                      {item.sku} · {item.name} · 可用 {item.available}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div>
-                <b>预留意图</b>
-                <span>1 件 · 华东 · 不送审</span>
-              </div>
-              <button
-                className="btn primary"
-                onClick={start}
-                disabled={!valid || busy || board.policy.suspended}
-              >
-                <Play size={15} />
-                开始采集
-              </button>
-            </div>
-          )}
-          {error != null && <ErrorNote error={error} />}
-          <p className="drill-foot">
-            会生成 1 条业务会话和对应审计事件。达到步数上限是本次演练预期的安全拦截。
-          </p>
-        </section>
-        <Conditions selected={selected} select={select} />
-      </div>
+        )}
+        {error != null && <ErrorNote error={error} />}
+        <p className="drill-foot">
+          会生成 1 条业务会话和对应审计事件。达到步数上限是本次演练预期的安全拦截。
+        </p>
+      </section>
     </Intro>
   )
 }
 
-function Conditions({ selected, select }: { selected?: number; select?: (row?: number) => void }) {
+function PlanMap({ source }: { source?: AgentSession }) {
+  const [selected, select] = useState<number>()
   return (
-    <section className="panel drill-panel">
-      <div className="drill-heading">
+    <section className="drill-map" aria-label="采集与分支计划">
+      <div className="drill-heading source-heading">
+        <div>
+          <h3>{source ? '会话读取证据' : '采集一次受限会话'}</h3>
+          <p>
+            <code>fulfillment</code> · 本地 v1 · 最多 3 步、5 个执行单位
+          </p>
+        </div>
+      </div>
+      <CapturePath session={source} />
+      <BranchDiagram selected={selected} />
+      <div className="drill-heading pair-heading">
         <div>
           <h3>沙箱验证条件</h3>
-          <p>每组对照运行 v1 与 v2。每个分支限 4 步、10 个单位。</p>
+          <p>每个分支限 4 步、10 个单位。展开查看验证依据。</p>
         </div>
+        <span className="map-legend">
+          <i /> 计划分支
+        </span>
       </div>
       <div className="drill-conditions">
         {conditions.map(({ icon: Icon, title, note, expectation }, i) => {
-          const labels = (
-            <>
-              <Icon size={18} />
-              <span>
-                <b>{title}</b>
-                <small>{note}</small>
-              </span>
-            </>
-          )
-          if (!select) return <div key={title}>{labels}</div>
           const open = selected === i
           return (
             <section key={title}>
@@ -293,13 +284,19 @@ function Conditions({ selected, select }: { selected?: number; select?: (row?: n
                 aria-controls={'case-' + i}
                 onClick={() => select(open ? undefined : i)}
               >
-                <span className="case-number">0{i + 1}</span>
-                {labels}
+                <span className="case-symbol">
+                  <Icon size={19} />
+                </span>
+                <span className="case-description">
+                  <b>{title}</b>
+                  <small hidden={open}>{note}</small>
+                  <span hidden={!open} id={'case-' + i}>
+                    {expectation}
+                  </span>
+                </span>
+                <PairRoutes />
                 <ChevronDown size={15} />
               </button>
-              <p hidden={!open} id={'case-' + i}>
-                {expectation}
-              </p>
             </section>
           )
         })}
@@ -308,10 +305,10 @@ function Conditions({ selected, select }: { selected?: number; select?: (row?: n
   )
 }
 
-function Snapshot({ source, point }: { source: AgentSession; point?: AuditEvent }) {
+function Snapshot({ source, point, plan }: { source: AgentSession; point?: AuditEvent; plan?: boolean }) {
   const busy = activeSession(source.status)
   return (
-    <section className="panel drill-panel">
+    <section className="drill-panel">
       <div className="drill-heading">
         <div>
           <h3>
@@ -330,7 +327,7 @@ function Snapshot({ source, point }: { source: AgentSession; point?: AuditEvent 
           </a>
         )}
       </div>
-      <CapturePath session={source} />
+      {plan ? <PlanMap source={source} /> : <CapturePath session={source} />}
       {busy ? (
         <p className="drill-foot" role="status">
           等待执行器写入下一条事件，离开页面后仍可用当前链接继续查看。
@@ -381,8 +378,7 @@ function Prepare({ source, point }: { source: AgentSession; point: AuditEvent })
   }
   return (
     <>
-      <Conditions />
-      <section className="panel drill-panel">
+      <section className="drill-panel">
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -492,18 +488,31 @@ function Evidence({ score }: { score: RuntimeScore }) {
 
 function ScoreLine({ score }: { score: RuntimeScore }) {
   return (
-    <a href={atUrl('session', score.id, score.event)} className="drill-score">
+    <a
+      href={atUrl('session', score.id, score.event)}
+      className="drill-score"
+      title={'回放 ' + score.model + ' · ' + shortId(score.id)}
+    >
+      <span className="sr-only">{score.model} · </span>
       <code>{score.model.slice(-2)}</code>
       <span>
         {score.passed === null ? (
           <SessionBadge status={score.status} />
         ) : score.passed ? (
-          <span className="badge green">通过</span>
+          <span className="drill-status passed">
+            <Check size={14} />
+            通过
+          </span>
         ) : (
-          <span className="badge red">未通过</span>
+          <span className="drill-status failed">
+            <OctagonAlert size={14} />
+            未通过
+          </span>
         )}
       </span>
-      <b>{score.spent} 单位</b>
+      <b>
+        {score.spent} <small>单位</small>
+      </b>
       <ArrowUpRight size={13} />
     </a>
   )
@@ -513,7 +522,7 @@ function Consumption({ gate, budget }: { gate: RuntimeGate; budget: number }) {
   const scale = Math.max(gate.baseline.total_units, gate.candidate.total_units, budget, 1)
   const balance = budget - gate.candidate.total_units
   return (
-    <div className="drill-units">
+    <div className="drill-units" aria-label="累计执行单位对照">
       {[gate.baseline, gate.candidate].map(({ total_units: spent }, i) => (
         <div key={i}>
           <span>{i === 0 ? '基线 v1' : '候选 v2'}</span>
@@ -555,7 +564,7 @@ function Results({ id, point, source }: { id: string; point: AuditEvent; source:
   const gate = row.gate
   return (
     <>
-      <section className="panel drill-panel">
+      <section className="drill-panel">
         <div className="drill-heading">
           <div>
             <h3>
@@ -573,53 +582,73 @@ function Results({ id, point, source }: { id: string; point: AuditEvent; source:
             评估报告 <ArrowUpRight size={14} />
           </a>
         </div>
-        {gate && row.spec.max_candidate_units != null && (
-          <Consumption gate={gate} budget={row.spec.max_candidate_units} />
-        )}
+        <div className="drill-assessment">
+          {' '}
+          {gate ? (
+            <div role="status" className={'drill-verdict ' + (gate.passed ? 'pass' : 'fail')}>
+              {gate.passed ? <CheckCircle2 size={21} /> : <OctagonAlert size={21} />}
+              <div>
+                <b>{gate.passed ? '候选达到演练门槛' : '候选未达到演练门槛'}</b>
+                <p>
+                  v1 通过 {gate.baseline.passed} / 3　v2 通过 {gate.candidate.passed} / 3 · 改进{' '}
+                  {gate.improvements} 项 · 退步 {gate.regressions} 项
+                </p>
+                {!gate.passed && <p>{gate.reasons.map(why).join('、')}</p>}
+              </div>
+              <a className="btn compact" href={route(source.id)}>
+                调整预算
+              </a>
+            </div>
+          ) : (
+            <div className="drill-wait" role="status">
+              <Loader2 className="spin" size={16} /> 正在执行隔离分支，全部结束后判定。
+            </div>
+          )}
+          {gate && row.spec.max_candidate_units != null && (
+            <Consumption gate={gate} budget={row.spec.max_candidate_units} />
+          )}
+        </div>
+
         <div className="drill-comparison">
+          <div className="comparison-ruler">
+            <span>验证条件</span>
+            <span>基线 · local-v1</span>
+            <span>候选 · local-v2</span>
+            <span>消耗变化</span>
+            <span />
+          </div>
           {row.results.map(({ baseline, candidate, label }, i) => {
             const Icon = conditions[i].icon
             return (
               <section key={label}>
                 <div>
-                  <Icon size={16} />
-                  <b>{label}</b>
-                  <a
-                    href={compareUrl([baseline.id, candidate.id])}
-                    aria-label={'对比' + label}
-                    className="text-button"
-                  >
-                    对比
-                    <ChevronRight size={13} />
-                  </a>
+                  <Icon size={17} />
+                  <span>
+                    <b>{label}</b>
+                    <small>{conditions[i].note}</small>
+                  </span>
                 </div>
-                <small>{conditions[i].note}</small>
                 <ScoreLine score={baseline} />
                 <ScoreLine score={candidate} />
+                <span className="score-delta">
+                  <span>消耗变化</span>
+                  {baseline.passed === null || candidate.passed === null
+                    ? '—'
+                    : (candidate.spent > baseline.spent ? '+' : '') +
+                      (candidate.spent - baseline.spent) +
+                      ' 单位'}
+                </span>
+                <a
+                  href={compareUrl([baseline.id, candidate.id])}
+                  aria-label={'对比' + label}
+                  className="text-button"
+                >
+                  对比 <ChevronRight size={13} />
+                </a>
               </section>
             )
           })}
         </div>
-        {gate ? (
-          <div role="status" className={'drill-verdict ' + (gate.passed ? 'pass' : 'fail')}>
-            {gate.passed ? <CheckCircle2 size={21} /> : <OctagonAlert size={21} />}
-            <div>
-              <b>{gate.passed ? '候选达到演练门槛' : '候选未达到演练门槛'}</b>
-              <p>
-                v1 通过 {gate.baseline.passed} / 3　v2 通过 {gate.candidate.passed} / 3 · 改进{' '}
-                {gate.improvements} 项 · 退步 {gate.regressions} 项
-              </p>
-              {!gate.passed && <p>{gate.reasons.map(why).join('、')}</p>}
-            </div>
-            <a className="btn compact" href={route(source.id)}>
-              调整预算
-            </a>
-          </div>
-        ) : (
-          <div className="drill-wait" role="status">
-            <Loader2 className="spin" size={16} /> 正在执行隔离分支，全部结束后判定。
-          </div>
-        )}
         <Evidence score={row.results[2].candidate} />
         {gate && row.results[0].candidate.proposed.length > 0 && (
           <div className="drill-heading drill-follow">
@@ -664,7 +693,7 @@ function Recorded({ id, trial }: { id: string; trial?: string }) {
   const stage = ready ? (trial ? 2 : 1) : 0
   return (
     <Intro step={stage}>
-      {!(point && trial) && <Snapshot source={source} point={point} />}
+      {!(point && trial) && <Snapshot source={source} point={point} plan={!!point && !trial} />}
       {ready &&
         (events.error ? (
           <ErrorNote error={events.error} retry={() => void events.refetch()} />

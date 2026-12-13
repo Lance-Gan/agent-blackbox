@@ -17,7 +17,7 @@ import {
   TimerReset,
   X,
 } from 'lucide-react'
-import { useApi } from './api'
+import { ApiError, useApi } from './api'
 import { agentLabel, clock, duration, explain, statuses, timeLabel, tones } from './format'
 import { Empty, ErrorNote, Loading, StatusPill, useWorkspace } from './ui'
 import type { Counts, Operations, OpsWindow, Period, Status } from './types'
@@ -391,12 +391,18 @@ export function OperationsPage({ scope }: { scope?: string }) {
   )
 }
 
+// Only same-scope, read-only statistics may remain visible during a
+// temporary outage. Authentication, permission and input errors clear the view.
+function temporary(error: unknown) {
+  return error instanceof ApiError ? error.status === 429 || error.status >= 500 : error instanceof TypeError
+}
 function OrderView({ window }: { window: OpsWindow }) {
-  const { data, error, refetch } = useOperations(window)
-  if (error) return <ErrorNote error={error} retry={() => void refetch()} />
+  const { data, error, refetch, dataUpdatedAt } = useOperations(window)
+  if (error && (!data || !temporary(error))) return <ErrorNote error={error} retry={() => void refetch()} />
   if (!data) return <Loading />
   return (
     <>
+      {error && <ErrorNote error={error} retry={() => void refetch()} previous={dataUpdatedAt} />}
       <section className="ops-measures panel">
         <a href={records(data)}>
           <small>
@@ -479,17 +485,18 @@ function OrderView({ window }: { window: OpsWindow }) {
 
 function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean }) {
   const { board } = useWorkspace()
-  const { data, error, refetch } = useApi<SessionOperations>(
+  const { data, error, refetch, dataUpdatedAt } = useApi<SessionOperations>(
     '/v1/runtime/operations?window=' + window + '&sandbox=' + sandbox,
     true,
     15000,
   )
-  if (error) return <ErrorNote error={error} retry={() => void refetch()} />
+  if (error && (!data || !temporary(error))) return <ErrorNote error={error} retry={() => void refetch()} />
   if (!data) return <Loading />
   const records = (fields?: Record<string, string>) => cohort(sandbox, data, fields)
   const filter = (status: SessionStatus) => cohort(sandbox, undefined, { status })
   return (
     <>
+      {error && <ErrorNote error={error} retry={() => void refetch()} previous={dataUpdatedAt} />}
       <section className="ops-measures panel session-measures" aria-label="会话统计">
         <a href={records()}>
           <small>

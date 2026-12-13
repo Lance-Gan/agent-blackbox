@@ -16,7 +16,7 @@ import {
 import { canSubmit } from '../format'
 import { Callout, CopyButton, Empty, ErrorNote, Json, Loading, exportJson, useWorkspace } from '../ui'
 import { Profiles } from './Profiles'
-import { Bindings } from './Bindings'
+import { Bindings, ToolLabel } from './Bindings'
 import { fields, graph, symbol, title, tone, useCatalog, useStock } from './model'
 import type { CatalogItem, Port, RuntimeCatalog } from '../../../sdk/typescript/src/runtime'
 
@@ -41,6 +41,7 @@ function ContractPanel({
   const { launch, me } = useWorkspace()
   const { manifest } = item
   const Icon = symbol(manifest.name)
+  const alias = title(manifest.name) !== manifest.name
   const grants = catalog.profiles.filter(
     (p) =>
       p.grant.enabled &&
@@ -57,12 +58,13 @@ function ContractPanel({
         <span className={'icon-tile ' + tone(manifest.name)}>
           <Icon size={25} />
         </span>
-        <div>
+        <div className={alias ? undefined : 'tool-key'}>
           <h2>
-            {title(manifest.name)} <span className="badge gray">v{manifest.version}</span>
+            <ToolLabel name={manifest.name} />
+            {alias && <span className="badge gray">v{manifest.version}</span>}
           </h2>
           <span className="copy-label">
-            <code>{manifest.name}</code>
+            {alias ? <code>{manifest.name}</code> : <span className="badge gray">v{manifest.version}</span>}
             <CopyButton value={manifest.name} label="复制工具名称" />
           </span>
         </div>
@@ -225,8 +227,10 @@ function ToolList({ catalog, id }: { catalog: RuntimeCatalog; id?: string }) {
                   <Icon size={19} />
                 </span>
                 <div>
-                  <b>{title(m.name)}</b>
-                  <code>{m.name}</code>
+                  <b>
+                    <ToolLabel name={m.name} />
+                  </b>
+                  {title(m.name) !== m.name && <code>{m.name}</code>}
                 </div>
                 <span className="spacer" />
                 {m.effect === 'write' && <span className="badge amber">写入</span>}

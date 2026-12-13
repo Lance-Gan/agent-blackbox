@@ -1,369 +1,283 @@
+/* Scope is a toolbar, not a set of panels. Current work is independent of the date filter. */
+.content[data-view='overview'] {
+  padding: 0;
+  gap: 0;
+  max-width: 1950px;
+  background: var(--surface);
+  min-height: calc(100dvh - var(--bar));
+}
 .overview-choose,
 .overview-choose nav,
 .overview-choose nav a,
+.summary-grid,
 .summary-cell,
-.summary-label,
 .summary-value,
-.summary-ratio {
+.summary-label {
   display: flex;
   align-items: center;
 }
 .overview-choose {
-  gap: 9px;
-  margin-top: -3px;
-  min-width: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+  gap: 18px;
+  flex-wrap: wrap;
+  min-height: 49px;
 }
 .overview-choose nav {
-  gap: 23px;
+  align-self: stretch;
+  gap: 19px;
 }
 .overview-choose nav a {
-  gap: 7px;
-  height: 36px;
   position: relative;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 550;
+  gap: 7px;
+  font-size: 13px;
   white-space: nowrap;
-  padding-inline: 2px;
+  font-weight: 520;
+  min-height: 46px;
+  color: var(--muted);
 }
 .overview-choose nav a[aria-current] {
+  font-weight: 620;
   color: var(--ink);
-  font-weight: 645;
-}
-.overview-choose nav a[aria-current] svg {
-  color: var(--accent);
 }
 .overview-choose nav a[aria-current]::after {
   content: '';
   position: absolute;
-  inset: auto 0 -3px;
+  bottom: -1px;
+  left: 0;
+  right: 0;
   height: 2px;
-  background: var(--series-blue);
-  border-radius: 3px;
+  background: var(--ink);
 }
 .overview-choose nav a:hover {
   color: var(--accent);
 }
-.period-choice {
-  display: inline-flex;
+.overview-choose .period-choice {
+  border: 0;
+  background: none;
+  gap: 6px;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  padding: 0 0 0 18px;
+  height: 23px;
+  display: flex;
   align-items: center;
-  gap: 7px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  font-size: 12.5px;
-  font-weight: 510;
-  padding-inline: 11px;
-  height: 32px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-}
-.period-choice svg {
   color: var(--muted);
+  font-size: 12px;
 }
-.overview-choose .experiment-link {
-  color: var(--accent);
-  border-color: var(--accent-line);
-}
-.overview-choose .experiment-link:hover {
-  background: var(--accent-soft);
+.overview-choose .period-choice:hover {
+  color: var(--ink);
+  background: none;
 }
 .summary-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: clamp(10px, 1vw, 18px);
-  font-variant-numeric: tabular-nums;
+  flex: 1;
+  justify-content: flex-end;
+  gap: clamp(10px, 1.4vw, 28px);
+  white-space: nowrap;
 }
 .summary-cell {
-  --metric: var(--accent);
-  --wash: var(--accent-soft);
-  flex-direction: column;
-  align-items: stretch;
-  min-width: 0;
   gap: 8px;
-  padding: 14px 17px 15px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.summary-cell:hover {
-  background: var(--subtle);
-  border-color: var(--strong-line);
-  box-shadow: var(--raised);
-}
-.summary-cell.completed {
-  --metric: var(--green);
-  --wash: var(--green-soft);
-}
-.summary-cell.restricted {
-  --metric: var(--red);
-  --wash: var(--red-soft);
-}
-.summary-cell.session {
-  --metric: var(--purple);
-  --wash: var(--purple-soft);
-}
-.summary-cell.pending {
-  --metric: var(--amber);
-  --wash: var(--amber-soft);
+  min-height: 32px;
+  position: relative;
 }
 .summary-label {
-  gap: 8px;
-  color: var(--text);
-  font-weight: 535;
-  font-size: 13px;
-  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+  gap: 4px;
 }
 .summary-label small {
   font-size: 11px;
-  color: var(--muted);
-  font-weight: 420;
 }
-.metric-symbol {
-  display: grid;
-  place-items: center;
-  width: 25px;
-  height: 25px;
-  border-radius: 7px;
-  background: var(--wash);
-  color: var(--metric);
-}
-.metric-symbol svg {
-  stroke-width: 2;
-}
-.summary-label > svg {
-  margin-left: auto;
-  color: var(--faint);
-}
-.summary-cell:hover .summary-label > svg {
-  color: var(--metric);
+.summary-cell:hover .summary-label {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .summary-value {
-  container-type: inline-size;
-  justify-content: space-between;
-  min-height: 31px;
-  gap: 6px;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
 }
 .summary-value strong {
-  font-size: 28px;
-  line-height: 1.1;
-  letter-spacing: -1.1px;
-  font-weight: 625;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 610;
+  letter-spacing: -0.03em;
 }
-.summary-ratio,
-.summary-bars {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.summary-cell.pending strong {
+  color: var(--signal-text);
 }
 .summary-ratio {
+  font: 11px var(--mono);
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 490;
-}
-.summary-ratio svg {
-  width: 25px;
-  height: 25px;
-  fill: none;
-  stroke-width: 3.25;
-  stroke: var(--hair);
-}
-.summary-ratio circle + circle {
-  stroke: var(--metric);
 }
 .summary-bars {
-  align-items: flex-end;
-  gap: 1.5px;
-  width: 54%;
-  max-width: 119px;
-  height: 27px;
+  display: flex;
+  align-items: end;
+  gap: 1px;
+  height: 16px;
 }
 .summary-bars i {
-  flex: 1;
+  width: 2px;
+  min-height: 1px;
   background: var(--line);
-  border-radius: 1px;
 }
 .summary-bars .filled {
-  background: var(--metric);
+  background: var(--muted);
 }
-.summary-cell.volume .filled {
-  background: var(--series-blue);
+.summary-grid .session .summary-bars {
+  display: none;
 }
-.summary-cell.session .filled {
-  background: var(--series-violet);
+.overview-choose .experiment-link.btn {
+  background: none;
+  border: none;
+  border-radius: 0;
+  border-left: 1px solid var(--border);
+  color: var(--text);
+  box-shadow: none;
+  height: 23px;
+  padding: 0 0 0 18px;
+  font-size: 12px;
 }
-@container (max-width:142px) {
-  .summary-ratio svg {
+.overview-choose .experiment-link.btn:hover {
+  color: var(--accent);
+}
+.overview-choose .experiment-link svg:first-child {
+  display: none;
+}
+.overview-choose > .alert {
+  flex-basis: 100%;
+  margin-bottom: 8px;
+}
+@media (max-width: 1390px) {
+  .summary-ratio {
     display: none;
   }
-  .summary-value strong {
-    font-size: 24px;
-  }
-  .summary-bars {
-    width: 48%;
-    gap: 1px;
-  }
-}
-@media (max-width: 1140px) {
   .summary-grid {
-    gap: 9px;
-  }
-  .summary-cell {
-    gap: 6px;
-    padding: 12px;
-  }
-  .summary-label {
-    gap: 6px;
-  }
-  .summary-label > svg {
-    display: none;
-  }
-}
-@media (max-width: 1000px) {
-  .summary-cell {
-    padding: 10px;
-  }
-  .summary-label {
-    font-size: 12px;
-  }
-  .summary-label small {
-    font-size: 10px;
-  }
-  .summary-value strong {
-    font-size: 22px;
-  }
-}
-@media (max-width: 760px) {
-  .summary-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 7px;
-  }
-  .summary-cell {
-    grid-column: span 2;
-    gap: 3px;
-    padding: 9px 11px;
-  }
-  .summary-cell:nth-child(n + 4) {
-    grid-column: span 3;
-  }
-  .summary-label {
-    gap: 6px;
-  }
-  .summary-value {
-    min-height: 25px;
-  }
-  .summary-value strong {
-    font-size: 20px;
-    letter-spacing: -0.55px;
-  }
-  .overview-choose nav {
     gap: 15px;
   }
-  .overview-choose nav a {
+  .summary-cell {
     gap: 6px;
-    font-size: 13px;
-    height: 32px;
-  }
-  .overview-choose .experiment-link svg:last-child {
-    display: none;
-  }
-  .summary-bars {
-    height: 21px;
-  }
-  .summary-bars i {
-    max-height: 100%;
-  }
-  .summary-ratio {
-    font-size: 11px;
   }
 }
-@media (max-width: 540px) {
-  .metric-symbol {
-    width: auto;
-    height: auto;
-    background: none;
+@media (max-width: 1260px) {
+  .summary-bars {
+    display: none;
   }
-  .summary-grid {
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface);
-    box-shadow: var(--shadow);
-    gap: 0;
-    overflow: hidden;
-  }
-  .summary-cell {
-    border: none;
-    border-radius: 0;
-    position: relative;
-    background: transparent;
-    box-shadow: none;
-    padding: 9px 12px;
-    gap: 4px;
-  }
-  .summary-cell:focus-visible {
-    outline-offset: -3px;
-  }
-  .summary-cell:nth-child(n + 4) {
-    border-top: 1px solid var(--hair);
-  }
-  .summary-cell:nth-child(2),
-  .summary-cell:nth-child(3),
-  .summary-cell:nth-child(5) {
-    border-left: 1px solid var(--hair);
-  }
-  .summary-value {
-    min-height: 21px;
-  }
-  .summary-ratio {
-    font-size: 10.5px;
-  }
-  .summary-label {
-    gap: 5px;
-  }
-  .metric-symbol svg {
-    width: 14px;
-  }
-  .summary-cell:first-child .summary-bars {
+  .summary-label small {
     display: none;
   }
   .overview-choose {
-    gap: 6px;
+    gap: 13px;
+    padding: 0 16px;
+  }
+}
+@media (max-width: 1090px) {
+  .overview-choose {
+    row-gap: 0;
+    justify-content: flex-start;
+  }
+  .overview-choose nav {
+    margin-right: auto;
+  }
+  .overview-choose .period-choice {
+    border: 0;
+    padding: 0;
+  }
+  .summary-grid {
+    order: 3;
+    flex-basis: 100%;
+    border-top: 1px solid var(--hair);
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 36px;
+  }
+  .summary-bars,
+  .summary-label small {
+    display: flex;
+  }
+  .summary-ratio {
+    display: inline;
+  }
+}
+@media (max-width: 760px) {
+  .overview-choose {
+    padding: 0 14px;
+    column-gap: 10px;
+  }
+  .overview-choose nav {
+    gap: 14px;
   }
   .overview-choose nav a {
     gap: 5px;
     font-size: 12.5px;
+    min-height: 43px;
   }
-  .overview-choose .period-choice {
-    font-size: 12px;
-    padding-inline: 8px;
-    gap: 4px;
-    height: 30px;
-  }
-  .overview-choose .period-choice svg:first-child,
-  .overview-choose .experiment-link > span {
-    display: none;
-  }
-  .overview-choose .experiment-link {
-    height: 30px;
-    width: 30px;
-    padding: 0;
-  }
-}
-@media (max-width: 385px) {
-  .overview-choose nav a svg,
-  .summary-ratio {
-    display: none;
-  }
-  .overview-choose nav {
-    gap: 12px;
+  .summary-grid {
+    gap: 8px;
+    min-height: 38px;
   }
   .summary-cell {
-    padding: 8px 9px;
+    gap: 5px;
+  }
+  .summary-ratio,
+  .summary-bars,
+  .summary-label small {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .overview-choose {
+    column-gap: 8px;
+    padding: 0 12px;
+  }
+  .overview-choose .experiment-link.btn {
+    gap: 0;
+    padding: 0 0 0 9px;
+  }
+  .overview-choose .period-choice {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .overview-choose nav a > svg,
+  .overview-choose .experiment-link.btn svg:last-child,
+  .overview-choose .period-choice svg:first-child {
+    display: none;
+  }
+  .summary-grid {
+    padding: 7px 0;
+  }
+  .summary-cell {
+    flex-direction: column;
+    align-items: start;
+    gap: 1px;
   }
   .summary-label {
-    font-size: 11.5px;
+    font-size: 10.5px;
+  }
+  .summary-value strong {
+    font-size: 15px;
+  }
+}
+@media (max-width: 380px) {
+  .overview-choose {
+    padding-inline: 9px;
+    column-gap: 5px;
+  }
+  .overview-choose nav {
+    gap: 9px;
+  }
+  .overview-choose nav a {
+    font-size: 12px;
+  }
+  .overview-choose .experiment-link.btn {
+    padding-left: 6px;
+    font-size: 11px;
+  }
+  .summary-grid {
+    gap: 5px;
+  }
+  .summary-label {
+    font-size: 10px;
   }
 }

@@ -1,6 +1,7 @@
-import { ArrowRight, ArrowUpRight, Workflow } from 'lucide-react'
+import { ArrowUpRight, Workflow } from 'lucide-react'
 import type { Manifest } from '../../../sdk/typescript/src/runtime'
 import { symbol, title } from './model'
+import { Identifier } from '../design/Identifier'
 import './bindings.css'
 
 type Connections = Map<string, string[]>
@@ -8,6 +9,27 @@ function append(target: Connections, name: string, field: string) {
   const fields = target.get(name) ?? []
   fields.push(field)
   target.set(name, fields)
+}
+
+function Flow({ connected }: { connected: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={connected ? '' : 'no-edge'}
+      width="28"
+      height="16"
+      viewBox="0 0 28 16"
+      fill="none"
+      stroke="currentColor"
+    >
+      <path d="M0 8h28m-17-5 5 5-5 5" />
+    </svg>
+  )
+}
+
+export function ToolLabel({ name }: { name: string }) {
+  const alias = title(name)
+  return alias === name ? <Identifier name={name} /> : alias
 }
 
 function Neighbors({ links, empty, follow }: { links: Connections; empty: string; follow: () => void }) {
@@ -20,7 +42,7 @@ function Neighbors({ links, empty, follow }: { links: Connections; empty: string
           <a href={'#tools/' + name} key={name} onClick={follow}>
             <span>
               <Icon size={15} />
-              {title(name)}
+              <ToolLabel name={name} />
               <ArrowUpRight size={13} />
             </span>
             <code>{fields.join(' · ')}</code>
@@ -53,17 +75,17 @@ export function Bindings({ tool, tools, follow }: { tool: Manifest; tools: Manif
       </header>
       <div className="binding-map">
         <Neighbors links={sources} empty="无上游工具" follow={follow} />
-        <ArrowRight className={sources.size ? '' : 'no-edge'} size={16} />
+        <Flow connected={sources.size > 0} />
         <div className="binding-self">
           <span>
             <Icon size={16} />
-            {title(tool.name)}
+            <ToolLabel name={tool.name} />
           </span>
           <small>
             {Object.keys(tool.inputs).length} 个输入 · {Object.keys(tool.outputs).length} 个输出
           </small>
         </div>
-        <ArrowRight className={consumers.size ? '' : 'no-edge'} size={16} />
+        <Flow connected={consumers.size > 0} />
         <Neighbors links={consumers} empty="无下游工具" follow={follow} />
       </div>
     </section>

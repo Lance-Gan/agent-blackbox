@@ -13,7 +13,7 @@ async function open(page: Page) {
 test('live graph, independent review, reload, timeline and fault replay', async ({ page }) => {
   const errors = await open(page)
   const original = await page.locator('.run-picker select').inputValue()
-  const order = await page.locator('.inspector code').innerText()
+  const order = await page.locator('.inspector .inspector-order').innerText()
   await page.reload()
   await expect(page.locator('.run-picker select')).toHaveValue(original)
   await page.getByRole('button', { name: /支付记录.*已完成/ }).click()
@@ -71,6 +71,25 @@ test('time travel pins a different order balance before and after a new review',
   const events = await (await page.request.get('/v1/events?run_id=' + source)).json()
   const earlier = events.find((event: { kind: string }) => event.kind === 'order.read')
   const changed = events.find((event: { kind: string }) => event.kind === 'evidence.changed')
+  // Both applications belong to the same run. Each evidence view must end at its own request.
+  const requests = events.filter((e: { kind: string }) => e.kind === 'approval.requested')
+  expect(requests).toHaveLength(2)
+  await page.goto('/#approvals')
+  const queue = page.locator('.approval-queue')
+  await queue.getByRole('button', { name: '全部', exact: true }).click()
+  const applications = queue.locator('.approval-card').filter({ hasText: first.intent.order_id })
+  await expect(applications).toHaveCount(2)
+  for (const [status, point, amount] of [
+    ['已失效', requests[0], '¥8,500'],
+    ['待审批', requests[1], '¥8,376.55'],
+  ] as const) {
+    await applications.filter({ hasText: status }).locator('.approval-summary').click()
+    await expect(queue.locator('.evidence-balance')).toContainText(amount)
+    await expect(queue.locator('.reg-event').last()).toHaveAttribute(
+      'href',
+      '#time/order/' + source + '?at=' + point.sequence + '&hash=' + point.hash,
+    )
+  }
   const modal = page.getByRole('dialog')
   const replay = page.getByRole('button', { name: '沙箱复测' })
   const label = page.getByRole('button', { name: '制作用例' })
@@ -497,7 +516,7 @@ test('turn an approved-size operation into a labelled case, merge v2 and evaluat
 }) => {
   const errors = await open(page)
   const id = await page.locator('.run-picker select').inputValue()
-  const businessOrder = await page.locator('.inspector code').innerText()
+  const businessOrder = await page.locator('.inspector .inspector-order').innerText()
   const modal = page.getByRole('dialog')
   const versions = page.getByRole('button', { name: '版本库', exact: true })
   const label = async (title: string) => {

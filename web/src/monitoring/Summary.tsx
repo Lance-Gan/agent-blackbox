@@ -1,18 +1,11 @@
 import {
   Activity,
   ArrowRight,
-  ArrowUpRight,
   Bot,
-  CheckCircle2,
   CalendarDays,
   ChevronDown,
   ClipboardList,
-  Cpu,
   FlaskConical,
-  Inbox,
-  ShieldX,
-  Zap,
-  type LucideIcon,
 } from 'lucide-react'
 import { useApi } from '../api'
 import { ErrorNote, useWorkspace } from '../ui'
@@ -31,7 +24,7 @@ function Bars({ series }: { series: Traffic }) {
   return (
     <span className="summary-bars" aria-hidden>
       {amounts.map((v, i) => (
-        <i key={i} style={{ height: v ? Math.max(3, (v / max) * 28) : 2 }} className={v ? 'filled' : ''} />
+        <i key={i} style={{ height: v ? Math.max(4, (v / max) * 16) : 2 }} className={v ? 'filled' : ''} />
       ))}
     </span>
   )
@@ -47,17 +40,6 @@ function Share({ count, all }: { count: number; all: number }) {
         : ratio.toLocaleString('zh-CN', { style: 'percent', maximumFractionDigits: 1 })
   return (
     <span className="summary-ratio" title="占同一时段提交总数的比例">
-      <svg viewBox="0 0 24 24" aria-hidden>
-        <circle cx="12" cy="12" r="9.5" />
-        <circle
-          cx="12"
-          cy="12"
-          r="9.5"
-          pathLength={100}
-          strokeDasharray={ratio * 100 + ' 100'}
-          transform="rotate(-90 12 12)"
-        />
-      </svg>
       <span>
         <span className="sr-only">占提交总数 </span>
         {value}
@@ -67,7 +49,6 @@ function Share({ count, all }: { count: number; all: number }) {
 }
 
 type MetricProps = {
-  icon: LucideIcon
   title: string
   tone: 'volume' | 'completed' | 'restricted' | 'session' | 'pending'
   count?: number
@@ -77,16 +58,12 @@ type MetricProps = {
   current?: boolean
 }
 
-function Metric({ icon: Icon, title, tone, count, href, series, all, current }: MetricProps) {
+function Metric({ title, tone, count, href, series, all, current }: MetricProps) {
   return (
     <a href={href} className={'summary-cell ' + tone}>
       <span className="summary-label">
-        <span className="metric-symbol">
-          <Icon size={15} />
-        </span>
         {title}
         {current && <small>当前</small>}
-        <ArrowUpRight size={13} />
       </span>
       <span className="summary-value">
         <strong>{count?.toLocaleString('zh-CN') ?? '—'}</strong>
@@ -119,15 +96,13 @@ function ActivitySummary({ sessions, period }: { sessions: boolean; period: OpsW
       >
         <Metric
           tone="volume"
-          icon={Activity}
-          title={sessions ? '业务会话' : '订单任务'}
+          title={sessions ? '业务会话' : '业务订单'}
           href={sessions ? destination() : insights}
           series={data}
           count={all}
         />
         <Metric
           tone="completed"
-          icon={CheckCircle2}
           title="执行成功"
           href={destination('succeeded')}
           count={data ? (data.counts.succeeded ?? 0) : undefined}
@@ -135,18 +110,16 @@ function ActivitySummary({ sessions, period }: { sessions: boolean; period: OpsW
         />
         <Metric
           tone="restricted"
-          icon={ShieldX}
           title="策略拦截"
           href={destination('blocked')}
           count={data ? (data.counts.blocked ?? 0) : undefined}
           all={all}
         />
         {sessions ? (
-          <Metric tone="session" icon={Zap} title="执行单位" href={sessionLink} count={agents.data?.spent} />
+          <Metric tone="session" title="执行单位" href={sessionLink} count={agents.data?.spent} />
         ) : (
           <Metric
             tone="session"
-            icon={Cpu}
             title="Agent 会话"
             href={sessionLink}
             series={agents.data}
@@ -154,18 +127,10 @@ function ActivitySummary({ sessions, period }: { sessions: boolean; period: OpsW
           />
         )}
         {sessions ? (
-          <Metric
-            tone="pending"
-            icon={Inbox}
-            title="待处理"
-            current
-            href={sessionLink}
-            count={agents.data?.open_count}
-          />
+          <Metric tone="pending" title="待处理" current href={sessionLink} count={agents.data?.open_count} />
         ) : (
           <Metric
             tone="pending"
-            icon={Inbox}
             title="等待审批"
             current
             href="#approvals"
@@ -195,7 +160,7 @@ export function OverviewSwitch({ sessions }: { sessions: boolean }) {
             Agent 会话
           </a>
         </nav>
-        <span className="spacer" />
+
         <div className="inline-filter period-choice">
           <CalendarDays size={14} />
           <span>{windows[period]}</span>
@@ -214,6 +179,7 @@ export function OverviewSwitch({ sessions }: { sessions: boolean }) {
             ))}
           </select>
         </div>
+        <ActivitySummary sessions={sessions} period={period} />
         <a
           className="btn compact experiment-link"
           aria-label={me.mode === 'demo' ? '恢复演练' : '运行洞察'}
@@ -228,7 +194,6 @@ export function OverviewSwitch({ sessions }: { sessions: boolean }) {
           <ArrowRight size={14} />
         </a>
       </div>
-      <ActivitySummary sessions={sessions} period={period} />
     </>
   )
 }

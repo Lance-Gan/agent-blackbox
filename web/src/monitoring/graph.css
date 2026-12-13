@@ -1,28 +1,21 @@
-/* The order graph shares geometry between live, paused and expanded views.
-   Colors stay stable when operators switch the surrounding console theme. */
+/* The physical diameter is shared with the SVG route endpoints. Captions sit
+   outside each port so the connection and the state remain legible together. */
 .graph,
 .rt-graph {
-  --plot: #0d1b30;
-  --plot-line: #5e7695;
-  --plot-accent: #69acff;
-  --plot-ok: #48dbb2;
-  --plot-wait: #ffc061;
-  --plot-stop: #ff8899;
-  --plot-ink: #f7faff;
-  --plot-secondary: #acbed5;
+  --plot: var(--graph-paper);
+  --plot-line: var(--wire);
+  --plot-accent: var(--accent);
+  --plot-ok: var(--green);
+  --plot-wait: var(--signal-text);
+  --plot-stop: var(--red);
+  --plot-ink: var(--ink);
+  --plot-secondary: var(--muted);
   background-color: var(--plot);
-  background-image:
-    radial-gradient(circle, #8cb5e929 0.85px, transparent 1px),
-    radial-gradient(ellipse at 15% 45%, #163b6959, transparent 60%),
-    linear-gradient(115deg, #102239, #0a1629 95%);
+  background-image: radial-gradient(circle, var(--graph-mark) 0.78px, transparent 0.95px);
+  background-size: 16px 16px;
   background-position: center;
-  background-size:
-    17px 17px,
-    100% 100%,
-    100% 100%;
   color: var(--plot-ink);
   min-width: 0;
-  color-scheme: dark;
 }
 .graph {
   position: relative;
@@ -30,52 +23,57 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  min-height: 340px;
+  min-height: 355px;
   overflow: hidden;
 }
 .graph.expanded {
-  height: clamp(370px, 70dvh, 820px);
+  height: clamp(370px, 72dvh, 880px);
 }
 .graph-stages {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  color: #acbed5;
-  background: linear-gradient(#0b192e80, transparent);
-  padding: 17px 0 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 0;
+  background: var(--graph-paper);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
   user-select: none;
 }
 .graph-stages span {
+  font-size: 11.5px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  font-size: 11px;
-  letter-spacing: 0.03em;
-  font-weight: 500;
+  gap: 8px;
 }
 .graph-stages i {
-  font: 500 10.5px var(--mono);
-  letter-spacing: 0.04em;
-  color: #8faed0;
-  font-style: normal;
+  font: 11px var(--mono);
+  color: var(--muted);
 }
 .graph-stages span + span {
-  border-left: 1px solid #9dc1e936;
+  border-left: 1px solid var(--border);
 }
 .canvas {
   position: relative;
   flex: 1;
-  min-height: 246px;
+  min-height: 252px;
+  margin: 23px 0 24px;
   isolation: isolate;
 }
 .canvas > svg {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  overflow: visible;
+}
+.routing-guides line {
+  stroke: var(--line);
+  stroke-dasharray: 2 5;
+  opacity: 0.58;
 }
 .edge {
-  color: #639ce7;
-  transition: color 0.14s;
+  color: var(--wire);
+  transition: color var(--ease);
 }
 .edge path {
   stroke: currentColor;
@@ -84,372 +82,268 @@
 .edge circle {
   fill: currentColor;
 }
-.edge.off {
-  color: #526886;
+.edge.done {
+  color: var(--wire-live);
 }
-.edge.off path {
+.edge.off path,
+.edge.skip path {
   stroke-dasharray: 4 5;
+  stroke-width: 1.3;
 }
 .edge.waiting {
-  color: var(--plot-wait);
+  color: var(--signal);
 }
 .edge.blocked {
-  color: var(--plot-stop);
+  color: var(--series-red);
 }
 .edge.running {
-  color: var(--plot-accent);
+  color: var(--series-blue);
 }
-.edge.highlighted:not(.off) path {
-  stroke-width: 2.5;
-  filter: drop-shadow(0 0 4px currentColor);
-}
-.edge.highlighted.done {
-  color: #97cbff;
-}
-.edge .packet {
-  filter: drop-shadow(0 0 4px currentColor);
-  fill: #fff;
-}
-.node {
-  --port: var(--plot-accent);
-  display: flex;
-  align-items: center;
-  top: 0;
-  left: 0;
-  position: absolute;
-  transform: translate(-50%, -50%);
-  background: linear-gradient(156deg, #203857, #172942);
-  border: 1px solid #45658b;
-  border-radius: 10px;
-  color: var(--plot-ink);
-  box-shadow:
-    0 3px 7px #02091242,
-    inset 0 1px #ffffff0f;
-  text-align: left;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s,
-    background-color 0.15s;
-}
-.node-icon {
-  color: var(--port);
-  flex: none;
-  display: grid;
-  place-items: center;
-}
-.node-icon i {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  right: 10px;
-  top: 11px;
-  color: var(--plot-ok);
-  background: #134142;
-  border-radius: 50%;
-}
-.node-icon i svg {
+.edge.highlighted path {
   stroke-width: 2.6;
 }
-.node-text {
+.edge .packet {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.node {
+  --port: var(--muted);
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--port);
+  border: 1.25px solid var(--wire);
+  box-shadow: 0 0 0 4px var(--plot);
+  transition:
+    border-color var(--ease),
+    color var(--ease),
+    box-shadow var(--ease);
+  z-index: 2;
+  padding: 0;
+}
+.node-icon {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  position: static;
+}
+.node-text {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 2px;
+  width: min(18.8cqw, 172px);
+  line-height: 1.38;
+  pointer-events: auto;
+}
+.simulation .node-text {
+  top: auto;
+  bottom: calc(100% + 10px);
 }
 .node-text b,
 .node-text small {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  background: var(--plot);
+  padding: 0 4px;
+  font-weight: 500;
 }
 .node-text b {
-  color: inherit;
   font-size: 13px;
-  letter-spacing: 0;
-  line-height: 19px;
-  font-weight: 565;
+  letter-spacing: -0.005em;
+  color: var(--plot-ink);
+  font-weight: 600;
 }
 .node-text small {
   font-size: 11.5px;
-  color: #bdd0e8;
-  line-height: 17px;
+  color: var(--plot-secondary);
+  font-variant-numeric: tabular-nums;
 }
-.card-mode .node {
-  padding: 12px 12px 11px;
-}
-.card-mode .node-icon > svg {
+.node-icon i {
+  display: grid;
+  place-items: center;
   position: absolute;
-  top: 16px;
-  left: 11px;
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--plot);
+  border-radius: 50%;
+  background: var(--port);
+  color: var(--surface);
 }
-.card-mode .node-text {
-  width: 100%;
-  gap: 9px;
+.node.done {
+  --port: var(--green);
+  color: var(--ink);
+  border-color: var(--wire-live);
 }
-.card-mode .node-text b {
-  padding-left: 23px;
+.node.agent {
+  border-radius: 11px;
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
 }
-.card-mode .node-icon i {
-  right: 9px;
-  top: 17px;
-}
-.node.agent:not(.off):not(.blocked) {
-  --port: #fff;
-  border-color: #69a7fe;
-  background: linear-gradient(137deg, #276ef5, #194fcb);
-  box-shadow:
-    0 4px 19px #005bff42,
-    inset 0 1px 0 #fff3;
-}
-.node.agent small {
-  color: #e4eeff;
-}
-.node.agent i {
-  background: #0e43ad;
-  color: #fff;
-}
-.node.policy {
-  --port: #b6a9ff;
-}
-.node.simulation {
-  --port: #73e7f7;
-}
-.node.payment {
-  --port: #80c6ff;
-}
-.node.waiting,
-.node.blocked,
 .node.running {
-  border-color: var(--port);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--port) 14%, transparent),
-    0 0 23px color-mix(in srgb, var(--port) 15%, transparent);
-}
-.node.waiting {
-  --port: var(--plot-wait);
-  background: linear-gradient(140deg, #503717, #33291e);
-}
-.node.blocked {
-  --port: var(--plot-stop);
-  background: linear-gradient(140deg, #492437, #382333);
-}
-.node:is(.waiting, .blocked) small,
-.node:is(.waiting, .blocked) i {
-  color: var(--port);
-  background: none;
+  --port: var(--blue);
+  border-color: var(--blue);
 }
 .node.running i {
-  background: #fff;
-  color: #76ccff;
-  width: 7px;
-  height: 7px;
-  margin: 3px;
-  box-shadow: 0 0 0 4px #9ccfff42;
+  width: 12px;
+  height: 12px;
+  top: 0;
+  right: 0;
+}
+.node.blocked {
+  --port: var(--red);
+  background: var(--red-soft);
+  border-color: var(--series-red);
+}
+.node.waiting {
+  --port: var(--signal-text);
+  background: var(--signal-fill);
+  border-color: var(--signal);
+  box-shadow:
+    0 0 0 4px var(--signal-fill),
+    0 0 0 5px var(--signal-line);
+}
+.node.waiting i {
+  background: var(--signal-text);
+  border-color: var(--signal-fill);
+  color: var(--surface);
+  top: -5px;
+  right: -5px;
+}
+.node:is(.waiting, .blocked) .node-text b {
+  color: var(--port);
+}
+.node.waiting .node-text small {
+  color: var(--signal-text);
 }
 .node.off,
 .node.skip {
-  --port: #849ab7;
-  background: #111e31;
-  border-color: #51627b;
-  border-style: dashed;
+  border: 1.5px dashed var(--strong-line);
+  color: var(--muted);
+  background: var(--plot);
 }
-.node:is(.off, .skip) :is(b, small) {
-  color: #a5b8cf;
+.node:is(.off, .skip) .node-text b {
+  color: var(--muted);
 }
 .node:hover,
+.node[data-history],
 .node:focus-visible {
-  border-color: var(--port);
-  box-shadow:
-    0 0 0 3px #9dc6ff2b,
-    0 2px 8px #09121dbf;
-  z-index: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  z-index: 3;
 }
-.node:focus-visible,
-.graph .icon-button:focus-visible {
-  outline: 2px solid #f0f8ff;
+.node[data-history] .node-text b {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .graph-legend {
   display: flex;
   align-items: center;
   gap: 17px;
+  min-height: 36px;
+  padding: 0 13px 6px 18px;
+  color: var(--muted);
   font-size: 11px;
-  font-weight: 470;
-  color: var(--plot-secondary);
-  padding: 3px 16px 13px;
-  min-height: 43px;
 }
 .graph-legend > span {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+  background: var(--plot);
 }
 .graph-legend .dot {
-  width: 6px;
-  height: 6px;
+  background: var(--wire);
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  border: 0;
 }
 .graph-legend .dot.green {
-  background: var(--plot-ok);
+  background: var(--series-green);
 }
 .graph-legend .dot.amber {
-  background: var(--plot-wait);
+  background: var(--signal);
+}
+.graph-legend .dot.stopped {
+  background: var(--series-red);
+  border-radius: 1px;
 }
 .graph-legend .dot.blue {
-  background: var(--plot-accent);
+  background: var(--series-blue);
 }
 .graph-legend .dot.gray {
-  background: var(--plot-line);
-}
-.graph-legend .stopped {
-  background: var(--plot-stop);
+  border: 1px dashed var(--faint);
+  background: transparent;
 }
 .graph-legend .icon-button {
   margin-left: auto;
-  background: #ffffff09;
-  border: 1px solid #b9d6fa36;
-  color: #dbe9fa;
-  width: 28px;
-  height: 28px;
+  color: var(--muted);
 }
-.graph-legend .icon-button:hover:not(:disabled) {
-  background: #2d4261;
-  color: white;
-}
-.icon-mode .node {
-  justify-content: center;
-}
-.icon-mode .node-text {
-  position: absolute;
-  top: calc(100% + 7px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: 19cqw;
-  text-align: center;
-  gap: 1px;
-}
-.icon-mode .simulation .node-text {
-  width: auto;
-  background: #0c1b30;
-  padding: 0 4px 2px;
-}
-.icon-mode .node-text b {
-  font-size: 12px;
-}
-.icon-mode .node-icon i {
-  right: -5px;
-  top: -5px;
-  border: 2px solid var(--plot);
-  width: 17px;
-  height: 17px;
-  background: #173e42;
-}
-.icon-mode .node.waiting i {
-  background: #493015;
-}
-.icon-mode .node.blocked i {
-  background: #4a1d2c;
-}
-.icon-mode .node.running i {
-  background: #fff;
-  width: 12px;
-  height: 12px;
-}
-@container (min-width:950px) {
-  .card-mode .node {
-    padding-inline: 15px;
-  }
-  .card-mode .node-icon > svg {
-    left: 15px;
-    width: 18px;
-    height: 18px;
-  }
-  .card-mode .node-text b {
-    padding-left: 26px;
-    font-size: 14px;
-  }
-  .card-mode .node-text small {
-    font-size: 12px;
-  }
-  .card-mode .node-icon i {
-    right: 13px;
-  }
-}
-@container (min-width:625px) and (max-width:874px) {
-  .card-mode .node {
-    padding-inline: 8px;
-  }
-  .card-mode .node-icon > svg {
-    left: 8px;
-    width: 15px;
-  }
-  .card-mode .node-text b {
-    padding-left: 20px;
-    font-size: 12px;
-  }
-  .card-mode .node-text small {
+@container (max-width:650px) {
+  .graph-stages span {
+    gap: 4px;
     font-size: 11px;
   }
-  .card-mode .node-icon i {
-    top: -6px;
-    right: -6px;
-    border: 2px solid #14263f;
-    width: 17px;
-    height: 17px;
-    background: #163f47;
+  .graph-stages i {
+    font-size: 10px;
   }
-  .card-mode .node.waiting i {
-    background: #432e16;
+  .node-text b {
+    font-size: 12px;
   }
-  .card-mode .node.blocked i {
-    background: #411e2c;
+  .node-text small {
+    font-size: 11px;
   }
 }
-@container (max-width:624px) {
+@container (max-width:554px) {
   .graph-stages {
     display: none;
   }
   .canvas {
-    margin: 0 1px 16px;
+    margin: 10px 0 12px;
+    min-height: 210px;
   }
   .graph-legend {
-    gap: 12px;
-    padding-inline: 12px;
-  }
-}
-@container (max-width:495px) {
-  .icon-mode .node-text small {
-    display: none;
-  }
-  .icon-mode .node-text b {
-    font-size: 11px;
-  }
-  .canvas {
-    min-height: 200px;
-    margin: 0 0 13px;
-  }
-  .graph-legend {
+    gap: 10px;
+    padding: 3px 10px 6px;
     font-size: 10.5px;
-    padding: 3px 10px 9px;
-    gap: 9px;
-    min-height: 35px;
   }
   .graph-legend > span {
     gap: 4px;
   }
-  .icon-mode .node-icon > svg {
-    width: 18px;
-    height: 18px;
+  .node-text b {
+    font-size: 11px;
+    padding: 0;
+  }
+  .node-text {
+    width: 19.8cqw;
+  }
+  .node-text small {
+    display: none;
+  }
+  .node-icon i {
+    height: 15px;
+    width: 15px;
   }
 }
 @container (max-width:355px) {
-  .icon-mode .node-text b {
-    font-size: 10.5px;
+  .node-text b {
+    font-size: 10px;
   }
   .graph-legend {
     gap: 8px;
-    padding-inline: 8px;
+    padding-inline: 7px;
   }
   .graph-legend > span {
     gap: 3px;
@@ -461,16 +355,16 @@
 }
 @media (max-width: 760px) {
   .graph {
-    min-height: 285px;
+    min-height: 272px;
   }
 }
 @media (max-width: 540px) {
   .graph {
-    min-height: 248px;
+    min-height: 245px;
   }
   .graph.expanded {
-    height: 54dvh;
-    min-height: 270px;
+    height: 55dvh;
+    min-height: 260px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,3 +1,6 @@
+import { AuditIndex } from './monitoring/AuditIndex'
+import { Identifier, Fingerprint } from './design/Identifier'
+import { ApplicationHistory, ApprovalEvidence } from './monitoring/ApprovalEvidence'
 import { atUrl } from './time/model'
 import { useEffect, useState } from 'react'
 import {
@@ -57,10 +60,12 @@ import { SessionInbox } from './runtime/Inbox'
 function ApprovalRow({
   item,
   expanded,
+  selected,
   onToggle,
 }: {
   item: Approval
   expanded: boolean
+  selected: boolean
   onToggle: () => void
 }) {
   const { review, me, board } = useWorkspace()
@@ -70,7 +75,7 @@ function ApprovalRow({
   const excess = snapshot.refunded_cents + intent.amount_cents - limit
   const reviewable = pending && canReview(me.role) && me.subject !== submitter && !board.policy.suspended
   return (
-    <article className="approval-card">
+    <article className="approval-card" data-selected={selected || undefined}>
       <div className="approval-line">
         <button
           type="button"
@@ -156,6 +161,11 @@ export function Approvals() {
   const [state, setState] = useState('pending'),
     [offset, setOffset] = useState(0)
   const page = useApi<Approval[]>('/v1/approvals?state=' + state + '&limit=25&offset=' + offset)
+  const reviewed = page.data?.find((item) => item.id === expanded)
+  const urgent = page.data
+    ?.filter((item) => item.state === 'pending')
+    .sort((a, b) => a.expires_at - b.expires_at)[0]
+  const selected = reviewed ?? urgent ?? page.data?.[0]
   return (
     <>
       {state === 'pending' && <SessionInbox />}
@@ -179,6 +189,7 @@ export function Approvals() {
                 aria-pressed={state === key}
                 onClick={() => {
                   setOffset(0)
+                  expand(undefined)
                   setState(key)
                 }}
               >
@@ -188,7 +199,7 @@ export function Approvals() {
           </div>
         </div>
         {page.error ? (
-          <ErrorNote error={page.error} />
+          <ErrorNote error={page.error} retry={() => void page.refetch()} />
         ) : page.isPending ? (
           <Loading />
         ) : !page.data.length ? (
@@ -198,25 +209,38 @@ export function Approvals() {
             </a>
           </Empty>
         ) : (
-          <div className="approval-cards">
-            <div className="approval-line approval-labels" aria-hidden="true">
-              <span>订单 / 申请人</span>
-              <span>退款金额</span>
-              <span>命中策略</span>
-              <span>审批状态</span>
-              <span>操作</span>
+          <div className="approval-desk">
+            <div className="approval-cards">
+              <div className="approval-line approval-labels" aria-hidden="true">
+                <span>订单 / 申请人</span>
+                <span>退款金额</span>
+                <span>命中策略</span>
+                <span>审批状态</span>
+                <span>操作</span>
+              </div>
+              {page.data.map((item) => (
+                <ApprovalRow
+                  key={item.id}
+                  item={item}
+                  selected={selected === item}
+                  expanded={expanded === item.id}
+                  onToggle={() => expand(expanded === item.id ? undefined : item.id)}
+                />
+              ))}
             </div>
-            {page.data.map((item) => (
-              <ApprovalRow
-                key={item.id}
-                item={item}
-                expanded={expanded === item.id}
-                onToggle={() => expand(expanded === item.id ? undefined : item.id)}
-              />
-            ))}
+            {selected && <ApprovalEvidence item={selected} priority={!reviewed && selected === urgent} />}
+            {selected && <ApplicationHistory key={selected.id} item={selected} />}
           </div>
         )}
-        <Pager size={25} count={page.data?.length ?? 0} offset={offset} onPage={setOffset} />
+        <Pager
+          size={25}
+          count={page.data?.length ?? 0}
+          offset={offset}
+          onPage={(n) => {
+            expand(undefined)
+            setOffset(n)
+          }}
+        />
       </section>
     </>
   )
@@ -631,89 +655,100 @@ function AuditList() {
           </div>
         )}
         {page.error ? (
-          <ErrorNote error={page.error} />
+          <ErrorNote error={page.error} retry={() => void page.refetch()} />
         ) : page.isPending || searching ? (
           <Loading />
         ) : !list.length ? (
-          <Empty title="没有匹配的事件" />
+          <Empty title="没有匹配的事件">
+            {term ? (
+              <button type="button" className="text-button" onClick={() => setQuery('')}>
+                显示所有事件
+              </button>
+            ) : (
+              <span>开始运行任务后，执行和治理事件将出现在这里。</span>
+            )}
+          </Empty>
         ) : (
-          <div className="scroll-table">
-            <table className="audit-table">
-              <thead>
-                <tr>
-                  <th>序号</th>
-                  <th>事件</th>
-                  <th>操作主体</th>
-                  <th>关联对象</th>
-                  <th>记录时间</th>
-                  <th>摘要</th>
-                  <th aria-label="事件详情" />
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((event) => {
-                  const entity = related(event)
-                  return (
-                    <tr key={event.sequence} onClick={() => setSelected(event)}>
-                      <td>
-                        <code className="audit-position">#{event.sequence}</code>
-                      </td>
-                      <td>
-                        <button className="table-title" onClick={() => setSelected(event)}>
-                          <span>
-                            <b>{events[event.kind] ?? event.kind}</b>
-                            <code>{event.kind}</code>
-                          </span>
-                        </button>
-                      </td>
-                      <td className="audit-actor">{event.actor}</td>
-                      <td>
-                        {entity ? (
-                          <a
-                            className="audit-object"
-                            href={entity.url}
-                            onClick={(e) => e.stopPropagation()}
-                            title={entity.name + ' · ' + entity.id}
-                          >
-                            <code>{shortId(entity.id)}</code>
-                            <ArrowUpRight size={13} />
-                          </a>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="numeric">{timeLabel(event.at)}</td>
-                      <td>
-                        <code>{event.hash.slice(0, 10)}…</code>
-                      </td>
-                      <td>
-                        {entity?.replay && (
+          <>
+            <AuditIndex rows={list} open={setSelected} />
+            <div className="scroll-table">
+              <table className="audit-table">
+                <thead>
+                  <tr>
+                    <th>序号</th>
+                    <th>事件</th>
+                    <th>操作主体</th>
+                    <th>关联对象</th>
+                    <th>记录时间</th>
+                    <th>摘要</th>
+                    <th aria-label="事件详情" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((event) => {
+                    const entity = related(event)
+                    return (
+                      <tr key={event.sequence} onClick={() => setSelected(event)}>
+                        <td>
+                          <code className="audit-position">#{event.sequence}</code>
+                        </td>
+                        <td>
+                          <button className="table-title" onClick={() => setSelected(event)}>
+                            <span>
+                              <b>{events[event.kind] ?? event.kind}</b>
+                              <Identifier name={event.kind} />
+                            </span>
+                          </button>
+                        </td>
+                        <td className="audit-actor">{event.actor}</td>
+                        <td>
+                          {entity ? (
+                            <a
+                              className="audit-object"
+                              href={entity.url}
+                              onClick={(e) => e.stopPropagation()}
+                              title={entity.name + ' · ' + entity.id}
+                            >
+                              <code>{shortId(entity.id)}</code>
+                              <ArrowUpRight size={13} />
+                            </a>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="numeric">{timeLabel(event.at)}</td>
+                        <td>
+                          <Fingerprint hash={event.hash} />
+                        </td>
+                        <td>
+                          {entity?.replay && (
+                            <a
+                              className="icon-button"
+                              href={entity.replay}
+                              onClick={(e) => e.stopPropagation()}
+                              title="在此刻回放"
+                              aria-label={'在事件 #' + event.sequence + ' 回放'}
+                            >
+                              <History size={15} />
+                            </a>
+                          )}
                           <a
                             className="icon-button"
-                            href={entity.replay}
+                            href={auditUrl(event)}
+                            title="核对此事件"
+                            aria-label={'核对事件 #' + event.sequence}
                             onClick={(e) => e.stopPropagation()}
-                            title="在此刻回放"
-                            aria-label={'在事件 #' + event.sequence + ' 回放'}
                           >
-                            <History size={15} />
+                            <ChevronRight size={15} />
                           </a>
-                        )}
-                        <a
-                          className="icon-button"
-                          href={auditUrl(event)}
-                          title="核对此事件"
-                          aria-label={'核对事件 #' + event.sequence}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <ChevronRight size={15} />
-                        </a>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
         {page.data && !searching && (
           <Pager

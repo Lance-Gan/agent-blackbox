@@ -1,4 +1,5 @@
 import { useRecordAddress } from './monitoring/recordAddress'
+import { ExecutionRegister } from './monitoring/ExecutionRegister'
 import { atUrl } from './time/model'
 import { TraceGraph } from './monitoring/TraceGraph'
 import { useState } from 'react'
@@ -27,7 +28,6 @@ import {
   agentLabel,
   clock,
   duration,
-  events,
   explain,
   faults,
   money,
@@ -87,11 +87,13 @@ function RunTable({
             <tr
               key={run.id}
               className={run.id === pinned ? 'selected' : ''}
+              data-state={run.status}
               onClick={() => (setPinned ? setPinned(run.id) : (location.hash = 'runs/' + run.id))}
             >
               <td>
                 <button
                   className="table-title"
+                  aria-current={compact && run.id === pinned ? 'true' : undefined}
                   onClick={(event) => {
                     event.stopPropagation()
                     if (setPinned) setPinned(run.id)
@@ -153,6 +155,7 @@ function RunTable({
                 )}
                 <a
                   className="icon-button"
+                  title={'查看 ' + run.intent.order_id + ' 详情'}
                   aria-label={'查看 ' + run.intent.order_id + ' 详情'}
                   onClick={(event) => event.stopPropagation()}
                   href={'#runs/' + run.id}
@@ -181,10 +184,10 @@ function Watch({
 }) {
   const { board } = useWorkspace()
   const trace = useTrace(run.id)
-  const recent = trace.data?.at(-1)
   const [intervals, showIntervals] = useState(false)
+  const [eventKind, inspect] = useState<string>()
   return (
-    <section className="panel watch">
+    <section className="panel watch" data-state={run.status}>
       <header className="panel-head">
         <h2>
           <Activity size={18} />
@@ -205,6 +208,9 @@ function Watch({
         )}
         {run.sandbox && <span className="badge violet">沙箱</span>}
         {!detail && <StatusPill status={run.status} />}
+        <code className="trace-model" title={run.model}>
+          {run.model}
+        </code>
         <span className="spacer" />
         <div className="segmented trace-mode" role="group" aria-label="追踪视图">
           <button
@@ -235,24 +241,14 @@ function Watch({
         {intervals ? (
           <EventIntervals key={run.id} run={run} trace={trace.data ?? []} />
         ) : (
-          <TraceGraph key={run.id} run={run} trace={trace.data ?? []} />
+          <TraceGraph key={run.id} run={run} trace={trace.data ?? []} eventKind={eventKind} />
         )}
         <Inspector run={run} />
       </div>
       {trace.error ? (
         <ErrorNote error={trace.error} retry={() => void trace.refetch()} />
       ) : (
-        <footer className="pulse-line">
-          <Activity size={15} />
-          <code>{recent ? clock(recent.at) : clock(run.created_at)}</code>
-          <span>{recent ? events[recent.kind] || recent.kind : '接收任务'}</span>
-          <span className="event-key">{recent?.kind ?? 'run.queued'}</span>
-          <span className="spacer" />
-          <a href={'#runs/' + run.id + '/replay'}>
-            {trace.data?.length ?? 0} 条事件
-            <ChevronRight size={14} />
-          </a>
-        </footer>
+        <ExecutionRegister key={run.id} trace={trace.data ?? []} id={run.id} onInspect={inspect} />
       )}
     </section>
   )
@@ -273,13 +269,14 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   return (
-    <>
+    <div className="order-station">
       {pinned && !newest && byId.error ? (
         <ErrorNote error={byId.error} retry={() => void byId.refetch()} />
       ) : pinned && !current ? (
         <Loading text="正在获取所选任务" />
       ) : current ? (
         <Watch
+          key={current.id}
           run={current}
           onPick={focus}
           onReplay={() => {
@@ -331,7 +328,7 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
           <Loading />
         )}
       </div>
-    </>
+    </div>
   )
 }
 
@@ -518,6 +515,7 @@ export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case)
         </button>
       </div>
       <Watch
+        key={run.id}
         run={run}
         detail
         onReplay={() => {

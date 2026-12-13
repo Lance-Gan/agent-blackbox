@@ -2,6 +2,7 @@ import { QueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { AuditEvent, Overview, Run, RunResults, RunCursor } from './types'
 import { tools } from './format'
+import { retryAfter } from './design/retry'
 import { releaseReasons } from './runtime/releaseReasons'
 
 export class ApiError extends Error {
@@ -9,6 +10,7 @@ export class ApiError extends Error {
     public code: string,
     public status: number,
     message: string,
+    public retryAt?: number,
   ) {
     super(message)
   }
@@ -148,14 +150,25 @@ export async function request<T>(
     signal,
   })
   if (!result.ok) {
-    const detail = await result.json().catch(() => ({ code: 'unavailable' }))
+    const detail = await result.json().catch(() => null)
+    const code = typeof detail?.code === 'string' ? detail.code : 'unavailable'
+    const hint = typeof detail?.message === 'string' ? detail.message : ''
+    const known = Object.hasOwn(errors, code) ? errors[code] : undefined
     if (result.status === 401 && path !== '/v1/me') window.dispatchEvent(new Event('blackbox:revoked'))
+    if (result.status === 429) {
+      throw new ApiError(
+        code,
+        result.status,
+        known ?? '请求过于频繁，请稍后重试。',
+        retryAfter(result.headers.get('Retry-After')),
+      )
+    }
     throw new ApiError(
-      detail.code,
+      code,
       result.status,
-      detail.code === 'invalid_case' && /^Invalid case \d+$/.test(detail.message)
-        ? '第 ' + detail.message.split(' ').pop() + ' 项' + errors.invalid_case
-        : errors[detail.code] || detail.message || '服务暂时不可用，请稍后重试。',
+      code === 'invalid_case' && /^Invalid case \d+$/.test(hint)
+        ? '第 ' + hint.split(' ').pop() + ' 项' + errors.invalid_case
+        : known || hint || '服务暂时不可用，请稍后重试。',
     )
   }
   return result.status === 204 ? (undefined as T) : result.json()
@@ -164,9 +177,21 @@ export async function request<T>(
 export function useApi<T>(path: string, enabled = true, interval?: number) {
   return useQuery<T>({
     queryKey: [path],
-    queryFn: ({ signal }) => request<T>(path, 'GET', undefined, undefined, signal),
+    queryFn: ({ signal, queryKey, client }) => {
+      // A burst of stream invalidations can otherwise defeat the server's backoff.
+      const failure = client.getQueryState(queryKey)?.error
+      if (failure instanceof ApiError && failure.retryAt && failure.retryAt > Date.now()) throw failure
+      return request<T>(path, 'GET', undefined, undefined, signal)
+    },
     enabled,
-    refetchInterval: interval || false,
+    refetchInterval: interval
+      ? (q) => {
+          const error = q.state.error
+          return error instanceof ApiError && error.retryAt
+            ? Math.max(interval, Math.min(86_400_000, error.retryAt - Date.now()))
+            : interval
+        }
+      : false,
   })
 }
 

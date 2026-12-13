@@ -36,7 +36,6 @@ import {
   useWorkspace,
 } from '../ui'
 import { RecordingPicker } from './Home'
-import { Trajectory } from './Blueprint'
 import { atUrl, branchUrl, compareUrl, forkUrl, labError, simulations, sourceUrl, validId } from './model'
 import Builder from './Builder'
 import { Decisions } from './Decisions'
@@ -221,14 +220,13 @@ function LabHome() {
     <>
       <div className="tm-feature sl-home">
         <div className="tm-cover">
-          <Trajectory fork />
           <span className="tm-kicker">
             <GitFork size={16} />
             SIMULATION LAB
           </span>
           <h2>同一份输入，验证不同结果</h2>
           <p>从订单快照或工具观察创建分支，调整权限与预算，验证失联恢复和回执核对。</p>
-          <div>
+          <div className="instrument-actions">
             {canSubmit(me.role) && (
               <a href="#simulation/new" className="btn primary">
                 <Plus size={15} />
@@ -247,7 +245,7 @@ function LabHome() {
             )}
           </div>
         </div>
-        <div className="panel tm-paths">
+        <div className="tm-paths">
           <a href={canSubmit(me.role) ? '#simulation/new' : '#time'}>
             <span className="icon-tile amber">
               <ShieldCheck size={18} />

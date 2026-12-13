@@ -1,3 +1,4 @@
+import { VersionPair } from './design/Compare'
 import { OutcomeMap } from './experiments/OutcomeMap'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -35,6 +36,33 @@ const fields: [string, (r: Summary) => string, (r: Summary) => number][] = [
     (r) => r.cost_usd ?? 0,
   ],
 ]
+
+function Change({
+  metric,
+  base,
+  candidate,
+}: {
+  metric: number
+  base: number | null
+  candidate: number | null
+}) {
+  if (base === null || candidate === null) return <small className="metric-change">待补成本</small>
+  const value = candidate - base
+  if (value === 0) return <small className="metric-change">持平</small>
+  const n = metric < 2 ? Math.abs(value) * 100 : Math.abs(value)
+  const precision = [2, 2, 0, 3, 6][metric]
+  const unit = [' 个百分点', ' 个百分点', ' 次', ' ms', ' 美元'][metric]
+  const absolute =
+    n < 1 / 10 ** precision ? '不足 ' + 1 / 10 ** precision : String(Number(n.toFixed(precision)))
+  const better = metric === 0 ? value > 0 : value < 0
+  const sign = value > 0 ? '增加 ' : '减少 '
+  return (
+    <small className="metric-change" data-effect={better ? 'better' : 'worse'}>
+      {sign + absolute + unit}
+    </small>
+  )
+}
+
 function Results({ report }: { report: Report }) {
   const [focus, set] = useState<number | null>(null)
   const [failOnly, setFail] = useState(false)
@@ -49,31 +77,29 @@ function Results({ report }: { report: Report }) {
     )
   }
   const cases = report.dataset.cases
-  const entries = cases
-    .map((item, index) => ({
-      item,
-      index,
-      first: report.results.baseline[index],
-      second: report.results.candidate[index],
-    }))
-    .filter(({ first, second }) => !failOnly || first?.passed === false || second?.passed === false)
+  const aligned = cases.map((item, index) => ({
+    item,
+    index,
+    first: report.results.baseline[index],
+    second: report.results.candidate[index],
+  }))
+  const fixes = aligned.filter(({ first, second }) => first?.passed === false && second?.passed === true)
+  const losses = aligned.filter(({ first, second }) => first?.passed === true && second?.passed === false)
+  const entries = aligned.filter(
+    ({ first, second }) => !failOnly || first?.passed === false || second?.passed === false,
+  )
   const summary = report.summary
   return (
     <>
       {summary && (
-        <section className="panel">
+        <section className="panel order-comparison">
           <header className="panel-head wrap">
             <h2>
               <Scale size={18} />
               版本对比
             </h2>
             <span className="spacer" />
-            <div className="model-legend">
-              <i />
-              {report.versions[0]}
-              <i />
-              {report.versions[1]}
-            </div>
+            <VersionPair baseline={report.versions[0]} candidate={report.versions[1]} />
             <button className="btn compact" onClick={() => setGateOpen(true)}>
               <ShieldCheck size={15} /> 发布检查
             </button>
@@ -82,6 +108,21 @@ function Results({ report }: { report: Report }) {
               导出报告
             </button>
           </header>
+          <div className="change-summary">
+            <span>同一组用例</span>
+            <b>改善 {fixes.length} 项</b>
+            <b className={losses.length ? 'regressed' : ''}>退步 {losses.length} 项</b>
+            {(losses.length > 0 || fixes.length > 0) && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => set((losses[0] ?? fixes[0]).index)}
+              >
+                {losses.length ? '检查首项退步' : '检查首项改善'}
+                <ChevronRight size={13} />
+              </button>
+            )}
+          </div>
           <div className="compare-grid">
             {fields.map(([name, label, get], i) => {
               const pair = [summary.baseline, summary.candidate]
@@ -92,14 +133,20 @@ function Results({ report }: { report: Report }) {
                   {pair.map((item, index) => (
                     <div key={index}>
                       <strong>
+                        <span className="row-role">{index ? '候选' : '基线'}</span>
                         <span className="sr-only">{report.versions[index]} · </span>
                         {label(item)}
                       </strong>
-                      <span className="bar">
+                      <span className="bar" hidden={i === 4 && item.cost_usd == null}>
                         <i style={{ width: (100 * get(item)) / max + '%' }} />
                       </span>
                     </div>
                   ))}
+                  <Change
+                    metric={i}
+                    base={i === 4 ? pair[0].cost_usd : get(pair[0])}
+                    candidate={i === 4 ? pair[1].cost_usd : get(pair[1])}
+                  />
                 </div>
               )
             })}
@@ -139,8 +186,8 @@ function Results({ report }: { report: Report }) {
           pairs={entries.map(({ index, item, first, second }) => ({
             index,
             label: item.title,
-            baseline: first?.passed,
-            candidate: second?.passed,
+            baseline: first?.error ? 'error' : first?.passed,
+            candidate: second?.error ? 'error' : second?.passed,
           }))}
         />
         <div className="scroll-table">

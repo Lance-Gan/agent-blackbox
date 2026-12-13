@@ -31,40 +31,110 @@
   color: var(--muted);
 }
 .dv-turns {
-  gap: 6px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min(175px, 74%), 1fr);
+  align-items: stretch;
+  overflow: auto;
+  gap: 0;
+  scrollbar-width: thin;
+  border-block: 1px solid var(--border);
+  background: var(--graph-paper);
 }
-.dv-turns button {
-  justify-content: center;
-  gap: 6px;
-  font-size: 12px;
+.dv-turn {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0;
   line-height: 1.5;
-  border-radius: 8px;
-  padding: 7px 12px;
+  text-align: left;
+  padding: 0 15px 9px;
   color: var(--text);
-  background: var(--subtle);
-  border: 1px solid var(--border);
-  font-weight: 550;
+  border-radius: 0;
+  font-size: 13px;
 }
-.dv-turns button svg {
+.dv-turn button {
+  min-width: 0;
+  display: block;
+  color: inherit;
+  text-align: left;
+  border-radius: 0;
+}
+.dv-turn button::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.dv-turn:has(button:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+.dv-turns .dv-turn button:focus-visible {
+  outline: none;
+}
+.dv-turn + .dv-turn {
+  border-left: 1px solid var(--border);
+}
+.dv-turns button:focus-visible {
+  outline-offset: -3px;
+}
+.dv-turn:has(button:hover) {
+  background: var(--hover);
+}
+.dv-turn:has(button[aria-pressed='true']) {
+  background: var(--surface);
+  box-shadow: inset 0 2px var(--ink);
+}
+.dv-round {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  padding: 10px 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+.dv-round small {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 480;
+  margin-left: auto;
+}
+.dv-round svg {
   color: var(--green);
 }
-.dv-turns button.different svg {
-  color: var(--accent);
+.dv-turns button:is(.different, .context, .shorter) svg {
+  color: var(--signal-text);
 }
-.dv-turns button.context svg,
-.dv-turns button.shorter svg {
-  color: var(--amber);
+.dv-turn:has(button:is(.different, .context, .shorter)[aria-pressed='true']) {
+  box-shadow: inset 0 2px var(--signal);
+  background: var(--signal-fill);
 }
-.dv-turns button:hover {
-  border-color: var(--accent-line);
+.dv-turns button:is(.different, .context, .shorter) .dv-round small {
+  color: var(--signal-text);
+  font-weight: 580;
 }
-.dv-turns button[aria-pressed='true'] {
-  color: #fff;
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
+.dv-tracks {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
 }
-.dv-turns button[aria-pressed='true'] svg {
-  color: #fff;
+.dv-tracks > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.dv-tracks code {
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.dv-turns button[aria-pressed='true'] + .dv-tracks > span {
+  font-weight: 570;
+  color: var(--ink);
 }
 .dv-note,
 .dv-proposal p {
@@ -77,7 +147,8 @@
 }
 .dv-pair {
   display: grid;
-  gap: 12px;
+  gap: 0;
+  border-top: 1px solid var(--border);
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .dv-pair:has(article:nth-child(3)) {
@@ -87,37 +158,37 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px 16px;
-  background: linear-gradient(160deg, var(--selected), var(--surface) 60%);
+  padding: 18px 24px 0 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.dv-proposal:nth-child(2) {
-  background: linear-gradient(160deg, var(--selected), var(--surface) 60%);
+.dv-proposal + .dv-proposal {
+  border-left: 1px solid var(--border);
+  padding-left: 24px;
 }
-.dv-proposal:nth-child(3) {
-  background: linear-gradient(160deg, var(--green-soft), var(--surface) 60%);
+.dv-proposal:last-child {
+  padding-right: 0;
 }
 .dv-letter {
   display: grid;
   place-items: center;
-  height: 23px;
-  width: 23px;
-  font-size: 12px;
-  font-weight: 650;
-  background: var(--accent-soft);
-  color: var(--blue);
-  border-radius: 6px;
+  height: 22px;
+  width: 22px;
+  font: 600 12px var(--mono);
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: 3px;
 }
-.dv-proposal:nth-child(2) .dv-letter {
-  background: var(--accent-soft);
-  color: var(--accent);
+.dv-pick > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
 }
-.dv-proposal:nth-child(3) .dv-letter {
-  background: var(--green-soft);
-  color: var(--green);
+.dv-pick b {
+  color: var(--ink);
+}
+.dv-pick > svg {
+  color: var(--muted);
 }
 .dv-row code,
 .dv-pick span {
@@ -164,6 +235,13 @@
   .dv-pair:has(article:nth-child(3)) {
     grid-template-columns: minmax(0, 1fr);
   }
+  .dv-pair:has(article:nth-child(3)) .dv-proposal {
+    border-left: none;
+    padding: 15px 0;
+  }
+  .dv-pair:has(article:nth-child(3)) .dv-proposal + .dv-proposal {
+    border-top: 1px solid var(--border);
+  }
 }
 @media (max-width: 760px) {
   .dv-panel {
@@ -172,12 +250,12 @@
   .dv-pair {
     grid-template-columns: minmax(0, 1fr);
   }
-  .dv-proposal {
-    padding: 12px;
+  .dv-proposal,
+  .dv-proposal + .dv-proposal {
+    padding: 14px 0;
+    border-left: none;
   }
-  .dv-turns button {
-    flex: auto;
-    min-height: 38px;
-    padding: 6px 9px;
+  .dv-proposal + .dv-proposal {
+    border-top: 1px solid var(--border);
   }
 }

@@ -178,11 +178,13 @@ function useGeometry() {
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  const wide = bounds.width >= 625
+  const wide = bounds.width >= 555
   const card = wide
-    ? Math.min(168, Math.floor(bounds.width * 0.153))
-    : Math.min(51, Math.max(32, Math.floor(bounds.width * 0.11)))
-  const geometry = { ...bounds, card, tall: wide ? 76 : card }
+    ? bounds.width > 975
+      ? 50
+      : 44
+    : Math.min(40, Math.max(31, Math.floor(bounds.width * 0.1)))
+  const geometry = { ...bounds, card, tall: card }
   return { canvas, geometry, wide }
 }
 function Edge({
@@ -205,7 +207,11 @@ function Edge({
   const x2 = (to.x * width) / 100 - (vertical ? 0 : card / 2)
   const y2 = (to.y * height) / 100 - (vertical ? tall / 2 : 0)
   const mid = (x + x2) / 2
-  const path = vertical ? `M ${x} ${y} V ${y2}` : `M ${x} ${y} C ${mid} ${y}, ${mid} ${y2}, ${x2} ${y2}`
+  const bend = Math.min(10, Math.abs(x2 - x) / 3, Math.abs(y2 - y) / 3)
+  const dy = Math.sign(y2 - y) * bend
+  const path = vertical
+    ? `M ${x} ${y} V ${y2}`
+    : `M ${x} ${y} H ${mid - bend} Q ${mid} ${y} ${mid} ${y + dy} V ${y2 - dy} Q ${mid} ${y2} ${mid + bend} ${y2} H ${x2}`
   const tone = from.state === 'skip' || to.state === 'skip' ? 'off' : to.state
   return (
     <g className={'edge ' + tone + (highlight ? ' highlighted' : '')} fill="none">
@@ -226,7 +232,9 @@ export function TraceGraph({
   trace,
   expanded = false,
   animate = true,
+  eventKind,
 }: {
+  eventKind?: string
   run: Run
   trace: AuditEvent[]
   expanded?: boolean
@@ -269,6 +277,14 @@ export function TraceGraph({
       </div>
       <div ref={canvas} className={'canvas ' + (wide ? 'card-mode' : 'icon-mode')}>
         <svg width="100%" height="100%" aria-hidden="true">
+          <g className="routing-guides" aria-hidden>
+            {[25, 50, 75].map((n) => (
+              <line key={n} x1="1%" y1={n + '%'} x2="99%" y2={n + '%'} />
+            ))}
+            {[10, 30, 50, 70, 90].map((n) => (
+              <line key={n} y1="0%" x1={n + '%'} y2="100%" x2={n + '%'} />
+            ))}
+          </g>
           {edges.map(([from, to], index) => (
             <Edge
               key={index}
@@ -287,6 +303,7 @@ export function TraceGraph({
               type="button"
               key={node.key}
               title={node.description}
+              data-history={eventKind && node.kinds.includes(eventKind) ? true : undefined}
               className={'node ' + node.key + ' ' + node.state}
               style={{ left: node.x + '%', top: node.y + '%', width: geometry.card, height: geometry.tall }}
               aria-haspopup="dialog"
@@ -297,7 +314,7 @@ export function TraceGraph({
               onClick={() => setFocus(node.key)}
             >
               <span className="node-icon">
-                <Icon size={wide ? 17 : 21} strokeWidth={1.85} />
+                <Icon size={wide ? 20 : 17} strokeWidth={1.85} />
                 {node.state === 'done' && (
                   <i>
                     <Check size={11} strokeWidth={3} />

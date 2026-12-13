@@ -19,24 +19,25 @@
   gap: 8px;
 }
 .plan-banner {
-  background: linear-gradient(112deg, #101d30 0%, #272449 80%, #342f60 100%);
-  color: #fff;
+  background: var(--subtle);
+  border-block: 1px solid var(--border);
+  color: var(--ink);
   padding: 17px 20px;
   gap: 13px;
-  border-radius: 12px;
+  border-radius: 0;
 }
 .plan-banner > span {
   padding: 10px;
-  background: #ffffff13;
+  background: var(--surface);
   display: flex;
-  border-radius: 11px;
-  color: #94efcf;
+  border-radius: var(--control);
+  color: var(--green);
 }
 .plan-banner.caution > span {
-  color: #ffcd8d;
+  color: var(--signal-text);
 }
 .plan-banner h3 {
-  color: #fff;
+  color: var(--ink);
   font-size: 16px;
   flex-wrap: wrap;
 }
@@ -45,25 +46,25 @@
   font-size: 11px;
   padding: 2px 7px;
   border-radius: 5px;
-  background: #ffffff18;
-  color: #e5e4ff;
+  background: var(--well);
+  color: var(--text);
 }
 .plan-banner div div,
 .plan-banner .icon-button {
   font-size: 12px;
-  color: #cacfe7;
+  color: var(--muted);
   gap: 6px;
 }
 .plan-banner > div {
   min-width: 0;
 }
 .plan-banner .icon-button:hover {
-  color: #fff;
-  background: #ffffff26;
+  color: var(--ink);
+  background: var(--hover);
 }
 .plan-seal {
   font-size: 12px;
-  color: #a2f2d7;
+  color: var(--green);
   margin-left: auto;
   white-space: nowrap;
 }
@@ -101,7 +102,7 @@
 }
 .plan-tools {
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: var(--control);
 }
 .plan-tools li {
   padding: 13px;

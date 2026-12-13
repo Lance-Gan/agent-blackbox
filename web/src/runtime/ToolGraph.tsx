@@ -1,5 +1,7 @@
+import { dependencyRoute } from './route'
 import { useRef, useLayoutEffect, useState } from 'react'
 import { CheckCircle2, Clock3, CircleDashed, Loader2, OctagonAlert, Radio, LockKeyhole } from 'lucide-react'
+import { Identifier } from '../design/Identifier'
 import { symbol, title, activeSession, formatValue } from './model'
 import type { AgentSession, Manifest, Observation, Values } from '../../../sdk/typescript/src/runtime'
 
@@ -24,7 +26,7 @@ function layout(tools: Manifest[], space: number) {
       points.set(t.name, { x: i * (card + gap) + card / 2, y: ((j + 0.5) / group.length) * height }),
     ),
   )
-  return { height, width, points, edges, card }
+  return { height, width, points, edges, card, gap }
 }
 
 function preview(row: AgentSession, tool: Manifest, seen?: Observation) {
@@ -58,14 +60,16 @@ export function ToolGraph({
   row,
   selected,
   onSelect,
+  highlight,
 }: {
   row: AgentSession
   selected: string
   onSelect: (name: string) => void
+  highlight?: string
 }) {
   const tools = row.binding.tools
   const [space, setSpace] = useState(640)
-  const { height, width, points, edges, card } = layout(tools, space)
+  const { height, width, points, edges, card, gap } = layout(tools, space)
   const scroller = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setSpace(Math.floor(entry.contentRect.width)))
@@ -81,7 +85,7 @@ export function ToolGraph({
       el.scrollLeft += x + (node.clientWidth - el.clientWidth) / 2
   }, [selected, space])
   const [pointed, setPointed] = useState('')
-  const focus = pointed || selected
+  const focus = pointed || highlight || selected
   const adjacent = new Set(
     edges.flatMap(({ from, to }) => (from === focus ? [to] : to === focus ? [from] : [])),
   )
@@ -100,7 +104,7 @@ export function ToolGraph({
                 b = points.get(to)!
               const x = a.x + card / 2,
                 y = b.x - card / 2
-              const bend = (x + y) / 2
+              const route = dependencyRoute(x, a.y, y, b.y, gap, height)
               return (
                 <path
                   key={key}
@@ -112,7 +116,7 @@ export function ToolGraph({
                         ? 'ready'
                         : ''
                   }
-                  d={`M${x} ${a.y} C ${bend} ${a.y} ${bend} ${b.y} ${y} ${b.y}`}
+                  d={route}
                 />
               )
             })}
@@ -165,7 +169,8 @@ export function ToolGraph({
                 style={{ left: pos.x, top: pos.y, width: card }}
                 className={'rt-node ' + state}
                 aria-pressed={name === selected}
-                title={title(name) + ' · ' + name + ' · ' + label}
+                data-history={highlight === name || undefined}
+                title={(title(name) === name ? name : title(name) + ' · ' + name) + ' · ' + label}
                 data-connected={adjacent.has(name) || undefined}
                 onMouseEnter={() => setPointed(name)}
                 onMouseLeave={() => setPointed('')}
@@ -178,13 +183,13 @@ export function ToolGraph({
                   <b>{title(name)}</b>
                   <StateIcon className={pending && !waiting && !failed ? 'spin' : ''} size={16} />
                 </span>
-                <code>
-                  {tool.driver === 'native'
-                    ? name
-                    : tool.driver === 'https-action'
-                      ? 'HTTPS · 变更'
-                      : tool.driver.toUpperCase() + ' · 读取'}
-                </code>
+                {tool.driver === 'native' ? (
+                  <Identifier name={name} />
+                ) : (
+                  <code>
+                    {tool.driver === 'https-action' ? 'HTTPS · 变更' : tool.driver.toUpperCase() + ' · 读取'}
+                  </code>
+                )}
                 <small>
                   {label}
                   <span>{preview(row, tool, seen)}</span>

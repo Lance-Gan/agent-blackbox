@@ -1,3 +1,4 @@
+import { VersionPair } from '../design/Compare'
 import { OutcomeMap } from '../experiments/OutcomeMap'
 import { useState } from 'react'
 import {
@@ -292,6 +293,7 @@ function Signal({ row }: { row: BenchmarkReport }) {
           </span>
           <h2>{gate ? (gate.passed ? '达到验收门槛' : '未达到验收门槛') : statusNames[row.status]}</h2>
           <p>{row.name}</p>
+          <VersionPair baseline={row.baseline} candidate={row.candidate} />
         </div>
         {gate && (
           <div className="dc-delta">

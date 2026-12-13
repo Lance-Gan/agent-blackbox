@@ -1,4 +1,3 @@
-import { Trajectory } from './Blueprint'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -17,15 +16,15 @@ import {
   Search,
   StepForward,
 } from 'lucide-react'
-import { useApi, useRunSearch } from '../api'
-import { canSubmit, money, runTitle, shortId, timeLabel } from '../format'
+import { useApi, useRunSearch, useTrace } from '../api'
+import { canSubmit, clock, money, runTitle, shortId, timeLabel } from '../format'
 import { SessionBadge } from '../runtime/Inbox'
 import { controllers, title } from '../runtime/model'
 import { Empty, ErrorNote, Loading, Pager, StatusPill, useWorkspace } from '../ui'
 import type { Run, RunCursor } from '../types'
 import type { Branch } from '../../../sdk/typescript/src/simulation'
 import type { SessionSummary } from '../../../sdk/typescript/src/runtime'
-import { atUrl, branchUrl, forkUrl, simulations } from './model'
+import { atUrl, branchUrl, eventTitle, phase, forkUrl, simulations } from './model'
 import { useSessionSearch } from './search'
 
 export function RecordingPicker({ fork = false }: { fork?: boolean }) {
@@ -198,6 +197,44 @@ export function RecordingPicker({ fork = false }: { fork?: boolean }) {
   )
 }
 
+// A short index of real events. Spacing represents order, not duration.
+// The link pins both sequence and hash, just like a frame in the full player.
+function RecordingStrip({ run }: { run: Run }) {
+  const trace = useTrace(run.id)
+  if (trace.error) return <ErrorNote error={trace.error} retry={() => void trace.refetch()} />
+  if (!trace.data) return <Loading text="正在读取事件索引" />
+  const entries = trace.data.slice(-6)
+  if (!entries.length) return null
+  return (
+    <section className="recording-strip" aria-label="快速定位历史事件">
+      <header>
+        <b>{run.intent.order_id}</b>
+        <span>
+          {trace.data.length > entries.length ? '最近 ' : ''}
+          {entries.length} 条事件
+        </span>
+        <span className="spacer" />
+        <span>按记录顺序</span>
+      </header>
+      <div>
+        {entries.map((event) => (
+          <a
+            key={event.sequence}
+            className={phase(event)}
+            href={atUrl('order', run.id, event)}
+            title={event.kind + ' · ' + clock(event.at, true)}
+          >
+            <code>#{event.sequence}</code>
+            <span aria-hidden="true" />
+            <b>{eventTitle(event)}</b>
+            <time dateTime={new Date(event.at).toISOString()}>{clock(event.at)}</time>
+          </a>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export function TimeHome() {
   const recent = useApi<Branch[]>(simulations + '?limit=1')
   const branch = recent.data?.[0]
@@ -209,14 +246,13 @@ export function TimeHome() {
     <>
       <div className="tm-feature">
         <div className="tm-cover">
-          <Trajectory />
           <span className="tm-kicker">
             <History size={16} />
             TIME MACHINE
           </span>
           <h2>回到一次决策发生的时刻</h2>
           <p>按事件查看当时的输入、权限判断和工具结果，选定快照后可以创建隔离分支。</p>
-          <div>
+          <div className="instrument-actions">
             {interesting && (
               <a className="btn primary" href={atUrl('order', interesting.id)}>
                 <Play size={14} />
@@ -229,7 +265,8 @@ export function TimeHome() {
             </a>
           </div>
         </div>
-        <div className="panel tm-paths">
+        {interesting && <RecordingStrip run={interesting} />}
+        <div className="tm-paths">
           <a href="#time?kind=session">
             <span className="icon-tile violet">
               <Layers3 size={18} />

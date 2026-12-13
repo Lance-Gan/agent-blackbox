@@ -1,5 +1,4 @@
 import { readPreference, savePreference } from './design/preferences'
-import { Trajectory } from './time/Blueprint'
 import { SearchDialog } from './shell/SearchDialog'
 import { OverviewSwitch } from './monitoring/Summary'
 import { Navigation, navigation } from './shell/Navigation'
@@ -13,6 +12,7 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  ChevronDown,
   Command,
   FlaskConical,
   GitFork,
@@ -61,7 +61,18 @@ function Login({ retry }: { retry: () => void }) {
       <main className="login-card">
         <div className="login-cover">
           <Logo />
-          <Trajectory fork />
+          <svg className="login-print" viewBox="0 0 300 154" fill="none" aria-hidden>
+            <path
+              d="M0 77H48Q60 77 60 65V32Q60 20 72 20H104M48 77Q60 77 60 89V122Q60 134 72 134H104M120 20H150Q162 20 162 32V65Q162 77 174 77H214M120 134H150Q162 134 162 122V89Q162 77 174 77"
+              stroke="currentColor"
+            />
+            <path d="M231 77H300" stroke="currentColor" strokeDasharray="3 4" />
+            <g stroke="currentColor">
+              <circle cx="112" cy="20" r="8" />
+              <circle cx="112" cy="134" r="8" />
+            </g>
+            <path d="M215 58V96M223 58V96" stroke="var(--signal)" strokeWidth="3" />
+          </svg>
           <div>
             <b>智能体运行控制台</b>
             <p>查看执行记录，审核工具请求，核验每一次操作。</p>
@@ -335,6 +346,25 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
         )}
         <div className="workspace">
           <header className="topbar">
+            <div className="workspace-path">
+              <a href="#overview" className="product-name">
+                Blackbox
+              </a>
+              <span aria-hidden className="path-slash">
+                /
+              </span>
+              <button
+                type="button"
+                className="workspace-switch"
+                title={board.workspace}
+                onClick={() => setModal({ type: 'workspace' })}
+                aria-label={'当前工作区 ' + board.workspace}
+              >
+                <span>{board.workspace}</span>
+                <ChevronDown size={13} />
+              </button>
+              {me.mode === 'demo' && <small>演示</small>}
+            </div>
             <button
               className="icon-button mobile-only"
               aria-label="打开导航"
@@ -420,7 +450,13 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               )}
             </div>
           </header>
-          <main ref={content} className="content" data-view={current.id} tabIndex={-1}>
+          <main
+            ref={content}
+            className="content"
+            data-view={current.id}
+            data-scope={sessionHome ? 'sessions' : undefined}
+            tabIndex={-1}
+          >
             {board.policy.suspended && (
               <a href="#policies" className="alert warn">
                 <TriangleAlert size={17} />

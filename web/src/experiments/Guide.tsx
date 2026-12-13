@@ -25,8 +25,8 @@ export function ExperimentGuide({
           </span>
           <h2>{title}</h2>
           <p>{description}</p>
-          <div className="button-row">{children}</div>
         </div>
+        <div className="button-row">{children}</div>
         <ol>
           {steps.map(([Icon, name, detail]) => (
             <li key={name}>

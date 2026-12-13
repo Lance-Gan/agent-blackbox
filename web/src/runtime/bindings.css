@@ -4,7 +4,8 @@
   border-bottom: 1px solid var(--hair);
 }
 .tool-bindings header,
-.binding-map span {
+.binding-map :is(.binding-self, a) > span,
+.binding-map .binding-empty {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -20,12 +21,16 @@
 }
 .binding-map {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px minmax(130px, 1fr) 16px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(135px, 0.9fr) 28px minmax(0, 1fr);
   align-items: center;
+  padding: 16px;
+  background:
+    radial-gradient(var(--graph-mark) 0.8px, transparent 1px) center/16px 16px,
+    var(--graph-paper);
+  border-block: 1px solid var(--hair);
 }
 .binding-map > svg {
-  color: var(--accent);
+  color: var(--wire-live);
 }
 .binding-map > .no-edge {
   visibility: hidden;
@@ -47,9 +52,10 @@
 .binding-links a,
 .binding-self {
   display: grid;
+  position: relative;
   gap: 5px;
-  border: 1px solid var(--border);
-  background: var(--subtle);
+  border: 1px solid var(--line);
+  background: var(--surface);
   padding: 10px 12px;
   border-radius: var(--control);
   overflow-wrap: anywhere;
@@ -66,20 +72,77 @@
   border-color: var(--focus);
   background: var(--selected);
 }
+.binding-links a:focus-visible {
+  outline-offset: 1px;
+}
 .binding-links code {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   line-height: 1.5;
 }
 .binding-self {
-  border-color: var(--accent-line);
-  color: var(--accent);
-  background: var(--selected);
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
+  color: var(--ink);
+}
+@container (width > 595px) {
+  /* Each row owns its piece of the shared vertical line. Field names can wrap
+     independently, so the join must follow the row rather than a fixed y. */
+  .binding-links:first-child {
+    margin-right: 20px;
+  }
+  .binding-links:last-child {
+    margin-left: 20px;
+  }
+  .binding-links a::before,
+  .binding-links a::after,
+  .binding-links a > span::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    background: var(--wire-live);
+  }
+  .binding-links a::before {
+    top: -4px;
+    bottom: -4px;
+    width: 1px;
+    right: -21px;
+  }
+  .binding-links a:first-child::before {
+    top: 50%;
+  }
+  .binding-links a:last-child::before {
+    bottom: 50%;
+  }
+  .binding-links a::after {
+    top: 50%;
+    height: 1px;
+    right: -21px;
+    width: 20px;
+  }
+  .binding-links a > span::after {
+    right: -5px;
+    top: calc(50% - 3.5px);
+    width: 8px;
+    height: 8px;
+    border: 1px solid var(--surface);
+    border-radius: 50%;
+    z-index: 1;
+  }
+  .binding-links:last-child a::before,
+  .binding-links:last-child a::after {
+    left: -21px;
+    right: auto;
+  }
+  .binding-links:last-child a > span::after {
+    right: auto;
+    left: -5px;
+  }
 }
 @container (max-width:595px) {
   .binding-map {
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    gap: 10px;
   }
   .binding-map > svg {
     justify-self: center;
@@ -95,4 +158,32 @@
     justify-content: space-between;
     flex-wrap: wrap;
   }
+}
+
+.tool-row .identifier,
+.tool-identity .identifier,
+.binding-map .identifier {
+  min-width: 0;
+  margin: 0;
+  white-space: normal;
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-weight: 580;
+  text-wrap: pretty;
+}
+.tool-key {
+  flex: 1 1 230px;
+}
+.tool-key + .spacer {
+  display: none;
+}
+.tool-key h2 .identifier {
+  font-size: clamp(14px, 1.12vw, 16px);
+}
+.tool-key .copy-label {
+  margin-top: 4px;
+}
+.binding-map .identifier {
+  text-wrap: balance;
 }

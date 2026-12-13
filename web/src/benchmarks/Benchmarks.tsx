@@ -1,3 +1,4 @@
+import { VersionPair } from '../design/Compare'
 import { ExperimentGuide } from '../experiments/Guide'
 import { useState } from 'react'
 import {
@@ -91,7 +92,7 @@ function Index() {
               </div>
               <div>
                 <b>
-                  {r.baseline} → {r.candidate}
+                  <VersionPair baseline={r.baseline} candidate={r.candidate} />
                 </b>
                 <small>
                   {r.mode === 'local' ? '本地策略' : '远程预测'} · {r.completed} / {r.total}

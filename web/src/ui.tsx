@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useId,
   useRef,
@@ -21,7 +22,8 @@ import {
   Box,
   ChevronLeft,
 } from 'lucide-react'
-import { message } from './api'
+import { ApiError, message } from './api'
+import { clock as localTime } from './format'
 import { statuses, tones } from './format'
 import type { Status, Me, Observation, Overview } from './types'
 import mark from './mark.svg'
@@ -155,17 +157,54 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
     </div>
   )
 }
-export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void }) {
+function RetryAction({ until, retry }: { until?: number; retry?: () => void }) {
+  const [now, update] = useState(Date.now)
+  useEffect(() => {
+    if (!until || until <= now) return
+    const timer = setTimeout(() => update(Date.now()), Math.min(86400000, Math.max(0, until - Date.now())))
+    return () => clearTimeout(timer)
+  }, [now, until])
+  const waiting = !!until && until > now
   return (
-    <div className="alert danger" role="alert">
-      <TriangleAlert size={17} />
-      <span>{message(error)}</span>
+    <>
+      {waiting && (
+        <span>
+          可重试时间 <time dateTime={new Date(until).toISOString()}>{localTime(until, true)}</time>
+        </span>
+      )}
       {retry && (
-        <button className="text-button" onClick={retry}>
+        <button type="button" disabled={waiting} className="text-button" onClick={retry}>
           <RefreshCw size={14} />
           重试
         </button>
       )}
+    </>
+  )
+}
+
+export function ErrorNote({
+  error,
+  retry,
+  previous,
+}: {
+  error: unknown
+  retry?: () => void
+  previous?: number
+}) {
+  const limited = error instanceof ApiError && error.status === 429
+  return (
+    <div className={'alert error-note ' + (limited || previous ? 'warn' : 'danger')} role="alert">
+      <TriangleAlert size={17} />
+      <span>
+        {limited && <code>HTTP 429 · </code>}
+        {error instanceof TypeError && /fetch|network|load failed/i.test(error.message)
+          ? '无法连接服务，请检查网络后重试。'
+          : message(error)}
+        {previous && (
+          <span className="last-reading">刷新未完成，以下统计保留自 {localTime(previous, true)}。</span>
+        )}
+      </span>
+      <RetryAction until={limited ? error.retryAt : undefined} retry={retry} />
     </div>
   )
 }
@@ -190,25 +229,34 @@ export function Callout({
   )
 }
 export function CopyButton({ value, label = '复制' }: { value: string; label?: string }) {
-  const [copied, set] = useState(false)
-  function copy() {
-    void navigator.clipboard
-      .writeText(value)
-      .then(() => {
-        set(true)
-        window.setTimeout(() => set(false), 1600)
-      })
-      .catch(() => set(false))
+  const workspace = useContext(Context)
+  const [state, set] = useState<'ready' | 'copied' | 'denied'>('ready')
+  useEffect(() => set('ready'), [value])
+  useEffect(() => {
+    if (state === 'ready') return
+    const timer = window.setTimeout(() => set('ready'), state === 'copied' ? 1600 : 3200)
+    return () => window.clearTimeout(timer)
+  }, [state])
+  const blocked = '剪贴板不可用，请手动选择并复制'
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value)
+      set('copied')
+    } catch {
+      set('denied')
+      workspace?.notify(blocked, true)
+    }
   }
+  const hint = state === 'copied' ? '已复制' : state === 'denied' ? blocked : label
   return (
-    <button
-      type="button"
-      className="icon-button tiny"
-      aria-label={copied ? '已复制' : label}
-      title={copied ? '已复制' : label}
-      onClick={copy}
-    >
-      {copied ? <Check size={14} /> : <Copy size={14} />}
+    <button type="button" className="icon-button tiny" aria-label={hint} title={hint} onClick={copy}>
+      {state === 'copied' ? (
+        <Check size={14} />
+      ) : state === 'denied' ? (
+        <TriangleAlert size={14} />
+      ) : (
+        <Copy size={14} />
+      )}
     </button>
   )
 }

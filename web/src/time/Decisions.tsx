@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { ComparedKey } from '../design/Compare'
 import { useQueries } from '@tanstack/react-query'
 import { ArrowUpRight, Check, GitFork, History, SlidersHorizontal, Split, Minus } from 'lucide-react'
 import { request } from '../api'
@@ -42,7 +43,19 @@ const marks = {
   context: { name: '选择相同，输入不同', Icon: SlidersHorizontal },
 }
 
-function Proposal({ row, point, letter }: { row: BranchDetail; point?: DecisionPoint; letter: string }) {
+function Proposal({
+  row,
+  point,
+  letter,
+  models,
+  tools,
+}: {
+  row: BranchDetail
+  point?: DecisionPoint
+  letter: string
+  models: string[]
+  tools: string[]
+}) {
   const { me } = useWorkspace()
   const Icon = point ? symbol(point.original) : Minus
   const option = point?.options.find((o) => o.tool === point.original)
@@ -50,7 +63,7 @@ function Proposal({ row, point, letter }: { row: BranchDetail; point?: DecisionP
     <article className="dv-proposal">
       <div className="dv-row">
         <span className="dv-letter">{letter}</span>
-        <code>{row.model}</code>
+        <ComparedKey value={row.model} values={models} />
         {point && (
           <a
             className="text-button"
@@ -63,7 +76,10 @@ function Proposal({ row, point, letter }: { row: BranchDetail; point?: DecisionP
       </div>
       <div className="dv-pick">
         <Icon size={16} />
-        <b>{point ? title(point.original) : '本轮无提议'}</b>
+        <div>
+          <b>{point ? title(point.original) : '本轮无提议'}</b>
+          {point && <ComparedKey value={point.original} values={tools} />}
+        </div>
         {option && (
           <span>
             {option.effect === 'read' ? '读取' : '写入提议'} · {option.units} 单位
@@ -122,6 +138,17 @@ function Rounds({ rows, sources }: { rows: BranchDetail[]; sources: DecisionSour
   const first = turns.findIndex((t) => t.state === 'different' || t.state === 'shorter')
   const [index, choose] = useState(Math.max(0, first))
   const selected = turns[index]
+  const label = useId()
+  const group = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const container = group.current
+    const target = container?.querySelector('button[aria-pressed=true]')
+    if (!container || !target) return
+    const box = container.getBoundingClientRect()
+    const bounds = target.getBoundingClientRect()
+    if (bounds.right > box.right || bounds.left < box.left)
+      container.scrollLeft += (bounds.right + bounds.left - box.right - box.left) / 2
+  }, [index])
   if (!selected) return <Callout>这些分支没有记录工具提议，请查看下方的拦截或终止原因。</Callout>
   return (
     <section className="panel dv-panel" aria-label="逐轮工具选择">
@@ -138,19 +165,30 @@ function Rounds({ rows, sources }: { rows: BranchDetail[]; sources: DecisionSour
           </button>
         )}
       </div>
-      <div role="group" aria-label="选择提议轮次" className="dv-turns">
+      <div role="group" aria-label="选择提议轮次" className="dv-turns" ref={group}>
         {turns.map((t, i) => {
           const { Icon, name } = marks[t.state]
           return (
-            <button
-              key={i}
-              className={t.state}
-              onClick={() => choose(i)}
-              aria-pressed={index === i}
-              aria-label={'第 ' + (i + 1) + ' 轮 · ' + name}
-            >
-              <Icon size={15} />第 {i + 1} 轮
-            </button>
+            <div key={i} className="dv-turn">
+              <button
+                className={t.state}
+                onClick={() => choose(i)}
+                aria-pressed={index === i}
+                aria-describedby={label + i}
+              >
+                <span className="dv-round">
+                  <Icon size={14} />第 {i + 1} 轮 <small>· {name}</small>
+                </span>
+              </button>
+              <span className="dv-tracks" id={label + i}>
+                {t.points.map((proposal, n) => (
+                  <span key={rows[n].id} title={proposal?.original}>
+                    <code>{'ABC'[n]}</code>
+                    {proposal ? title(proposal.original) : '无提议'}
+                  </span>
+                ))}
+              </span>
+            </div>
           )
         })}
       </div>
@@ -164,7 +202,14 @@ function Rounds({ rows, sources }: { rows: BranchDetail[]; sources: DecisionSour
       </p>
       <div className="dv-pair">
         {rows.map((row, i) => (
-          <Proposal row={row} key={row.id} point={selected.points[i]} letter={'ABC'[i]} />
+          <Proposal
+            row={row}
+            key={row.id}
+            point={selected.points[i]}
+            letter={'ABC'[i]}
+            models={rows.map((r) => r.model)}
+            tools={selected.points.flatMap((p) => (p ? [p.original] : []))}
+          />
         ))}
       </div>
     </section>

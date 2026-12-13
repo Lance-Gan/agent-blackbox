@@ -431,7 +431,7 @@
   height: 18px;
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--on-primary);
   border: 1px solid var(--accent-line);
   border-radius: 5px;
 }

@@ -12,7 +12,7 @@ function preference(): Theme {
 function apply(value: Theme) {
   const dark = value === 'system' ? system.matches : value === 'dark'
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0e1521' : '#f9fafc')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#191d1e' : '#fafaf8')
   return dark
 }
 
