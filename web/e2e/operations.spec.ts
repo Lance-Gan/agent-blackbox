@@ -25,7 +25,8 @@ test('operator can inspect latency, follow an attention item and drill into an e
   await page.getByRole('button', { name: '清除时间范围' }).click()
   await expect(page.locator('.period-filter')).toHaveCount(0)
   await page.locator('nav a[href="#operations"]').click()
-  const item = page.locator('.attention-item').first()
+  // The queue can start with an aggregate link to the tool approval inbox.
+  const item = page.locator('.attention-item[href^="#runs/"]').first()
   const destination = await item.getAttribute('href')
   await item.click()
   await expect(page.locator('.watch')).toBeVisible()

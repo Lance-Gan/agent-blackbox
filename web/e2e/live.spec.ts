@@ -32,6 +32,8 @@ test('session overview follows committed events and joins the correct historical
   await page.getByLabel('目标工具').selectOption('inventory.reserve')
   await page.getByLabel('申请件数').fill('2')
   await press(page, '开始执行')
+  // The previous session on the monitor can already be waiting for review.
+  await expect(page).toHaveURL(/#agents\/ses_[a-f0-9]{32}$/)
   await expect(page.locator('.rt-gate')).toContainText('等待独立审批')
   const sid = page.url().split('/').at(-1)!
   const pinned = '/#overview/sessions?focus=' + sid

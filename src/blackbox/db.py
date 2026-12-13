@@ -100,7 +100,15 @@ def check_mode(db: Database, mode: str, *, initialize: bool = False) -> None:
 
 
 def tenant_for(session: Session, tenant_id: str, *, lock: bool = False) -> Tenant:
-    tenant = session.get(Tenant, tenant_id, with_for_update=lock)
+    # Tenant IDs are immutable. PostgreSQL FOR NO KEY UPDATE serializes policy,
+    # capacity and dispatch decisions, but permits the KEY SHARE lock taken by
+    # an independent audit insert's tenant FK while it holds the audit head.
+    tenant = session.get(
+        Tenant,
+        tenant_id,
+        with_for_update={"key_share": True} if lock else None,
+        populate_existing=lock,
+    )
     if not tenant:
         raise Problem("tenant_not_found", "Workspace not found", 404)
     return tenant
