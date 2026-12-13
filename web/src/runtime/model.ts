@@ -57,7 +57,7 @@ export const labels: Record<string, string> = {
   'runtime.stock_insufficient': '可用库存不足，已停止后续调用。',
   'runtime.quantity_limit': '申请数量超过该 Agent 的单次上限。',
   'runtime.cancelled': '提交人或操作员取消了会话。',
-  'runtime.rejected': '审核人已拒绝预留申请。',
+  'runtime.rejected': '审核人已拒绝本次申请。',
   'runtime.step_limit': '会话步数已达上限。',
   'runtime.unit_limit': '剩余执行单位不足以调用目标工具。',
   'runtime.arguments_changed': '工具参数与已授权输入不一致。',
@@ -72,7 +72,17 @@ export const labels: Record<string, string> = {
   'runtime.provider_unavailable': '服务暂时不可用。',
   'runtime.response_mismatch': '工具返回的调用标识与请求不匹配。',
   'runtime.schema_mismatch': '工具结果未通过字段校验。',
-  'runtime.receipt_mismatch': '未能核对预留回执，请联系管理员核对库存，勿重复提交。',
+  'runtime.receipt_mismatch': '回执与获批内容不一致，请核对原操作，勿重复提交。',
+  'runtime.action_pin': '授权指纹缺失或已失效，请联系管理员核对工具和来源。',
+  'runtime.dispatch_disabled': '原派发服务不可用，请核对部署配置。',
+  'runtime.record_invalid': '读取到的标识或版本不符合更新要求。',
+  'runtime.version_reserved': '该记录版本已有派发记录，请查询原会话。',
+  'runtime.action_declined': '外部服务确认未应用本次变更，请核对记录版本和审批时限。',
+  'runtime.receipt_invalid': '外部回执格式异常或服务拒绝访问。',
+  'runtime.receipt_pending': '外部服务尚未提供有效回执。',
+  'runtime.dispatch_missing': '未找到原派发凭证，请由管理员核查事件记录。',
+  'runtime.dispatch_changed': '派发凭证与审计证据不一致。',
+  'runtime.action_route_changed': '回执服务已变更，请由管理员恢复原路由。',
 }
 export function explainRuntime(key: string) {
   return labels[key] ?? key

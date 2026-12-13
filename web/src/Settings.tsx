@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { RuntimeCatalog } from '../../sdk/typescript/src/runtime'
 import {
   ArrowUpRight,
   Code2,
@@ -311,6 +312,10 @@ function CredentialDialog({
   const [subject, setSubject] = useState('')
   const [role, setRole] = useState<Role>('operator')
   const [agent, setAgent] = useState(board.policy.allowed_agents[0] ?? '')
+  const catalog = useApi<RuntimeCatalog>('/v1/runtime/catalog', dialog === 'issue' && role === 'operator')
+  const toolAgents = catalog.data?.profiles.filter((p) => p.grant.enabled).map((p) => p.agent) ?? []
+  const names = [...new Set([...board.policy.allowed_agents, ...toolAgents])]
+  const missing = dialog === 'issue' && role === 'operator' && Boolean(agent) && !names.includes(agent)
   const [ttl, setTtl] = useState(86400)
   const [secret, setSecret] = useState('')
   const session = dialog !== 'issue' && dialog.kind === 'session'
@@ -389,13 +394,29 @@ function CredentialDialog({
               <label>
                 限制 Agent
                 <select value={agent} onChange={(e) => setAgent(e.target.value)}>
-                  {board.policy.allowed_agents.map((name) => (
-                    <option key={name}>{name}</option>
+                  {missing && (
+                    <option value={agent} disabled>
+                      {agent} · 已停用
+                    </option>
+                  )}
+                  {names.map((name) => (
+                    <option key={name} value={name}>
+                      {name} ·{' '}
+                      {board.policy.allowed_agents.includes(name)
+                        ? toolAgents.includes(name)
+                          ? '订单和会话'
+                          : '订单'
+                        : '会话'}
+                    </option>
                   ))}
                   <option value="">不限制</option>
                 </select>
               </label>
             )}
+            {role === 'operator' && catalog.error && (
+              <ErrorNote error={catalog.error} retry={() => void catalog.refetch()} />
+            )}
+            {missing && <Callout tone="warn">该授权已失效，请重新选择 Agent。</Callout>}
             <Callout>
               {role === 'operator' && agent
                 ? '此令牌只允许指定 Agent 通过 SDK 或 API 调用，无法登录控制台。'
@@ -424,7 +445,11 @@ function CredentialDialog({
           {secret ? '关闭' : '取消'}
         </button>
         {!secret && (
-          <button className="btn primary" disabled={busy || (dialog === 'issue' && !valid)} onClick={submit}>
+          <button
+            className="btn primary"
+            disabled={busy || missing || (dialog === 'issue' && !valid)}
+            onClick={submit}
+          >
             {dialog === 'issue' ? '确认创建' : session ? '确认结束' : '确认撤销'}
           </button>
         )}

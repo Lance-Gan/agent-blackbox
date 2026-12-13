@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isRecordChange, RecordImpact } from './RecordChange'
 import {
   ArrowRight,
   ArrowDown,
@@ -15,13 +16,13 @@ import { canReview, canSubmit, timeLabel } from '../format'
 import { Callout, CopyButton, ErrorNote, Fields, Modal, useAction, useWorkspace } from '../ui'
 import { activeSession, fields, formatValue, sessions, title } from './model'
 
-export function ValuesList({ values }: { values: Values }) {
+export function ValuesList({ values, native = true }: { values: Values; native?: boolean }) {
   return (
     <Fields
       rows={Object.entries(values).map(([key, value]) => [
-        fields[key] ?? key,
+        native ? (fields[key] ?? key) : key,
         <span key={key} title={key}>
-          {formatValue(key, value)}
+          {native ? formatValue(key, value) : String(value)}
         </span>,
       ])}
     />
@@ -35,6 +36,7 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
   const [snapshot] = useState(row)
   const { review, pending } = snapshot
   if (!review || !pending) return null
+  const external = isRecordChange(snapshot)
   const args = pending.arguments
   const invalid =
     row.status !== 'awaiting_approval' ||
@@ -49,37 +51,53 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
         fingerprint: review.fingerprint,
       })
       close()
-      notify(decision === 'approve' ? '审批通过，执行前将复核库存和权限' : '已拒绝预留申请')
+      notify(
+        external
+          ? decision === 'approve'
+            ? '审批通过，执行前将复核权限和记录版本'
+            : '已拒绝外部变更'
+          : decision === 'approve'
+            ? '审批通过，执行前将复核库存和权限'
+            : '已拒绝预留申请',
+      )
       void refresh()
     })
   }
   return (
     <Modal
-      title="审核库存预留"
+      title={external ? '审核外部变更' : '审核库存预留'}
       onClose={close}
       subtitle={snapshot.agent + ' · ' + snapshot.submitter + ' 提交'}
     >
       <div className="modal-content">
-        <div className="reservation-review">
-          <span>
-            预留 {args.quantity} 件 · {args.sku}
-          </span>
-          <div>
-            <strong>{args.available}</strong>
-            <ArrowRight size={23} />
-            <strong>{Number(args.available) - Number(args.quantity)}</strong>
-            <small>预计剩余件数</small>
+        {external ? (
+          <RecordImpact row={snapshot} />
+        ) : (
+          <div className="reservation-review">
+            <span>
+              预留 {args.quantity} 件 · {args.sku}
+            </span>
+            <div>
+              <strong>{args.available}</strong>
+              <ArrowRight size={23} />
+              <strong>{Number(args.available) - Number(args.quantity)}</strong>
+              <small>预计剩余件数</small>
+            </div>
+            <small>
+              库存快照 v{args.stock_version} · 授权上限 {snapshot.binding.profile.grant.max_reservation} 件
+            </small>
           </div>
-          <small>
-            库存快照 v{args.stock_version} · 授权上限 {snapshot.binding.profile.grant.max_reservation} 件
-          </small>
-        </div>
+        )}
         <Fields
           rows={[
             ['目标', snapshot.request.objective],
             ['提议依据', pending.rationale],
-            ['仓库', String(args.warehouse ?? '—')],
-            ['运费试算', formatValue('fee_cents', args.fee_cents)],
+            ...(external
+              ? [['授权版本', snapshot.agent + ' v' + snapshot.binding.profile.revision] as [string, string]]
+              : [
+                  ['仓库', String(args.warehouse ?? '—')] as [string, string],
+                  ['运费试算', formatValue('fee_cents', args.fee_cents)] as [string, string],
+                ]),
             ['审批截止', timeLabel(review.expires_at)],
           ]}
         />
@@ -90,7 +108,14 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
           </summary>
           <code>{review.fingerprint}</code>
           <CopyButton value={review.fingerprint} label="复制审批指纹" />
-          <ValuesList values={args} />
+          {external ? (
+            <>
+              <code>授权指纹 {snapshot.binding.profile.grant.action_pins?.[snapshot.target]}</code>
+              <Fields rows={Object.entries(args).map(([key, value]) => [key, String(value)])} />
+            </>
+          ) : (
+            <ValuesList values={args} />
+          )}
         </details>
         <label>
           审批意见
@@ -104,6 +129,10 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
         </label>
         {invalid ? (
           <Callout tone="warn">该审批已失效。请关闭后核对最新状态。</Callout>
+        ) : external ? (
+          <Callout tone="warn">
+            批准后平台可向外部系统发出一次变更，派发后无法撤回。仅在回执内容和新版本均匹配时确认成功。
+          </Callout>
         ) : (
           <Callout>通过后将实际减少工作区可用库存。库存版本或权限变动将使本次授权失效。</Callout>
         )}
@@ -112,11 +141,11 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
       <footer className="modal-actions">
         <button className="btn destructive" onClick={() => decide('reject')} disabled={busy || invalid}>
           <X size={15} />
-          拒绝预留
+          {external ? '拒绝变更' : '拒绝预留'}
         </button>
         <button className="btn primary" onClick={() => decide('approve')} disabled={busy || invalid}>
           <Check size={15} />
-          批准预留
+          {external ? '批准变更' : '批准预留'}
         </button>
       </footer>
     </Modal>
@@ -148,7 +177,10 @@ function Propose({ row, candidate, close }: { row: AgentSession; candidate: Cand
       onClose={close}
     >
       <div className="modal-content">
-        <ValuesList values={candidate.arguments} />
+        <ValuesList
+          values={candidate.arguments}
+          native={row.binding.tools.find((t) => t.name === candidate.tool)?.driver === 'native'}
+        />
         <label>
           提议理由
           <textarea rows={3} value={reason} maxLength={240} onChange={(e) => setReason(e.target.value)} />
@@ -180,6 +212,7 @@ export function SessionControls({ row }: { row: AgentSession }) {
   const { me } = useWorkspace()
   const [review, setReview] = useState(false)
   const [candidate, pick] = useState<Candidate>()
+  const external = isRecordChange(row)
   const independent = canReview(me.role) && me.subject !== row.submitter
   const controller = canSubmit(me.role) && (row.submitter === me.subject || me.mode === 'demo')
   return (
@@ -190,20 +223,26 @@ export function SessionControls({ row }: { row: AgentSession }) {
             <ShieldCheck size={17} />
             等待独立审批
           </h3>
-          <p>
-            {String(row.pending.arguments.sku)} · 申请预留 <b>{row.pending.arguments.quantity} 件</b>
-          </p>
-          <div>
-            <span>当前可用 {row.pending.arguments.available}</span>
-            <ArrowDown size={14} />
-            <span>
-              预计剩余 {Number(row.pending.arguments.available) - Number(row.pending.arguments.quantity)}
-            </span>
-          </div>
+          {external ? (
+            <RecordImpact row={row} compact />
+          ) : (
+            <>
+              <p>
+                {String(row.pending.arguments.sku)} · 申请预留 <b>{row.pending.arguments.quantity} 件</b>
+              </p>
+              <div>
+                <span>当前可用 {row.pending.arguments.available}</span>
+                <ArrowDown size={14} />
+                <span>
+                  预计剩余 {Number(row.pending.arguments.available) - Number(row.pending.arguments.quantity)}
+                </span>
+              </div>
+            </>
+          )}
           <small>{timeLabel(row.review.expires_at)} 前有效</small>
           {independent ? (
             <button className="btn primary" onClick={() => setReview(true)}>
-              审核库存预留
+              {external ? '审核外部变更' : '审核库存预留'}
               <ArrowRight size={15} />
             </button>
           ) : (
@@ -259,7 +298,7 @@ export function CancelSession({ row }: { row: AgentSession }) {
       {open && (
         <Modal title="取消这次会话？" onClose={() => toggle(false)}>
           <div className="modal-content">
-            <p>后续工具调用和未完成的审批会停止，已记录的执行证据会保留。已提交的库存变动无法在此撤回。</p>
+            <p>后续工具调用和未完成的审批会停止，已记录的执行证据会保留。已派发的变更无法在此撤回。</p>
             {!enabled && <Callout tone="warn">会话状态已更新，当前已不能取消。</Callout>}
             {error != null && <ErrorNote error={error} />}
           </div>

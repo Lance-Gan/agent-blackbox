@@ -219,7 +219,12 @@ function CaseEditor({
             onChange={(e) => selectFault(e.target.value as RuntimeCase['fault'])}
           >
             {Object.keys(faults)
-              .filter((key) => key !== 'order_frozen' && (key !== 'verify_mismatch' || reserve))
+              .filter(
+                (key) =>
+                  key !== 'order_frozen' &&
+                  (key !== 'verify_mismatch' ||
+                    specs.some((t) => t.effect === 'write' && t.name === row.target)),
+              )
               .map((key) => (
                 <option key={key} value={key}>
                   {shortFault(key as RuntimeCase['fault'])}

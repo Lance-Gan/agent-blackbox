@@ -200,7 +200,13 @@ function PlanDetails({ data }: { data: SessionPreview }) {
             <dt>有效期</dt>
             <dd>{limits.seconds} 秒</dd>
           </div>
-          {data.requires_approval && (
+          {data.external_writes?.length > 0 && (
+            <div>
+              <dt>记录版本</dt>
+              <dd>按读取值核对</dd>
+            </div>
+          )}
+          {req.target === 'inventory.reserve' && (
             <div>
               <dt>预留数量</dt>
               <dd>
@@ -279,6 +285,11 @@ export function PlanView({
         {warns && (
           <Callout tone="warn">
             {data.warnings.map((w) => warnings[w]).join(' ')} 启动仍会执行前置步骤并可能产生费用。
+          </Callout>
+        )}
+        {!!data.external_writes?.length && (
+          <Callout tone="warn">
+            {data.external_writes.join('、')} 将在独立审批后更新外部业务记录。派发后只能核对回执，无法撤回。
           </Callout>
         )}
         {(data.external_reads.length > 0 || data.remote_model) && (

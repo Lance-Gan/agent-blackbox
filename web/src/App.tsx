@@ -639,7 +639,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                     <a href="#approvals" onClick={close}>
                       审批中心
                     </a>
-                    核对订单或库存版本、金额与模拟影响。审批通过后系统会再次校验。
+                    核对订单、库存或外部记录的版本与预期影响。审批通过后系统会再次校验。
                   </p>
                 </span>
               </div>

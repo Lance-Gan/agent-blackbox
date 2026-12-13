@@ -1,0 +1,161 @@
+.change-grant,
+.record-impact,
+.dispatch-status {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 18px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.change-grant,
+.record-impact {
+  border: 1px solid #eddbb3;
+  background: #fffcf5;
+  border-radius: var(--radius);
+}
+.change-grant header,
+.record-impact header,
+.record-id,
+.dispatch-status h3,
+.record-impact header span,
+.record-id span {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.change-grant header svg,
+.record-impact header span,
+.dispatch-status h3 svg {
+  color: #95540b;
+}
+.change-grant header .badge,
+.record-impact header code,
+.record-id span {
+  margin-left: auto;
+}
+.change-grant dl,
+.record-impact dl {
+  margin: 0;
+  display: grid;
+  border: 1px solid #eae1d3;
+  overflow: hidden;
+  border-radius: 8px;
+  background: white;
+}
+.change-grant dl > div,
+.record-impact dl > div {
+  display: grid;
+  grid-template-columns: minmax(64px, 40%) minmax(0, 1fr);
+  align-items: center;
+  border-top: 1px solid #f0eae1;
+  padding: 9px 12px;
+  gap: 8px;
+}
+.change-grant dl > div:first-child,
+.record-impact dl > div:first-child {
+  border-top: 0;
+}
+.change-grant dt,
+.record-impact dt,
+.change-pin span,
+.record-impact small,
+.dispatch-status p,
+.dispatch-status small {
+  color: var(--muted);
+}
+.change-grant dd,
+.record-impact dd {
+  margin: 0;
+  text-align: right;
+}
+.change-grant label {
+  display: flex;
+  flex-flow: row;
+  align-items: flex-start;
+  gap: 9px;
+  color: #6c3e0e;
+  line-height: 1.55;
+}
+.change-grant label input {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.change-pin {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.change-pin code {
+  font-size: 11px;
+  line-height: 1.5;
+  user-select: all;
+}
+.record-impact.compact {
+  padding: 0;
+  border: 0;
+  background: none;
+  gap: 9px;
+}
+.record-impact header {
+  font-size: 12px;
+}
+.record-impact .record-id strong {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.record-impact .record-id span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.record-impact details summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 4px 0;
+}
+.record-impact details[open] summary {
+  margin-bottom: 6px;
+}
+.dispatch-status {
+  border-color: #e6c995;
+  line-height: 1.6;
+}
+.dispatch-status h3 {
+  font-size: 15px;
+}
+.dispatch-status .btn {
+  justify-content: center;
+}
+@media (max-width: 520px) {
+  .record-impact,
+  .change-grant,
+  .dispatch-status {
+    padding: 14px;
+  }
+  .change-pin {
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+  }
+  .change-pin code {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+.prior-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+  color: var(--muted);
+  vertical-align: middle;
+}
+.record-impact dd b {
+  color: #245d46;
+  vertical-align: middle;
+}

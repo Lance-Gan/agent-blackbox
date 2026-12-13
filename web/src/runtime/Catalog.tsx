@@ -32,7 +32,12 @@ function ContractPanel({ item, catalog }: { item: CatalogItem; catalog: RuntimeC
   const { launch, me } = useWorkspace()
   const { manifest } = item
   const Icon = symbol(manifest.name)
-  const grants = catalog.profiles.filter((p) => p.grant.enabled && p.grant.tools.includes(manifest.name))
+  const grants = catalog.profiles.filter(
+    (p) =>
+      p.grant.enabled &&
+      p.grant.tools.includes(manifest.name) &&
+      (manifest.driver !== 'https-action' || p.grant.action_pins?.[manifest.name] === item.fingerprint),
+  )
   const plan = graph(
     [manifest.name],
     catalog.tools.map((t) => t.manifest),
@@ -108,7 +113,7 @@ function ContractPanel({ item, catalog }: { item: CatalogItem; catalog: RuntimeC
               <div key={key}>
                 <span>
                   <code>{key}</code>
-                  {fields[key] && <small>{fields[key]}</small>}
+                  {manifest.driver === 'native' && fields[key] && <small>{fields[key]}</small>}
                 </span>
                 <span>
                   <b>{port.kind}</b>

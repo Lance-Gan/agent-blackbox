@@ -43,6 +43,9 @@ export const isFault = (item: AuditEvent) =>
     'runtime.recovered',
     'step.retry',
     'runtime.retrying',
+    'runtime.dispatch_uncertain',
+    'runtime.needs_reconciliation',
+    'runtime.reconciliation_requested',
     'gateway.response_unknown',
     'verification.uncertain',
     'reconciliation.requested',
@@ -53,11 +56,14 @@ export const isFault = (item: AuditEvent) =>
     'run.expired',
   ].includes(item.kind)
 export function phase(item: AuditEvent) {
-  if (isFault(item)) return item.kind.includes('recover') ? 'recovery' : 'fault'
+  if (isFault(item))
+    return item.kind.includes('recover') || item.kind === 'runtime.reconciliation_requested'
+      ? 'recovery'
+      : 'fault'
   if (/failed|blocked|expired|rejected|cancelled/.test(item.kind)) return 'stop'
   if (item.kind.includes('succeeded')) return 'verified'
   if (/approval|approved|policy/.test(item.kind)) return 'review'
-  if (/committed|simulated|gateway|sandbox.applied/.test(item.kind)) return 'write'
+  if (/committed|simulated|dispatch|gateway|sandbox.applied/.test(item.kind)) return 'write'
   if (/read|observed/.test(item.kind)) return 'read'
   return 'control'
 }
@@ -126,7 +132,8 @@ export function sessionAt(session: AgentSession, history: AuditEvent[]): AgentSe
       frame.pending = null
       if (kind === 'runtime.succeeded') frame.result = observation.output
     }
-    if (!activeSession(frame.status)) {
+    if (activeSession(frame.status)) frame.finished_at = null
+    else {
       frame.finished_at = event.at
       if (
         frame.status !== 'succeeded' &&

@@ -70,6 +70,19 @@ export function single(source: AgentSession, event: AuditEvent, revision: number
 
 export function presets(source: AgentSession, base: RuntimeCase): RuntimeCase[] {
   const reserve = source.target === 'inventory.reserve'
+  if (source.binding.tools.some((t) => t.name === source.target && t.driver === 'https-action')) {
+    return [
+      { ...base, label: '外部变更投影' },
+      {
+        ...base,
+        label: '回执不符时停止',
+        fault: 'verify_mismatch',
+        expected: 'simulation.receipt_mismatch',
+        output: {},
+      },
+      { ...base, label: '失联后接管', fault: 'lease_loss' },
+    ]
+  }
   const available = source.history.find((h) => h.tool === 'inventory.check')?.output.available
   const count = source.request.inputs.quantity
   const fixture =

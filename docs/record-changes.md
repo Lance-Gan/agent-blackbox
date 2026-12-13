@@ -35,6 +35,18 @@ uv run --locked python scripts/action_drill.py
 
 Compose 的受管 API 和 Kubernetes 的 API 均不需要业务密钥。Kubernetes 将写入密钥从 `blackbox-worker-auth` 中的 `runtime-actions-key` 注入执行器。单进程自托管时 API 与执行器共享进程和密钥，应限制在可信测试环境。需要进程级隔离时使用分离的受管部署。不得提交包含密钥的环境文件。
 
+## 控制台操作
+
+以下截图来自隔离的 OIDC 工作区。先用管理员身份在「工具中心 → Agent 授权」勾选变更工具、加入上游读取依赖，核对允许的字段和绑定指纹。切换到操作员，在「Agent 运行时」选择目标，确认预检结果后启动。审批人可通过「审批中心」进入同一会话，查看原始记录与拟写值。审批意见和决定会成为历史事件。
+
+| [管理员授权核对](images/change-grant.png) | [操作员启动预检](images/change-plan.png) |
+| --- | --- |
+| [![独立审批](images/change-review.png)](images/change-review.png) | [![外部回执未确认](images/change-uncertain.png)](images/change-uncertain.png) |
+
+[等待独立审批的完整会话](images/change-session.png) · [手机端审核](images/change-review-mobile.png) · [手机端待核对](images/change-uncertain-mobile.png) · [回执已核验](images/change-verified.png)
+
+「运行洞察 → 业务会话」优先展示待核对变更。操作员可复制操作 ID 与请求摘要，也可在 Time Machine 从待核对事件进入 Simulation Lab，选择「模拟回执不一致」验证异常处置。新建会话评估会提供正常投影、回执不一致、失联接管三组预设场景。
+
 ## 登记与审批
 
 1. [工具示例](../examples/runtime/tickets.json)中的 `tickets.read` 可由[HTTPS 或 MCP 只读桥](agent-runtime.md#在同一张图上混用-https-和-mcp)提供。`resource_id` 和整型 `version` 必须取自同一次读取。标识限定为 1 至 128 个字母、数字、点、横线和下划线，首字符为字母或数字。版本为 0 至 9007199254740990。

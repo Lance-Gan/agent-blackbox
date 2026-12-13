@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DispatchStatus, isRecordChange } from './RecordChange'
 import {
   ArrowLeft,
   ArrowRight,
@@ -326,24 +327,31 @@ function Overview() {
       ) : (
         <div className="rt-profiles">
           {profiles.slice(0, 3).map((p) => {
+            const change = Object.keys(p.grant.action_pins ?? {})[0]
             const write = p.grant.max_reservation > 0
-            const Icon = write ? Orbit : Bot
-            const target = write
-              ? 'inventory.reserve'
-              : p.grant.tools.includes('inventory.check')
-                ? 'inventory.check'
-                : p.grant.tools.at(-1)
+            const Icon = write || change ? Orbit : Bot
+            const target = change
+              ? change
+              : write
+                ? 'inventory.reserve'
+                : p.grant.tools.includes('inventory.check')
+                  ? 'inventory.check'
+                  : p.grant.tools.at(-1)
             return (
               <article className="panel rt-profile" key={p.agent}>
                 <header>
-                  <span className={'icon-tile ' + (write ? 'violet' : 'green')}>
+                  <span className={'icon-tile ' + (write || change ? 'violet' : 'green')}>
                     <Icon size={22} />
                   </span>
                   <div>
                     <h3>{p.agent}</h3>
                     <small>
-                      {write ? '独立审批 · 单次最多 ' + p.grant.max_reservation + ' 件' : '只读权限'} ·{' '}
-                      {p.grant.tools.length} 个工具
+                      {change
+                        ? '外部变更 · 需独立审批'
+                        : write
+                          ? '独立审批 · 单次最多 ' + p.grant.max_reservation + ' 件'
+                          : '只读权限'}{' '}
+                      · {p.grant.tools.length} 个工具
                     </small>
                   </div>
                   <span className="spacer" />
@@ -390,7 +398,7 @@ function Overview() {
       {!!board.session_pending && (
         <a href="#approvals" className="alert warn">
           <ShieldCheck size={17} />
-          {board.session_pending} 次库存写入正在等待独立审批
+          {board.session_pending} 次工具写入正在等待独立审批
           <span className="spacer" />
           <ArrowRight size={16} />
         </a>
@@ -454,10 +462,16 @@ export function ToolPanel({ row, selected }: { row: AgentSession; selected: stri
                 return (
                   <div key={name}>
                     <span>
-                      {fields[name] ?? name}
+                      {tool.driver === 'native' ? (fields[name] ?? name) : name}
                       <small>{port.source ? title(port.source) : '任务输入'}</small>
                     </span>
-                    <b>{value != null ? formatValue(name, value) : '待获取'}</b>
+                    <b>
+                      {value != null
+                        ? tool.driver === 'native'
+                          ? formatValue(name, value)
+                          : String(value)
+                        : '待获取'}
+                    </b>
                   </div>
                 )
               })}
@@ -470,14 +484,18 @@ export function ToolPanel({ row, selected }: { row: AgentSession; selected: stri
                 {call && <span>{duration(call.finished_at - call.created_at)}</span>}
               </h3>
               {call ? (
-                <ValuesList values={call.output} />
+                <ValuesList values={call.output} native={tool.driver === 'native'} />
               ) : (
                 <p>
-                  {pending && row.status === 'awaiting_approval'
-                    ? '审批通过并复核后才会写入。'
-                    : activeSession(row.status)
-                      ? '等待调用结果。'
-                      : '此节点没有完成调用。'}
+                  {pending && row.status === 'needs_reconciliation'
+                    ? '业务结果尚未确认，请核对原操作回执。'
+                    : pending && row.error === 'runtime.action_declined'
+                      ? '业务系统已明确拒绝本次变更。'
+                      : pending && row.status === 'awaiting_approval'
+                        ? '审批通过并复核后才会写入。'
+                        : activeSession(row.status)
+                          ? '等待调用结果。'
+                          : '此节点没有完成调用。'}
                 </p>
               )}
             </div>
@@ -609,11 +627,16 @@ function Result({ row }: { row: AgentSession }) {
         <CheckCircle2 size={17} />
         {row.sandbox
           ? '模拟结果已核验'
-          : row.target === 'inventory.reserve'
-            ? '库存预留已核验'
-            : '已取得目标结果'}
+          : isRecordChange(row)
+            ? '外部变更已核验'
+            : row.target === 'inventory.reserve'
+              ? '库存预留已核验'
+              : '已取得目标结果'}
       </h3>
-      <ValuesList values={row.result} />
+      <ValuesList
+        values={row.result}
+        native={row.binding.tools.find((t) => t.name === row.target)?.driver === 'native'}
+      />
       {!row.sandbox && row.target === 'inventory.reserve' && (
         <a className="text-button" href="#tools?tab=inventory">
           <Boxes size={15} />
@@ -665,16 +688,19 @@ function SessionView({ id }: { id: string }) {
           <FileDown size={15} />
           导出证据
         </button>
-        {!row.sandbox && !activeSession(row.status) && canSubmit(me.role) && (
-          <button
-            className="btn compact"
-            disabled={board.policy.suspended}
-            onClick={() => launch(row.agent, row.target)}
-          >
-            <Play size={14} />
-            新建同类任务
-          </button>
-        )}
+        {!row.sandbox &&
+          row.status !== 'needs_reconciliation' &&
+          !activeSession(row.status) &&
+          canSubmit(me.role) && (
+            <button
+              className="btn compact"
+              disabled={board.policy.suspended}
+              onClick={() => launch(row.agent, row.target)}
+            >
+              <Play size={14} />
+              新建同类任务
+            </button>
+          )}
       </div>
       <div className="rt-objective">
         <span className="icon-tile violet">
@@ -691,7 +717,7 @@ function SessionView({ id }: { id: string }) {
       </div>
       {row.sandbox && (
         <Callout>
-          此会话仅使用历史事实，库存保持不变。
+          此会话仅使用历史事实，不会更改业务记录。
           <a className="text-button" href={branchUrl(row.id)}>
             查看模拟分支
             <ArrowRight size={15} />
@@ -721,6 +747,7 @@ function SessionView({ id }: { id: string }) {
         </div>
         <aside className="rt-side">
           <SessionControls row={row} />
+          <DispatchStatus row={row} trail={synced ? trail.data : undefined} />
           <Result row={row} />
           {row.review && row.review.state !== 'pending' && (
             <section className="panel rt-review-record">

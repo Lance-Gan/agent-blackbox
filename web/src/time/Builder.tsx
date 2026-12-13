@@ -203,7 +203,7 @@ function Configure({ source, event }: { source: Source; event: AuditEvent }) {
     : undefined
   const needsReceipt = isOrder
     ? source.row.intent.tool === 'payments.refund'
-    : source.row.target === 'inventory.reserve'
+    : source.row.binding.tools.some((t) => t.effect === 'write' && t.name === source.row.target)
   const total = isOrder ? source.snapshot.refunded_cents + source.row.intent.amount_cents : 0
   const invalidLimits = isOrder
     ? !Number.isFinite(cents(auto)) ||

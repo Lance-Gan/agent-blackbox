@@ -14,6 +14,7 @@ import { canSubmit } from '../format'
 import { Callout, ErrorNote, Modal, useAction, useWorkspace } from '../ui'
 import { refresh, request } from '../api'
 import { graph, title, symbol } from './model'
+import { ActionGrant } from './RecordChange'
 import type { RuntimeProfile, RuntimeGrant, RuntimeCatalog } from '../../../sdk/typescript/src/runtime'
 
 const blank: RuntimeGrant = {
@@ -43,6 +44,12 @@ export function Editor({
   const [confirm, preview] = useState(false)
   const registry = catalog.tools.map((t) => t.manifest)
   const write = grant.tools.includes('inventory.reserve')
+  const actions = catalog.tools.filter(
+    ({ manifest: t }) => t.driver === 'https-action' && grant.tools.includes(t.name),
+  )
+  const unconfirmed = actions.some(
+    ({ manifest: t, fingerprint }) => grant.action_pins?.[t.name] !== fingerprint,
+  )
   const missing = [
     ...new Set(
       grant.tools
@@ -52,11 +59,15 @@ export function Editor({
   ]
   const unknown = grant.tools.filter((name) => !registry.some((t) => t.name === name))
   const used = !profile && catalog.profiles.some((p) => p.agent === name)
-  const invalid = used || !grant.tools.length || (grant.enabled && !!(missing.length + unknown.length))
+  const invalid =
+    used || !grant.tools.length || (grant.enabled && (unconfirmed || !!(missing.length + unknown.length)))
   function toggle(tool: string, enabled: boolean) {
     const tools = enabled ? [...grant.tools, tool] : grant.tools.filter((n) => n !== tool)
+    const action_pins = { ...grant.action_pins }
+    if (!enabled) delete action_pins[tool]
     setGrant({
       ...grant,
+      action_pins,
       tools,
       max_reservation: tools.includes('inventory.reserve') ? grant.max_reservation || 1 : 0,
     })
@@ -110,11 +121,14 @@ export function Editor({
                 {gained.length > 0 && <p>新增　{gained.join('、')}</p>}
                 {lost.length > 0 && <p>移除　{lost.join('、')}</p>}
               </div>
+              {grant.enabled &&
+                actions.map((tool) => <ActionGrant key={tool.manifest.name} grant={grant} tool={tool} />)}
               <Callout tone="warn">
                 {profile
                   ? '正在执行或待审批的旧会话将无法通过下一次权限复核。'
                   : '获得这个身份的操作员可在上述范围内启动任务。'}
                 {write ? ' 库存预留仍需独立审批。' : ''}
+                {grant.enabled && actions.length > 0 && ' 外部工具可在独立审批后更改实际业务记录。'}
               </Callout>
             </>
           ) : (
@@ -184,6 +198,10 @@ export function Editor({
                   </button>
                 </Callout>
               )}
+              {grant.enabled &&
+                actions.map((tool) => (
+                  <ActionGrant key={tool.manifest.name} grant={grant} tool={tool} onChange={setGrant} />
+                ))}
               <div className="form-row grant-budget">
                 <label>
                   最大步数
@@ -332,8 +350,13 @@ export function Profiles({ catalog }: { catalog: RuntimeCatalog }) {
               ))}
             </div>
           </div>
-          <div className={'grant-effect ' + (p.grant.max_reservation ? 'write' : '')}>
-            {p.grant.max_reservation ? (
+          <div className={'grant-effect ' + (p.grant.max_reservation || p.grant.action_pins ? 'write' : '')}>
+            {p.grant.action_pins ? (
+              <>
+                <ShieldAlert size={15} />
+                外部变更 · 需审批
+              </>
+            ) : p.grant.max_reservation ? (
               <>
                 <ShieldAlert size={15} />
                 每次 {p.grant.max_reservation} 件 · 需审批

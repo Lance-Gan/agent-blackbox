@@ -153,7 +153,7 @@ export function AttentionQueue({ data, compact = false }: { data: Operations; co
         <a className="attention-item" href="#approvals">
           <div>
             <span className="badge amber">待审批</span>
-            <b>{board.session_pending} 笔库存预留</b>
+            <b>{board.session_pending} 次工具写入</b>
           </div>
           <small>打开 Agent 审批队列</small>
           <ChevronRight size={16} />
@@ -620,11 +620,13 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
                   </div>
                   <small>
                     {title(item.target)} ·{' '}
-                    {left > 0
-                      ? duration(left) + (waiting ? ' 后重试' : ' 后到期')
-                      : waiting
-                        ? '等待重试'
-                        : '到期，等待确认'}
+                    {item.status === 'needs_reconciliation'
+                      ? '仅核对原回执'
+                      : left > 0
+                        ? duration(left) + (waiting ? ' 后重试' : ' 后到期')
+                        : waiting
+                          ? '等待重试'
+                          : '到期，等待确认'}
                   </small>
                   <ChevronRight size={15} />
                 </a>
@@ -640,6 +642,10 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
             <div className="queue-links">
               {!sandbox && (
                 <>
+                  <a className="text-button" href={filter('needs_reconciliation')}>
+                    待核对
+                    <ArrowUpRight size={12} />
+                  </a>
                   <a className="text-button" href={filter('awaiting_input')}>
                     等待提议
                     <ArrowUpRight size={12} />
@@ -660,7 +666,7 @@ function SessionView({ window, sandbox }: { window: OpsWindow; sandbox: boolean 
       </div>
       <p className="ops-scope">
         {sandbox ? '仅含会话分支与会话回归评估，不含订单沙箱。' : '仅含业务会话，不含订单与模拟分支。'}
-        按提交时间和当前状态统计。待处理显示最先到期的审批与 SDK 提议，再列出重试，最多 12 条。
+        按提交时间和当前状态统计。优先显示待核对变更，再列出审批、SDK 提议和重试，最多 12 条。
       </p>
     </>
   )

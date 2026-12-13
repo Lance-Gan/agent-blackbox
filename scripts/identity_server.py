@@ -20,6 +20,7 @@ import uvicorn
 from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
 from merchant_fixture import fixture_proposal, tls
 from sqlalchemy import select
+from ticket_fixture import tickets
 
 ORIGIN = "https://localhost:18788"
 REDIRECT = ORIGIN + "/auth/callback"
@@ -169,14 +170,20 @@ def serve(folder: Path) -> None:
         secrets.token_hex(32),
         secrets.token_hex(32),
     )
-    with ThreadingHTTPServer(("127.0.0.1", 0), provider(secret, hook_key, model_key)) as server:
-        server.socket = tls(folder).wrap_socket(server.socket, server_side=True)
+    context = tls(folder)
+    with (
+        tickets(folder, "workspace", context) as service,
+        ThreadingHTTPServer(("127.0.0.1", 0), provider(secret, hook_key, model_key)) as server,
+    ):
+        server.socket = context.wrap_socket(server.socket, server_side=True)
         issuer = f"https://127.0.0.1:{server.server_port}"
         settings = Settings(
             mode="self-hosted",
             public_url=ORIGIN,
             embedded_worker=True,
             tick_ms=50,
+            backoff_ms=75,
+            **service.settings(),
             database_url="sqlite:///" + str(folder / "identity.db"),
             oidc_issuer=issuer,
             oidc_client_id="browser",

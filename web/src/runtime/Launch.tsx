@@ -306,7 +306,11 @@ function RequestForm({
           {write && (
             <p>
               <ShieldCheck size={14} />
-              预留上限 {grant.max_reservation} 件 · 写入前需要独立审批
+              {target.driver === 'https-action' ? (
+                '外部记录变更 · 独立审批后按原版本写入'
+              ) : (
+                <>预留上限 {grant.max_reservation} 件 · 写入前需要独立审批</>
+              )}
             </p>
           )}
         </div>

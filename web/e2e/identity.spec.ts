@@ -1,23 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-const baseURL = 'https://localhost:18788'
+import { login, baseURL } from './signIn'
 // Only the disposable browser context accepts this test CA. The runtime
 // verifies discovery, the authorization code exchange and JWKS over TLS.
 test.use({ baseURL, ignoreHTTPSErrors: true, trace: 'off', screenshot: 'off', video: 'off' })
-
-async function login(page: Page, role: string) {
-  await page.goto(baseURL)
-  await page.getByRole('link', { name: '使用单点登录' }).click()
-  await page.getByRole('button', { name: role, exact: true }).click()
-  await expect(page.getByRole('heading', { name: '运行总览' })).toBeVisible()
-  const me = await (await page.request.get('/v1/me')).json()
-  expect(me.role).toBe(role)
-  const cookies = await page.context().cookies()
-  const cookie = cookies.find((item) => item.name === 'bb_session')
-  expect(Boolean(cookie?.secure && cookie.httpOnly && cookie.sameSite === 'Lax')).toBe(true)
-  expect(cookies.some((item) => item.name === 'bb_login')).toBe(false)
-  return me.subject as string
-}
 
 test('OIDC refuses missing and conflicting group mappings', async ({ page }) => {
   for (const role of ['unassigned', 'ambiguous']) {
@@ -197,4 +183,13 @@ test('admin can evaluate a model and export an evidence proposal without activat
   ).toBe(true)
   const state = await (await page.request.get('/v1/model-release')).json()
   expect(state).toMatchObject({ allowed: false, required: true, state: 'pending', pin: null })
+})
+
+test('separate principals authorize, approve, reconcile and simulate a versioned external change', async ({
+  page,
+  browser,
+}) => {
+  const { recordFlow } = await import('./recordFlow')
+  const { scan } = await import('./scan')
+  await recordFlow(page, browser, scan)
 })

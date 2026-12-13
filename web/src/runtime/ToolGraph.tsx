@@ -27,8 +27,18 @@ function layout(tools: Manifest[], space: number) {
   return { height, width, points, edges, card }
 }
 
-function preview(tool: Manifest, seen?: Observation) {
-  if (!seen) return tool.effect === 'write' ? '需独立审批' : tool.units + ' 单位'
+function preview(row: AgentSession, tool: Manifest, seen?: Observation) {
+  if (!seen && tool.effect === 'write') {
+    if (row.sandbox) return '仅模拟'
+    if (row.status === 'needs_reconciliation') return '仅查回执'
+    if (row.step === 'verify') return row.error === 'runtime.action_declined' ? '未生效' : '查验回执'
+    if (row.review?.state === 'approved' && activeSession(row.status)) return '已批准'
+    if (!activeSession(row.status)) return '未派发'
+    return '需独立审批'
+  }
+  if (!seen) return tool.units + ' 单位'
+  if (tool.driver === 'https-action') return 'v' + seen.output.version
+  if (tool.driver !== 'native') return String(Object.values(seen.output)[0])
   const output: Values = seen.output
   const key =
     tool.name === 'catalog.lookup'
@@ -107,10 +117,11 @@ export function ToolGraph({
             const seen = row.history.find((item) => item.tool === name)
             const pending = row.pending?.tool === name
             const failed =
+              row.status !== 'needs_reconciliation' &&
               !activeSession(row.status) &&
               row.status !== 'succeeded' &&
               (pending || (row.target === name && !row.pending))
-            const waiting = pending && row.status === 'awaiting_approval'
+            const waiting = pending && ['awaiting_approval', 'needs_reconciliation'].includes(row.status)
             const Icon = symbol(name)
             const state = seen
               ? 'done'
@@ -137,7 +148,7 @@ export function ToolGraph({
             const label = {
               done: '已完成',
               failed: '已停止',
-              waiting: '待审批',
+              waiting: row.status === 'needs_reconciliation' ? '待核对' : '待审批',
               pending: '运行中',
               ready: '可提议',
               idle: '未调用',
@@ -155,10 +166,16 @@ export function ToolGraph({
                   <b>{title(name)}</b>
                   <StateIcon className={pending && !waiting && !failed ? 'spin' : ''} size={16} />
                 </span>
-                <code>{name}</code>
+                <code>
+                  {tool.driver === 'native'
+                    ? name
+                    : tool.driver === 'https-action'
+                      ? 'HTTPS · 变更'
+                      : tool.driver.toUpperCase() + ' · 读取'}
+                </code>
                 <small>
                   {label}
-                  <span>{preview(tool, seen)}</span>
+                  <span>{preview(row, tool, seen)}</span>
                 </small>
               </button>
             )
