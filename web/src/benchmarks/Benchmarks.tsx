@@ -1,3 +1,4 @@
+import { ExperimentGuide } from '../experiments/Guide'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -28,48 +29,27 @@ function Index() {
   const rows = list.data ?? []
   return (
     <>
-      <section className="panel dc-hero">
-        <div>
-          <span className="eyebrow">
-            <GitCompareArrows size={16} />
-            工具选择 · 固定输入
-          </span>
-          <h2>同一个决策点，两个版本会怎么选？</h2>
-          <p>还原提议前可见的事实与工具，检查选择、违规、延迟和费用。每次只预测下一步，不调用业务工具。</p>
-          <div className="button-row">
-            {canSubmit(me.role) && (
-              <a className="btn primary" href={home + '/new'}>
-                <Plus size={16} />
-                新建模型对照
-              </a>
-            )}
-            <a className="btn" href="#time">
-              <History size={15} />
-              从时间回放选择
-            </a>
-          </div>
-        </div>
-        <aside>
-          <div>
-            <ScanSearch size={18} />
-            <span>
-              <b>核对题目</b>标注预期选择和禁用项
-            </span>
-          </div>
-          <div>
-            <Split size={18} />
-            <span>
-              <b>锁定共同输入</b>仅使用所选时刻之前的观察
-            </span>
-          </div>
-          <div>
-            <ShieldCheck size={18} />
-            <span>
-              <b>按项验收</b>退步或违规都会阻止通过
-            </span>
-          </div>
-        </aside>
-      </section>
+      <ExperimentGuide
+        label="工具选择 · 固定输入"
+        title="对照两个版本的工具选择"
+        description="按提议前可见的事实与工具，比较选择、违规、延迟和费用。每次只预测下一步，不调用业务工具。"
+        steps={[
+          [ScanSearch, '核对题目', '标注预期选择和禁用项'],
+          [Split, '锁定共同输入', '仅使用所选时刻之前的观察'],
+          [ShieldCheck, '按项验收', '退步或违规都会阻止通过'],
+        ]}
+      >
+        {canSubmit(me.role) && (
+          <a className="btn primary" href={home + '/new'}>
+            <Plus size={16} />
+            新建模型对照
+          </a>
+        )}
+        <a className="btn" href="#time">
+          <History size={15} />
+          从时间回放选择
+        </a>
+      </ExperimentGuide>
       <Admission />
       <section className="panel dc-list">
         <header className="panel-head wrap">

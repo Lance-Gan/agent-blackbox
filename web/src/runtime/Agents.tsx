@@ -1,3 +1,4 @@
+import { useRecordAddress } from '../monitoring/recordAddress'
 import { useState } from 'react'
 import { DispatchStatus, isRecordChange } from './RecordChange'
 import {
@@ -84,7 +85,7 @@ const stepName = {
   done: '结束',
 }
 
-function SessionList() {
+function SessionList({ standalone = false }: { standalone?: boolean }) {
   const { launch, me, board } = useWorkspace()
   const initial = new URLSearchParams(location.hash.split('?')[1])
   const fromQuery = (name: string, options: object) => {
@@ -99,6 +100,7 @@ function SessionList() {
   const [period, setPeriod] = useState(() => periodFrom(initial))
   const [text, search] = useState('')
   const [history, page] = useState<RunCursor[]>([])
+  useRecordAddress(standalone ? 'agents' : undefined, { period, status, sandbox: env, agent, target, model })
   const limit = 12
   const catalog = useCatalog()
   const list = useSessionSearch(
@@ -808,7 +810,7 @@ export default function Agents({ id }: { id?: string }) {
             Agent 入口
           </a>
         </div>
-        <SessionList />
+        <SessionList standalone />
       </>
     )
   return <Overview />

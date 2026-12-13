@@ -1,3 +1,4 @@
+import { ExperimentGuide } from './Guide'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -31,52 +32,32 @@ function History() {
   const rows = history.data ?? []
   return (
     <>
-      <div className="ev-intro panel">
-        <div>
-          <span className="eyebrow">
-            <GitCompareArrows size={15} />
-            本地 v1 与 v2 · 隔离执行
-          </span>
-          <h2>同一组会话，逐步检查规划与结果</h2>
-          <p>
-            测量两种规划策略面对库存不足、超时和执行器失联时的表现。每组共用同一份历史记录，核对停止原因、输出和调用消耗。
-          </p>
-          <div className="button-row">
-            {create && (
-              <a className="btn primary" href={home + '/new'}>
-                <Plus size={15} />
-                新建会话评估
-              </a>
-            )}
-            {create && me.mode === 'demo' && (
-              <a className="btn" href="#simulation/drill">
-                <FlaskConical size={15} /> 恢复演练
-              </a>
-            )}
-            <a className="btn" href="#time?kind=session">
-              <FileClock size={15} />
-              查看会话历史
-            </a>
-          </div>
-        </div>
-        <div className="ev-how">
-          <div>
-            <FileClock size={16} />
-            <b>固定来源</b>
-            <span>选择已记录的业务事实</span>
-          </div>
-          <div>
-            <Layers3 size={16} />
-            <b>成对运行</b>
-            <span>最多 8 个场景，16 条分支</span>
-          </div>
-          <div>
-            <FlaskConical size={16} />
-            <b>检查差异</b>
-            <span>逐项追踪退步与额外调用</span>
-          </div>
-        </div>
-      </div>
+      <ExperimentGuide
+        label="本地 v1 与 v2 · 隔离执行"
+        title="同一组会话，逐步检查规划与结果"
+        description="从一份历史记录创建两组分支，比较库存不足、超时或执行器失联时的停止原因、输出和执行消耗。"
+        steps={[
+          [FileClock, '固定来源', '选择已记录的业务事实'],
+          [Layers3, '成对运行', '最多 8 个场景，16 条分支'],
+          [FlaskConical, '检查差异', '逐项追踪退步与额外调用'],
+        ]}
+      >
+        {create && (
+          <a className="btn primary" href={home + '/new'}>
+            <Plus size={15} />
+            新建会话评估
+          </a>
+        )}
+        {create && me.mode === 'demo' && (
+          <a className="btn" href="#simulation/drill">
+            <FlaskConical size={15} /> 恢复演练
+          </a>
+        )}
+        <a className="btn" href="#time?kind=session">
+          <FileClock size={15} />
+          查看会话历史
+        </a>
+      </ExperimentGuide>
       <section className="panel ev-archive">
         <header className="panel-head">
           <h2>

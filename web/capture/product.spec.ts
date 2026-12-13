@@ -90,7 +90,16 @@ test('capture real workflow states for the documentation', async ({ page }) => {
   await page.getByRole('button', { name: /退款预算/ }).click()
   await expect(page.locator('.budget-row.budget-workspace')).toContainText('¥20,000')
   await shoot('budget', 1440, 1100)
-  await page.keyboard.press('Escape')
+  // Restore this fixture's original limits. The paid demo order already consumed budget,
+  // and later captures must be able to request independent approvals.
+  for (const name of ['工作区', 'refund-assistant', 'returns-desk']) {
+    await page.getByLabel(name + ' 24 小时上限').clear()
+  }
+  await page.getByRole('button', { name: '应用到草稿' }).click()
+  await page.getByRole('button', { name: '保存策略' }).click()
+  await expect(page.getByRole('dialog')).toContainText('关闭工作区和所有 Agent')
+  await page.getByRole('button', { name: '确认生效' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('link', { name: '评估实验室' }).click()
   await expect(page.locator('.compare-grid')).toContainText('100%')
   await shoot('evaluation')

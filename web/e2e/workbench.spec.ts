@@ -103,6 +103,25 @@ test('overview, status rings and time drilldown preserve scope and use server co
   await button(page, '清除全部筛选').click()
   await expect(page.getByLabel('执行环境')).toHaveValue('')
   await expect(page.locator('.period-filter')).toHaveCount(0)
+  await expect(page).toHaveURL(/#runs$/)
+  await page.reload()
+  await page.getByLabel('搜索全部运行').fill('ORD-private-query')
+  await page.getByLabel('执行环境').selectOption('true')
+  await expect(page).toHaveURL(/#runs\?sandbox=true$/)
+  await expect(page.getByLabel('搜索全部运行')).toHaveValue('ORD-private-query')
+  await page.reload()
+  await expect(page.getByLabel('搜索全部运行')).toHaveValue('')
+  await expect(page.getByLabel('执行环境')).toHaveValue('true')
+  await page.getByLabel('运行状态').selectOption('blocked')
+  await page.goto('/#runs?sandbox=true')
+  await expect(page.getByLabel('运行状态')).toHaveValue('')
+  await page.goto('/#agents?view=records&sandbox=true&status=blocked')
+  await page.getByLabel('搜索会话记录').fill('SKU-private-query')
+  await page.getByLabel('会话环境').selectOption('false')
+  await expect(page).toHaveURL(/#agents\?view=records&sandbox=false&status=blocked$/)
+  await page.reload()
+  await expect(page.getByLabel('会话环境')).toHaveValue('false')
+  await expect(page.getByLabel('搜索会话记录')).toHaveValue('')
 })
 
 test('graph evidence opens the exact replay frame and event search only navigates on request', async ({
@@ -209,4 +228,33 @@ test('compact governance pages keep contextual links, status and pending evidenc
   await expect(page.locator('.tm-scale')).toContainText(
     '#' + new URLSearchParams(href.split('?')[1]).get('at'),
   )
+})
+
+test('storage restrictions leave the console usable without replaying a new demo mutation', async ({
+  page,
+}) => {
+  const starts: string[] = []
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('request', (r) => {
+    if (r.url().endsWith('/v1/demo/start')) starts.push(r.method())
+  })
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage disabled', 'SecurityError')
+      },
+    })
+  })
+  await page.goto('/#overview')
+  await expect(page.getByText(/已跳过自动运行/)).toBeVisible()
+  await button(page, '折叠导航').click()
+  await button(page, '切换深色外观').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(page.getByText(/已跳过自动运行/)).toBeVisible()
+  await page.getByRole('banner').getByRole('button', { name: '新建任务' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  expect(starts).toHaveLength(0)
+  expect(errors).toHaveLength(0)
 })

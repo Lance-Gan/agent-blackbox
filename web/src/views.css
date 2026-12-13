@@ -765,7 +765,7 @@ select.compact-select,
 }
 .model-legend i,
 .compare-metric .bar i {
-  background: var(--accent-soft);
+  background: var(--series-gray);
 }
 .model-legend i {
   border-radius: 3px;

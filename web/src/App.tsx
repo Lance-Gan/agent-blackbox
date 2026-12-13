@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from './design/preferences'
 import { Trajectory } from './time/Blueprint'
 import { SearchDialog } from './shell/SearchDialog'
 import { OverviewSwitch } from './monitoring/Summary'
@@ -124,7 +125,12 @@ type Dialog =
   | { type: 'replay'; id: string; point: Observation }
 
 function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
-  const [hash, setHash] = useState(location.hash.slice(1) || 'overview')
+  // A list can replace its filters in place, then navigate back to its original hash.
+  // A native navigation always opens a fresh list, even when that string is unchanged.
+  const [{ hash, revision }, setRoute] = useState(() => ({
+    hash: location.hash.slice(1) || 'overview',
+    revision: 0,
+  }))
   const [page, id] = hash.split('?')[0].split('/')
   const historical = page === 'time' || (page === 'runs' && !!id && hash.split('?')[0].endsWith('/replay'))
   const sessionHome = page === 'overview' && id === 'sessions'
@@ -133,12 +139,9 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   const [mobile, setMobile] = useState(false)
   const content = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const previousHash = useRef(hash)
   useEffect(() => {
-    if (previousHash.current === hash) return
-    previousHash.current = hash
-    heading.current?.focus({ preventScroll: true })
-  }, [hash])
+    if (revision) heading.current?.focus({ preventScroll: true })
+  }, [revision])
   useEffect(() => {
     if (!mobile) return
     const desktop = window.matchMedia('(min-width: 901px)')
@@ -149,7 +152,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     return () => desktop.removeEventListener('change', resize)
   }, [mobile])
   const { theme, dark, choose } = useAppearance()
-  const [mini, setMini] = useState(() => localStorage.getItem('bb:mini') === 'true')
+  const [mini, setMini] = useState(() => readPreference('bb:mini') === 'true')
   const [pinned, setPinned] = useState<string>()
   const [pendingCase, stageCase] = useState<Case>()
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
@@ -166,7 +169,8 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     const changed = () => {
       setMobile(false)
       if (location.hash !== '#lab') stageCase(undefined)
-      setHash(location.hash.slice(1) || 'overview')
+      const hash = location.hash.slice(1) || 'overview'
+      setRoute((prev) => ({ hash, revision: prev.revision + 1 }))
       setModal(null)
       window.scrollTo(0, 0)
     }
@@ -199,7 +203,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     )
       return
     welcome.current = true
-    const seen = localStorage.getItem('bb:demo-run')
+    const seen = readPreference('bb:demo-run')
     if (seen && board.runs.some((r) => r.id === seen)) {
       setPinned((current) => current ?? seen)
       setDemoReady(true)
@@ -207,11 +211,17 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     }
     // The overview is bounded. Reuse the same key to recover this browser's
     // own sample even if it has moved beyond the most recent page.
-    const key = localStorage.getItem('bb:demo-key') || crypto.randomUUID()
-    localStorage.setItem('bb:demo-key', key)
+    const existing = readPreference('bb:demo-key')
+    const key = existing || crypto.randomUUID()
+    if (!existing && !savePreference('bb:demo-key', key)) {
+      // Reloading without a persistent idempotency key would enqueue a fresh request each time.
+      setDemoReady(true)
+      notify('浏览器无法保存演示标识，已跳过自动运行。你仍可手动新建任务。')
+      return
+    }
     void request<Run>('/v1/demo/start', 'POST', undefined, key)
       .then((run) => {
-        localStorage.setItem('bb:demo-run', run.id)
+        savePreference('bb:demo-run', run.id)
         setPinned((current) => current ?? run.id)
         void refresh()
       })
@@ -341,7 +351,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               title={mini ? '展开导航' : '折叠导航'}
               onClick={() => {
                 setMini(!mini)
-                localStorage.setItem('bb:mini', String(!mini))
+                savePreference('bb:mini', String(!mini))
               }}
             >
               {mini ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
@@ -450,11 +460,11 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                     }}
                   />
                 ) : (
-                  <RunsPage key={hash} />
+                  <RunsPage key={revision} />
                 )
               ) : page === 'agents' || page === 'tools' ? (
                 <Suspense fallback={<Loading />}>
-                  {page === 'agents' ? <Agents key={hash} id={id} /> : <Catalog id={id} />}
+                  {page === 'agents' ? <Agents key={revision} id={id} /> : <Catalog id={id} />}
                 </Suspense>
               ) : page === 'operations' ? (
                 <OperationsPage scope={id} />

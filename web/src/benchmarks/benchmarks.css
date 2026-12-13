@@ -1,5 +1,4 @@
 /* Decision benchmarks compare the same read-only menu at one event. */
-.dc-hero,
 .dc-entry,
 .dc-tabs,
 .dc-source-line,
@@ -9,7 +8,6 @@
 .dc-option b,
 .dc-mode > label,
 .dc-note,
-.dc-hero .eyebrow,
 .dc-picker-info,
 .dc-picker-info span,
 .dc-nodes button,
@@ -27,7 +25,6 @@
   gap: 10px;
   min-width: 0;
 }
-.dc-hero,
 .dc-builder,
 .dc-confirm,
 .dc-picker,
@@ -37,61 +34,6 @@
 .dc-inspect,
 .dc-entry {
   overflow-wrap: anywhere;
-}
-.dc-hero {
-  padding: 30px 34px;
-  justify-content: space-between;
-  gap: 40px;
-}
-.dc-hero > div {
-  max-width: 565px;
-}
-.dc-hero .eyebrow {
-  color: var(--accent);
-  letter-spacing: 0.7px;
-  font-size: 12px;
-  gap: 6px;
-}
-.dc-hero h2 {
-  font-size: 23px;
-  margin: 11px 0 8px;
-  line-height: 1.45;
-  letter-spacing: -0.4px;
-}
-.dc-hero p {
-  color: var(--muted);
-  line-height: 1.8;
-}
-.dc-hero .button-row {
-  margin-top: 22px;
-}
-.dc-hero aside {
-  background: linear-gradient(130deg, #101d30, #212846);
-  width: 36%;
-  min-width: 255px;
-  color: #c9cee4;
-  padding: 18px 23px;
-  border-radius: 11px;
-  display: grid;
-  gap: 13px;
-}
-.dc-hero aside div {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  line-height: 1.5;
-  font-size: 12px;
-}
-.dc-hero aside svg {
-  color: #93c6ff;
-  flex: none;
-}
-.dc-hero aside b {
-  display: block;
-  color: #fff;
-  font-weight: 600;
-  font-size: 14px;
-  margin-bottom: 1px;
 }
 .dc-entry {
   padding: 15px 22px;
@@ -834,10 +776,6 @@
   .dc-entry > div:nth-of-type(3) {
     display: none;
   }
-  .dc-hero {
-    padding: 24px;
-    gap: 25px;
-  }
   .dc-report .dc-twins {
     grid-template-columns: 1fr;
   }
@@ -846,18 +784,6 @@
   }
 }
 @media (max-width: 700px) {
-  .dc-hero {
-    display: grid;
-    gap: 18px;
-    padding: 20px;
-  }
-  .dc-hero aside {
-    width: 100%;
-    min-width: 0;
-  }
-  .dc-hero h2 {
-    font-size: 19px;
-  }
   .dc-table .panel-head {
     gap: 10px;
   }
@@ -1070,10 +996,6 @@
   }
   .dc-top .btn {
     padding-inline: 8px;
-  }
-  .dc-hero .button-row a {
-    font-size: 12px;
-    padding-inline: 10px;
   }
   .dc-report > header > div:nth-child(2) {
     min-width: 0;

@@ -1,3 +1,4 @@
+import { OutcomeMap } from './experiments/OutcomeMap'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -48,6 +49,14 @@ function Results({ report }: { report: Report }) {
     )
   }
   const cases = report.dataset.cases
+  const entries = cases
+    .map((item, index) => ({
+      item,
+      index,
+      first: report.results.baseline[index],
+      second: report.results.candidate[index],
+    }))
+    .filter(({ first, second }) => !failOnly || first?.passed === false || second?.passed === false)
   const summary = report.summary
   return (
     <>
@@ -82,7 +91,10 @@ function Results({ report }: { report: Report }) {
                   <h3>{name}</h3>
                   {pair.map((item, index) => (
                     <div key={index}>
-                      <strong>{label(item)}</strong>
+                      <strong>
+                        <span className="sr-only">{report.versions[index]} · </span>
+                        {label(item)}
+                      </strong>
                       <span className="bar">
                         <i style={{ width: (100 * get(item)) / max + '%' }} />
                       </span>
@@ -122,6 +134,15 @@ function Results({ report }: { report: Report }) {
             仅看未通过
           </button>
         </header>
+        <OutcomeMap
+          open={set}
+          pairs={entries.map(({ index, item, first, second }) => ({
+            index,
+            label: item.title,
+            baseline: first?.passed,
+            candidate: second?.passed,
+          }))}
+        />
         <div className="scroll-table">
           <table>
             <thead>
@@ -135,10 +156,7 @@ function Results({ report }: { report: Report }) {
               </tr>
             </thead>
             <tbody>
-              {cases.map((item, i) => {
-                const first = report.results.baseline[i],
-                  second = report.results.candidate[i]
-                if (failOnly && first?.passed !== false && second?.passed !== false) return null
+              {entries.map(({ item, index: i, first, second }) => {
                 return (
                   <tr key={i} onClick={() => set(i)}>
                     <td>
@@ -162,9 +180,7 @@ function Results({ report }: { report: Report }) {
             </tbody>
           </table>
         </div>
-        {failOnly &&
-          report.results.baseline.every((item) => item.passed) &&
-          report.results.candidate.every((item) => item.passed) && <Empty title="暂未发现失败用例" />}
+        {failOnly && !entries.length && <Empty title="暂未发现失败用例" />}
       </section>
       {gateOpen && <GateDialog report={report} close={() => setGateOpen(false)} />}
       {focus !== null && (

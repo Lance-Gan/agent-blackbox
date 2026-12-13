@@ -107,9 +107,8 @@ function ActivitySummary({ sessions, period }: { sessions: boolean; period: OpsW
   )
   const data = sessions ? agents.data : orders.data
   const all = data ? total(data.counts) : undefined
-  const suffix = period === '24h' ? '' : '?window=' + period
-  const insights = '#operations' + (sessions ? '/sessions' : '') + suffix
-  const sessionLink = '#operations/sessions' + suffix
+  const insights = inWindow(sessions ? '#operations/sessions' : '#operations', period)
+  const sessionLink = inWindow('#operations/sessions', period)
   const destination = (state?: 'succeeded' | 'blocked') =>
     !data ? insights : sessions ? cohort(false, data, state ? { status: state } : {}) : records(data, state)
   return (

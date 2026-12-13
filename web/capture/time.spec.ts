@@ -21,6 +21,12 @@ test('document the historical refund gate and a recovered branch against its con
   await capture(page, 'sim-lab', 1440, 1000)
   await page.getByRole('button', { name: '运行两个分支' }).click()
   await expect(page.locator('.sl-compare .sl-good')).toHaveCount(2)
+  const branchLinks = () =>
+    page
+      .locator('.sl-compare thead a[href^="#simulation/result/"]')
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('href')))
+  const refunds = await branchLinks()
+  expect(refunds).toHaveLength(2)
   await capture(page, 'compare', 1440, 1100)
   await page.locator('.sl-compare thead a').last().click()
   await expect(page.locator('.sl-scenario')).toBeVisible()
@@ -48,10 +54,16 @@ test('document the historical refund gate and a recovered branch against its con
   await expect(page.locator('.dv-note')).toContainText('本轮模型输入一致')
   await page.getByRole('button', { name: /只看差异/ }).click()
   await capture(page, 'compare-stock', 1440, 1170)
+  const inventory = await branchLinks()
+  expect(inventory).toHaveLength(2)
   await page.locator('nav a[href="#simulation"]').click()
-  await expect(page.locator('.sl-log .sl-row')).toHaveCount(4)
-  await page.getByRole('checkbox').nth(0).check()
-  await page.getByRole('checkbox').nth(1).check()
+  // Other suites have their own branches. Select by the actual comparison links.
+  for (const href of [...refunds, ...inventory]) {
+    const row = page.locator('.sl-log .sl-row').filter({ has: page.locator('a[href="' + href + '"]') })
+    await expect(row).toBeVisible()
+    if (inventory.includes(href)) await row.getByRole('checkbox').check()
+  }
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2)
   await capture(page, 'simulations')
   await capture(page, 'simulations-mobile', 393, 852)
 })

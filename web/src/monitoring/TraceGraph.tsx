@@ -19,7 +19,8 @@ import { active, agentLabel, clock, events as labels, explain, money, shortId } 
 import { Callout, Fields, Json, Modal } from '../ui'
 import type { AuditEvent, Run, Step } from '../types'
 import { atUrl } from '../time/model'
-type NodeState = 'done' | 'running' | 'waiting' | 'off' | 'blocked' | 'skip'
+import { approvalNode, executionNode, type NodeState } from './orderNodes'
+
 type GraphNode = {
   key: string
   label: string
@@ -36,7 +37,6 @@ function graphNodes(run: Run): GraphNode[] {
   const { snapshot, decision, simulation, status, step } = run
   const read = run.intent.tool === 'orders.lookup'
   const preflightBlocked = status === 'blocked' && !snapshot
-  const gated = decision?.verdict === 'approval' && !run.sandbox
   function state(done: unknown, stages: Step[]): NodeState {
     if (done) return 'done'
     if (!stages.includes(step)) return 'off'
@@ -106,42 +106,20 @@ function graphNodes(run: Run): GraphNode[] {
     {
       key: 'approval',
       label: '人工审批',
-      sub:
-        status === 'awaiting_approval'
-          ? '等待处理'
-          : run.approval_id && (step === 'execute' || step === 'verify' || step === 'done')
-            ? '审批通过'
-            : decision && !gated
-              ? '无需审批'
-              : '人工复核',
+      ...approvalNode(run),
       icon: UserRoundCheck,
       x: 70,
       y: 75,
-      state: ['rejected', 'expired'].includes(status)
-        ? 'blocked'
-        : decision && !gated
-          ? 'skip'
-          : state(run.approval_id && ['execute', 'verify', 'done'].includes(step), ['approval']),
       kinds: ['approval.requested', 'approval.approved', 'approval.rejected', 'approval.expired'],
       description: '高风险操作需要独立审批。审批依据绑定策略、请求、订单快照和目标。',
     },
     {
       key: 'result',
       label: read ? '返回结果' : '执行与核验',
-      sub:
-        status === 'succeeded'
-          ? '已核验'
-          : run.error === 'refund.declined'
-            ? '商户已拒绝'
-            : step === 'verify'
-              ? '核对回执'
-              : run.sandbox
-                ? '沙箱副本'
-                : '等待执行',
+      ...executionNode(run),
       icon: FileCheck2,
       x: 90,
       y: 50,
-      state: state(status === 'succeeded', ['execute', 'verify']),
       kinds: [
         'gateway.executed',
         'gateway.dispatched',

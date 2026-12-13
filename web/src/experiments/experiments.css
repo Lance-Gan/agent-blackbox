@@ -1,7 +1,6 @@
 /* Paired evaluations share the workspace palette. Keep comparison columns aligned. */
 .ev-navigation,
 .ev-navigation a,
-.ev-intro .eyebrow,
 .ev-row,
 .ev-source,
 .ev-source-facts h3,
@@ -45,8 +44,6 @@
   color: var(--accent);
   border-color: var(--primary);
 }
-.ev-intro,
-.ev-how,
 .ev-archive > a,
 .ev-editor,
 .ev-threshold-controls,
@@ -60,68 +57,6 @@
   display: grid;
   align-items: center;
   min-width: 0;
-}
-.ev-intro {
-  grid-template-columns: 1fr minmax(260px, 34%);
-  gap: clamp(24px, 5vw, 76px);
-  padding: clamp(22px, 3.2vw, 50px);
-  color: #c3c9dd;
-  background:
-    radial-gradient(ellipse at 94% 20%, #363660 0%, transparent 64%),
-    linear-gradient(123deg, #101d30, #101d30);
-  border-color: #101d30;
-}
-.ev-intro .eyebrow {
-  color: #93c6ff;
-  letter-spacing: 0.04em;
-}
-.ev-intro h2 {
-  font-size: clamp(20px, 2vw, 30px);
-  color: #fff;
-  margin: 12px 0 10px;
-  line-height: 1.4;
-}
-.ev-intro p {
-  max-width: 41em;
-  font-size: 14px;
-  line-height: 1.85;
-}
-.ev-intro .button-row {
-  margin-top: 24px;
-  flex-wrap: wrap;
-}
-.ev-intro .btn:not(.primary) {
-  border-color: #60637c;
-  background: #ffffff0d;
-  color: #fff;
-}
-.ev-intro .btn:not(.primary):hover {
-  background: #ffffff22;
-}
-.ev-how {
-  gap: 18px;
-  padding: 20px 23px;
-  border: 1px solid #ffffff2b;
-  border-radius: 12px;
-  background: #10112645;
-}
-.ev-how > div {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 12px;
-  row-gap: 3px;
-}
-.ev-how svg {
-  color: #93c6ff;
-  margin-top: 3px;
-  grid-row: span 2;
-}
-.ev-how b {
-  color: #f2f4ff;
-  font-weight: 570;
-}
-.ev-how span {
-  font-size: 12px;
 }
 .ev-archive > a {
   grid-template-columns: auto minmax(0, 1.6fr) 1fr 1fr minmax(0, 1.1fr) auto;
@@ -705,7 +640,6 @@
   }
 }
 @media (max-width: 760px), (min-width: 901px) and (max-width: 995px) {
-  .ev-intro,
   .ev-editor {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -713,20 +647,6 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     align-items: start;
-  }
-  .ev-how {
-    grid-template-columns: repeat(3, 1fr);
-    padding: 15px 17px;
-    gap: 12px;
-  }
-  .ev-how > div {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    align-items: flex-start;
-  }
-  .ev-how svg {
-    margin: 0;
   }
   .ev-archive > a {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -768,20 +688,6 @@
   .ev-navigation {
     justify-content: space-evenly;
     gap: 8px;
-  }
-  .ev-intro {
-    padding: 21px 18px;
-    gap: 20px;
-  }
-  .ev-intro .button-row {
-    gap: 7px;
-    margin-top: 16px;
-  }
-  .ev-how span {
-    display: none;
-  }
-  .ev-how b {
-    font-size: 12px;
   }
   .ev-archive > a {
     padding: 14px;

@@ -1,3 +1,4 @@
+import { useRecordAddress } from './monitoring/recordAddress'
 import { atUrl } from './time/model'
 import { TraceGraph } from './monitoring/TraceGraph'
 import { useState } from 'react'
@@ -343,6 +344,7 @@ export function RunsPage() {
   const [env, setEnv] = useState(['true', 'false'].includes(environment) ? environment : '')
   const [history, setHistory] = useState<RunCursor[]>([])
   const [filter, setFilter] = useState('')
+  useRecordAddress('runs', { period, status, sandbox: env })
   const limit = 25
   const runs = useRunSearch(filter, limit, status, env ? env === 'true' : undefined, history.at(-1), period)
   const rows = runs.data?.items ?? []

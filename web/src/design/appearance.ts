@@ -1,16 +1,12 @@
+import { readPreference, savePreference } from './preferences'
 import { useEffect, useState } from 'react'
 
 export type Theme = 'light' | 'dark' | 'system'
 const system = matchMedia('(prefers-color-scheme: dark)')
 
 function preference(): Theme {
-  try {
-    const value = localStorage.getItem('bb:theme')
-    if (value === 'dark' || value === 'system') return value
-  } catch {
-    // A restricted browser can still change the theme for the current page.
-  }
-  return 'light'
+  const value = readPreference('bb:theme')
+  return value === 'dark' || value === 'system' ? value : 'light'
 }
 
 function apply(value: Theme) {
@@ -51,11 +47,7 @@ export function useAppearance() {
     current = value
     setTheme(value)
     setDark(apply(value))
-    try {
-      localStorage.setItem('bb:theme', value)
-    } catch {
-      // Keep the in-memory choice when local preferences cannot be written.
-    }
+    savePreference('bb:theme', value)
   }
   return { theme, dark, choose }
 }
