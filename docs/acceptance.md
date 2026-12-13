@@ -2,7 +2,7 @@
 
 适合在私有网络中评估的自托管版本。团队可以把一个受限业务目标交给 Agent，逐轮检查工具选择，在写入前拦截或请求审批，事后用回执核验结果。平台也可以从同一条历史记录创建隔离实验，定位版本分歧，并要求远程规划器通过审核条件才能使用。
 
-[企业控制台使用与设计](console-design.md) · [离线交互验收](demo/runtime/README.md#离线验收页) · [54 秒库存演练](demo/runtime/blackbox-runtime.mp4) · [47 秒退款流程](demo/blackbox.mp4) · [复核报告和事件](demo/runtime/README.md) · [自动化验收记录](verification.md) · [变更与升级](../CHANGELOG.md)
+[企业控制台使用与设计](console-design.md) · [离线交互验收](demo/runtime/README.md#离线验收页) · [73 秒英文工作台与事件核验](demo/english/README.md) · [54 秒库存演练](demo/runtime/blackbox-runtime.mp4) · [47 秒退款流程](demo/blackbox.mp4) · [复核报告和事件](demo/runtime/README.md) · [自动化验收记录](verification.md) · [变更与升级](../CHANGELOG.md)
 
 ## 先验证最重要的三件事
 

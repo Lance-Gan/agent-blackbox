@@ -1,4 +1,4 @@
-"""Build a portable, network-free viewer for the two published demo recordings."""
+"""Build a portable, network-free viewer for the three published demo recordings."""
 
 import argparse
 import base64
@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import walkthrough
 from runtime_sample import ROOT, verify
 
 SOURCE = ROOT / "web/review"
@@ -51,11 +52,13 @@ def build():
 
     # Only the fixed demo assets are inputs. No runtime config, credentials,
     # workspace data, environment interpolation, or requests to a live service.
+    walkthrough.verify()
     sample = verify(RUNTIME)
     refund = verify_export(DEMO / "events.ndjson", checkpoint=DEMO / "head.json")
     if sample["archive"]["checked"] != 168 or refund["checked"] != 43:
         raise ValueError("Review the chapter mapping for the new recordings")
     assets = {
+        "walkthrough": embedded(walkthrough.SAMPLE, walkthrough.FILES),
         "runtime": embedded(RUNTIME, FILES["runtime"]),
         "refund": embedded(DEMO, FILES["refund"]),
     }

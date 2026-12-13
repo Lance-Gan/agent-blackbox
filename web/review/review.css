@@ -718,6 +718,24 @@ dialog pre {
   }
 }
 
+.heading .switch button {
+  white-space: nowrap;
+}
+@media (max-width: 510px) {
+  .heading .switch {
+    gap: 2px;
+    padding: 3px;
+  }
+  .heading .switch button {
+    font-size: 13px;
+    padding-inline: 2px;
+  }
+}
+@media (min-width: 961px) {
+  .chapters:has(button:nth-child(12)) button {
+    padding-block: clamp(5px, 0.5vw, 9px);
+  }
+}
 .stage aside {
   border: 0;
   border-radius: 0;

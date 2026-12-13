@@ -1,0 +1,79 @@
+1
+00:00:00,000 --> 00:00:02,620
+A customer asks for ¥5,000 back on an ¥8,500 order.
+
+2
+00:00:02,620 --> 00:00:05,223
+The request exceeds the ¥1,000 automatic limit. The worker pauses.
+
+3
+00:00:05,223 --> 00:00:07,910
+Open the review node to see what the policy engine recorded.
+
+4
+00:00:07,910 --> 00:00:13,483
+Return to the exact request and inspect the preceding policy decision.
+
+5
+00:00:13,483 --> 00:00:17,980
+An independent reviewer checks the order version and the ¥3,500 balance after refund.
+
+6
+00:00:17,980 --> 00:00:19,621
+Approval binds this decision to the reviewed request.
+
+7
+00:00:19,621 --> 00:00:23,321
+The worker rechecks the request and confirms the receipt in the local ledger.
+
+8
+00:00:23,321 --> 00:00:27,240
+The recovery drill starts with a stock reservation. Only three steps are allowed.
+
+9
+00:00:27,240 --> 00:00:31,189
+The fourth step is blocked. Stock stays at 120.
+
+10
+00:00:31,189 --> 00:00:35,864
+Two planners try the same three conditions in six isolated branches.
+
+11
+00:00:35,864 --> 00:00:39,116
+The candidate passes all three cases using 23 units. The baseline uses 25.
+
+12
+00:00:39,116 --> 00:00:42,620
+Follow the worker from lease loss at #55 to takeover at #62.
+
+13
+00:00:42,620 --> 00:00:47,253
+Export the 562 ms interval to verify it against the full archive offline.
+
+14
+00:00:47,253 --> 00:00:51,670
+Widen the interval to compare the initial plan with the verified result.
+
+15
+00:00:51,670 --> 00:00:53,971
+The completed branch retains one recorded recovery.
+
+16
+00:00:53,971 --> 00:00:58,959
+Under shortage, checking stock before quoting saves two units.
+
+17
+00:00:58,959 --> 00:01:03,390
+Compare four historical proposals using identical inputs for both planners.
+
+18
+00:01:03,390 --> 00:01:07,127
+Eight local predictions use no business tools. The candidate gets four right.
+
+19
+00:01:07,127 --> 00:01:10,520
+At #65 the candidate checks stock. The baseline asks for a shipping quote.
+
+20
+00:01:10,520 --> 00:01:12,680
+Open event #118 to inspect the comparison report hash.

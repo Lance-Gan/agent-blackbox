@@ -2,6 +2,21 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。历史结果对应表内注明的提交。下载构建产物时请检查其保留期限。
 
+## 2026-12-14 · 英文工作台实录与离线核验
+
+录制时的提交为 [`cb0ec3f`](https://github.com/Lance-Gan/agent-blackbox/commit/cb0ec3fef761a1c1847f64cf15d63489645f461a)。其 [GitHub Actions](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49158117140) 的运行时、控制台与客户端、Compose、Kubernetes 四项通过，覆盖 PostgreSQL、多执行器、备份恢复、离线包复现及集群扩缩容。该次上传的客户端包包含此前的双实录页面，摘要与下节一致。
+
+本节记录新增[英文实录和证据](demo/english/README.md)后的本机复验。应用服务和在线控制台逻辑仍为录制时的版本。若要验证新离线页对应的集群和构建结果，请按提交查看上方工作流。
+
+| 核对分项 | 结果 |
+| --- | --- |
+| [录制样本](../scripts/walkthrough.py) | `python3 -I scripts/walkthrough.py` 离线核对 118 条事件。退款审批、派发与回执的关联成立，库存实验前后数量与版本相同。第 55 到 62 条中，目标分支含失联和接管两条事件，相差 562 毫秒。三个场景中基线通过 2 个，候选通过 3 个。另有四组固定输入的工具选择，一组决策发生变化 |
+| [离线页](../web/e2e/offline-review.spec.ts) | Chrome、WebKit 和 Firefox 各通过 3 项，包括新实录 12 个章节逐一定位、语言切换和文件替换拒绝。三份独立历史共 329 条事件、32 个章节。`make review` 产出 12,686,054 字节，SHA-256 为 `a2c3b3e6726cfef2c4b6e84e226b47a003e35c2ef07e034cd938d8339a89e28d` |
+| 服务与客户端 | SQLite 通过 654 项，跳过 1 项 PostgreSQL 专用测试。PostgreSQL 18.7 迁移后通过全部 655 项。TypeScript SDK 通过 18 项。`make check test smoke connectors model-release dispatch sample clients` 通过 |
+| 浏览器 | Chrome 完整流程 78 项通过。英文、简体中文、明暗外观和多尺寸扫描沿用下节相同的在线控制台。独立离线环境另检查 1440、390、320 像素宽度的英文实录首屏 |
+
+实录使用本地账本、模拟身份和确定性规划策略。演示结果不代表外部支付、线上模型或集群的实测性能。随包附带的检查点只用于一致性验证。独立审计另需[可信的链头或验签材料](replay-verification.md)。
+
 ## 2026-12-14 · 英文入口、区间复核与双语实录
 
 [工作台语言](https://github.com/Lance-Gan/agent-blackbox/commit/e144fc9ac9dae07e3f5c4987f2123afe4d91d515) · [时间机与离线核验](https://github.com/Lance-Gan/agent-blackbox/commit/edf3c8aac8310967efc43415db56bf5d9ca489e0) · [样例与客户端复现](https://github.com/Lance-Gan/agent-blackbox/commit/44c79d2e9feec017aa9a93df406d1e45d769ee5f) · [英文操作手册](replay-verification.md) · [重跑步骤](../CONTRIBUTING.md)

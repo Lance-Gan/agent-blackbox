@@ -49,6 +49,7 @@ browser: build
 	$(NODE) test --prefix web
 
 sample:
+	$(UV) run --locked python -I scripts/walkthrough.py
 	$(UV) run --locked python -I scripts/runtime_sample.py
 
 review:

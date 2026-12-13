@@ -3,3 +3,4 @@ docs/demo/**/*.ndjson -text
 docs/demo/**/*.json -text
 docs/demo/**/*.srt -text
 docs/demo/**/*.mp4 binary
+docs/demo/**/*.png binary

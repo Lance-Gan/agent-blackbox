@@ -18,7 +18,7 @@ function build(info: TestInfo) {
   return target
 }
 
-test('both recordings and separate evidence chains are usable with the network disconnected', async ({
+test('three recordings and separate evidence chains are usable with the network disconnected', async ({
   page,
   context,
 }, info) => {
@@ -30,8 +30,40 @@ test('both recordings and separate evidence chains are usable with the network d
   })
   await context.setOffline(true)
   await page.goto(pathToFileURL(build(info)).href)
-  await expect(page.locator('#integrity')).toContainText('Verified · 211 events')
+  await expect(page.locator('#integrity')).toContainText('Verified · 329 events')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('#title')).toHaveText('From a refund hold to worker recovery')
+  await expect(page.locator('#caption')).toContainText('A customer')
+  await expect(page.locator('#walkthrough')).toHaveAttribute('aria-pressed', 'true')
+  expect(
+    await page
+      .locator('video')
+      .evaluate((v: HTMLVideoElement) => v.poster.startsWith('data:image/png;base64,')),
+  ).toBe(true)
+  await expect(page.locator('#chapters button')).toHaveCount(12)
+  await expect(page.locator('#chapters time').last()).toHaveText('01:07')
+  await expect(page.locator('#events button')).toHaveCount(118)
+  await expect(page.locator('#summary')).toContainText('562 ms')
+  await expect(page.locator('#control')).toBeHidden()
+  await scan(page, 'offline-walkthrough')
+  for (const width of [1060, 740, 510, 390, 320]) {
+    await page.setViewportSize({ width, height: 845 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.locator('#proof').click()
+  await expect(page.locator('#selected')).toContainText('#62')
+  await page.locator('#raw').click()
+  const interval = JSON.parse(await page.locator('#content').innerText())
+  expect(interval.events.map((e: { sequence: number }) => e.sequence)).toEqual([55, 62])
+  expect(interval.elapsed_ms).toBe(562)
+  await page.keyboard.press('Escape')
+  await page.locator('#language').click()
+  await expect(page.locator('#selected')).toContainText('#62')
+  await expect(page.locator('#caption')).toContainText('客户')
+  await page.locator('#language').click()
+  await page.locator('#runtime').click()
+  await expect(page.locator('video')).not.toHaveAttribute('poster', /.+/)
   await expect(page.locator('#title')).toHaveText('When a reservation is blocked')
   await expect(page.locator('#caption')).toContainText('Three steps')
   await expect(page.locator('video track')).toHaveCount(2)
@@ -54,8 +86,8 @@ test('both recordings and separate evidence chains are usable with the network d
   expect(await page.locator('#json').innerText()).toEqual(original)
   await page.locator('#search').fill('')
   await page.locator('#budget23').click()
-  await expect(page.locator('#integrity')).toContainText('已核验 · 211 条事件')
-  await expect(page.locator('#assets a')).toHaveCount(13)
+  await expect(page.locator('#integrity')).toContainText('已核验 · 329 条事件')
+  await expect(page.locator('#assets a')).toHaveCount(23)
   await expect(page.locator('#chapters button')).toHaveCount(10)
   await scan(page, 'offline-review')
   const video = page.locator('video')
@@ -145,7 +177,7 @@ test('both recordings and separate evidence chains are usable with the network d
   await page.locator('#recheck').click()
   await expect(page.locator('#recheck')).toBeEnabled()
   await expect(selected).toContainText('#35')
-  await expect(page.locator('#verified')).toContainText('两个检查点均匹配')
+  await expect(page.locator('#verified')).toContainText('三个检查点均匹配')
   await page.locator('#language').click()
   await expect(page.locator('#title')).toContainText('¥5,000')
   await expect(selected).toContainText('#35')
@@ -161,6 +193,44 @@ test('both recordings and separate evidence chains are usable with the network d
   await expect(page.locator('#budget23')).toHaveAttribute('aria-pressed', 'true')
   expect(errors).toEqual([])
   expect(requests).toEqual([])
+})
+
+test('each English chapter reaches the matching event, including the minute rollover', async ({
+  page,
+  context,
+}, info) => {
+  await context.setOffline(true)
+  await page.goto(pathToFileURL(build(info)).href)
+  const video = page.locator('video')
+  await expect(page.locator('#walkthrough')).toHaveAttribute('aria-pressed', 'true')
+  const supported = await video.evaluate((v: HTMLVideoElement) =>
+    v.canPlayType('video/mp4; codecs="avc1.640029"'),
+  )
+  if (supported)
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1)
+  const anchors = [27, 30, 32, 35, 42, 49, 79, 62, 101, 67, 102, 118]
+  const archive = readFileSync('../docs/demo/english/history.ndjson', 'utf8').trim().split('\n')
+  for (const [i, sequence] of anchors.entries()) {
+    const marker = page.locator('#chapters button').nth(i)
+    await marker.click()
+    await expect(marker).toHaveAttribute('aria-current', 'true')
+    if (supported && i > 0) {
+      const time = await marker.locator('time').innerText()
+      const [minutes, seconds] = time.split(':').map(Number)
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+        .toBeGreaterThan(minutes * 60 + seconds - 1)
+    }
+    await page.locator('#locate').click()
+    await expect(page.locator('#audit-title')).toBeFocused()
+    expect(JSON.parse(await page.locator('#json').innerText())).toEqual(JSON.parse(archive[sequence]))
+  }
+  await page.locator('#recheck').click()
+  await expect(page.locator('#recheck')).toBeEnabled()
+  await expect(page.locator('#selected')).toContainText('#118')
+  await page.locator('#language').click()
+  await expect(page.locator('#selected')).toContainText('#118')
+  await expect(page.locator('#chapters button').last()).toHaveAttribute('aria-current', 'true')
 })
 
 test('a replaced demo file and matching replacement digest fail the pinned checks before display', async ({

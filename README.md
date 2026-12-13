@@ -4,6 +4,8 @@
 
 **A self-hosted runtime for AI agents that can change business data.** An agent proposes a tool call. The worker checks the grant and the business state, pauses for independent review when necessary, and verifies the result against a receipt. Operators can inspect each decision, rehearse a failure and check a recorded sequence offline.
 
+[Watch the 73-second English walkthrough](docs/demo/english/walkthrough.mp4) · [Follow its 118 events](docs/demo/english/README.md) · [Check the evidence offline](#inspect-without-running-a-server)
+
 [![The support agent requested a ¥5,000 refund. The policy engine stopped the write at a ¥1,000 automatic limit.](docs/images/en/overview.png)](docs/images/en/overview.png)
 
 ## Run the local demo
@@ -26,11 +28,11 @@ The demo has no sign-in and uses simulated identities. Keep it on loopback. Run 
 
 ## Rehearse a worker failure
 
-Open the **[recovery drill](http://127.0.0.1:8787/#simulation/drill)**. Select **Start capture**, then **Run 3 comparisons**. A step limit stops the live reservation after three reads. Two local planners run against the same recorded inventory under normal conditions, a shortage and a lost worker lease. These six branches cannot dispatch business writes.
+Open the **[recovery drill](http://127.0.0.1:8787/#simulation/drill)**. Select **Start capture**, then **Run 3 comparisons**. A step limit stops the live reservation after three reads. Two local planners run against the same recorded inventory under normal conditions, [a shortage](docs/images/en/divergence.png) and a lost worker lease. These six branches cannot dispatch business writes.
 
 [![Three paired scenarios showing the recovery path, units and outcome for each planner](docs/images/en/drill.png)](docs/images/en/drill.png)
 
-Choose **Inspect recovery interval** to see the loss and takeover in the [same trace](docs/images/en/recovery.png). Try lowering the candidate budget from 23 to 22. The same observations now fail the budget check. Units measure configured tool work. For a different question, **Review 4 tool choices** compares predictions on the exact context available at each decision. [See a disagreement](docs/images/en/divergence.png).
+Choose **Inspect recovery interval** to see the loss and takeover in the [same trace](docs/images/en/recovery.png). Try lowering the candidate budget from 23 to 22. The same observations now fail the budget check. Units measure configured tool work. For a different question, **Review 4 tool choices** compares predictions on the exact context available at each decision. [See which choice changed](docs/images/en/decisions.png).
 
 ## Connect an agent
 
@@ -52,11 +54,12 @@ Reuse the same request and key for retries. A second operator can locate the ori
 With Python 3.10 or later, run these commands from the repository root. They use the bundled samples and require no network.
 
 ```sh
+python3 -I scripts/walkthrough.py
 python3 -I scripts/runtime_sample.py
 python3 -I scripts/build_review.py
 ```
 
-The first command checks a captured experiment, its failing budget control and a tool-choice comparison. Open `dist/review.html` in a browser for two recorded investigations, English and Chinese captions, 20 chapters and the original evidence. Use `--output` with a new path for another build. The bundled hashes detect inconsistency. Establishing origin requires an independent checkpoint or signer.
+The first command checks the refund receipt, worker takeover and tool choices shown in the English walkthrough. The second checks a separate experiment, including a budget that deliberately fails. The third builds `dist/review.html`. Open it in a browser for three recordings with English and Chinese captions. Jump from 32 chapters to the original evidence across 329 events. Use `--output` with a new path for another build. The bundled hashes detect inconsistency. Establishing origin requires an independent checkpoint or signer.
 
 ## Deployment and limits
 

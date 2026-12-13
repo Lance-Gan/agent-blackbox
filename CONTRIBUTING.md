@@ -17,6 +17,8 @@ Browser tests mutate disposable demo data. Keep `BB_E2E_URL` unset. Run the suit
 
 The UI defaults to English. Use the [typed catalogue](web/src/i18n/zh.ts) for Simplified Chinese. Keep submitted text, IDs, tool responses, hash inputs and exported evidence intact. `npm run check:i18n` checks message usage and placeholders. [Fresh profile tests](web/e2e/english.spec.ts) cover language switching and review continuity. The original acceptance paths explicitly select Chinese. [Replay tests](web/e2e/replay-range.spec.ts) cross-check browser downloads with the Python CLI.
 
+`make sample` verifies the [English walkthrough](docs/demo/english/README.md) and the [inventory demonstration](docs/demo/runtime/README.md) offline. `make review` bundles all three recordings and their evidence in `dist/review.html`. When updating a recording, include captions and evidence from the same run, check all offline browser tests, and verify the complete offline deployment kit.
+
 To update the English guide, run `npm run screenshots:english` in `web` after building. The separate capture uses a fresh workspace. Only commit reviewed sample images. Never include credentials, personal data or private archives.
 
 ## 准备环境
@@ -59,7 +61,7 @@ npx playwright install chromium
 npm test
 ```
 
-`make sample` 离线核对[库存演练的三份报告与原始历史](docs/demo/runtime/README.md)。使用 `uv run --locked python scripts/runtime_sample.py --recreate .local/new-sample` 在全新本机工作区另做一遍。输出目录必须尚不存在。离线包验收会在独立 PostgreSQL 项目里执行同一流程，再检查退款。
+`make sample` 离线核对[英文工作台的审批回执、接管区间和分歧](docs/demo/english/README.md)，以及[库存演练的三份报告与原始历史](docs/demo/runtime/README.md)。使用 `uv run --locked python scripts/runtime_sample.py --recreate .local/new-sample` 在全新本机工作区另做一遍。输出目录必须尚不存在。离线包验收会在独立 PostgreSQL 项目里执行同一流程，再检查退款。
 
 `make review` 从当前源码生成 `dist/review.html`。输出文件已存在时可用 `python3 -I scripts/build_review.py --output .local/review-02.html` 指定新路径。变更任一实录时，请一起核对[章节、证据与校验清单](docs/demo/runtime/README.md)，运行[离线浏览器用例](web/e2e/offline-review.spec.ts)和完整离线包验收。请勿提交生成的 HTML、测试库或私有业务记录。
 

@@ -17,14 +17,15 @@
       </div>
     </header>
     <section id="loading" class="wrap">
-      <h1 id="loading-title">Checking both demo archives</h1>
+      <h1 id="loading-title">Checking the three demo archives</h1>
       <p role="alert" id="failure">If this screen persists, open the original HTML file in a browser that allows scripts in local files.</p>
     </section>
     <main class="wrap" id="review" hidden>
       <div class="heading">
         <div><p class="eyebrow" id="source"></p><h1 id="title"></h1></div>
         <div class="switch" role="group" aria-label="Select recording" data-aria-zh="选择实录">
-          <button id="runtime"><b data-zh="库存预留">Stock reservation</b> <span data-zh="54 秒">54 s</span></button>
+          <button id="walkthrough"><b data-zh="英文全程">Walkthrough</b> <span data-zh="73 秒">73 s</span></button>
+          <button id="runtime"><b data-zh="库存预留">Stock</b> <span data-zh="54 秒">54 s</span></button>
           <button id="refund"><b data-zh="订单退款">Refund</b> <span data-zh="47 秒">47 s</span></button>
         </div>
       </div>
@@ -68,7 +69,7 @@
       <section class="panel" id="files">
         <div class="line"><h2 data-zh="文件与校验">Files and verification</h2><button id="recheck" data-zh="重新核验">Check again</button></div>
         <p id="verified" role="status"></p>
-        <p class="muted"><span data-zh="浏览器逐文件计算 SHA-256，并将两条演示链分别校验至随包检查点。录屏和检查点随页提供，只能证明内部一致性。业务报告的完整重算可在源码目录执行 ">This browser checks every file digest and both event chains against their bundled checkpoints. These checks establish internal consistency only. To recompute the reports from the source checkout, run </span><code>python3 -I scripts/runtime_sample.py</code><span data-zh="。">.</span></p>
+        <p class="muted"><span data-zh="浏览器逐文件计算 SHA-256，并将三条演示链分别校验至随包检查点。录屏和检查点随页提供，只能证明内部一致性。业务报告的完整重算可在源码目录执行 ">This browser checks every file digest and all three event chains against their bundled checkpoints. These checks establish internal consistency only. To recompute the reports from the source checkout, run </span><code>make sample</code><span data-zh="。">.</span></p>
         <div id="assets"></div>
       </section>
       <footer><span>Blackbox __BB_VERSION__ · <span data-zh="离线实录，不连接业务服务。切换章节和预算只查看已保存的记录。">Offline review. Chapters and budgets select saved records. No live service is contacted.</span></span><a href="#title" data-zh="返回顶部 ↑">Back to top ↑</a></footer>

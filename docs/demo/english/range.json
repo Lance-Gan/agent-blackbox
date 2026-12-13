@@ -1,0 +1,22 @@
+{
+  "format": "blackbox.replay-range.v1",
+  "source": {
+    "kind": "session",
+    "id": "ses_2a56f79006484362b119f37fd22394e7"
+  },
+  "elapsed_ms": 562,
+  "events": [
+    {
+      "sequence": 55,
+      "hash": "6aa3eb870140c62cd6b7583503d8623963c18bd9b7e9b44ae161ae2d0aa741f4",
+      "kind": "runtime.lease_lost",
+      "at": 1797193093788
+    },
+    {
+      "sequence": 62,
+      "hash": "1bc8ecf3e42681e974ff387a8b3aebe0b5f4118d8006dc21cdbdf48eb6652597",
+      "kind": "runtime.recovered",
+      "at": 1797193094350
+    }
+  ]
+}

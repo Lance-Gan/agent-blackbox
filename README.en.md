@@ -6,9 +6,11 @@ A self-hosted control plane and durable runtime for business operations proposed
 
 ![An inventory reservation awaiting independent review and the tools behind it](docs/images/en/session.png)
 
+[Watch the 73-second English walkthrough](docs/demo/english/walkthrough.mp4) · [Check the refund, worker recovery and tool choices against 118 events](docs/demo/english/README.md)
+
 [Watch the 54-second recovery drill](docs/demo/runtime/blackbox-runtime.mp4) · [Recompute its three reports from 168 events](docs/demo/runtime/README.md) · [Watch the 47-second refund flow](docs/demo/blackbox.mp4) · [Check its 43 events against the demo ledger](docs/demo/README.md)
 
-**Inspect both recordings without a running service.** Use Python 3.10+ to run `python3 -I scripts/build_review.py` at the project root. Open `dist/review.html` in a local browser. The viewer opens in English and includes English and Chinese captions, 20 navigable chapters, two separate event chains, a budget comparison and the refund receipt with its ledger. All assets stay in one file. The viewer is read-only. It checks consistency against the bundled digests, which are not independent proof of origin. Use `--output` with a new path to rebuild.
+**Inspect all three recordings without a running service.** Use Python 3.10+ to run `python3 -I scripts/build_review.py` at the project root. Open `dist/review.html` in a local browser. The viewer opens in English and includes English and Chinese captions, 32 navigable chapters, three separate event chains, a budget comparison and the refund receipt with its ledger. All assets stay in one file. The viewer is read-only. It checks consistency against the bundled digests, which are not independent proof of origin. Use `--output` with a new path to rebuild.
 
 Run `python3 -I scripts/runtime_sample.py` at the project root with Python 3.10+ to check the recorded inventory sample offline. The verifier uses the bundled Python SDK. It checks both a passing run and its negative budget control, plus eight predictions on fixed historical inputs. The archive and its checkpoint ship together, so independent trust requires a separate anchor. See the [capability matrix](docs/acceptance.md) and [release notes](CHANGELOG.md) in Chinese.
 
@@ -40,7 +42,7 @@ Use **Compare events** to pin two points on one trace and inspect the [state and
 
 The [runtime guide](docs/agent-runtime.md) covers manifests, grants, remote planning and SDK-driven proposals. The [simulation lab](docs/simulation-lab.md) uses isolated historical observations. The [paired report](docs/session-experiments.md) links each finding to a sandbox session and its audit event. This comparison measures two local strategies. It does not change the live model or authorize any real write.
 
-To isolate one decision, open a `runtime.proposed` event in Time Machine and launch a [next-tool comparison](docs/model-benchmarks.md). Check the expected and forbidden choices, inspect the exact context available before the proposal, then compare both versions. [Review disagreements](docs/images/en/divergence.png), token usage and estimated cost. The benchmark only asks for predictions. Remote comparisons require an authorized self-hosted workspace and explicit administrator consent. The fee check is applied after prediction.
+To isolate one decision, open a `runtime.proposed` event in Time Machine and launch a [next-tool comparison](docs/model-benchmarks.md). Check the expected and forbidden choices, inspect the exact context available before the proposal, then compare both versions. [Review disagreements](docs/images/en/decisions.png), token usage and estimated cost. The benchmark only asks for predictions. Remote comparisons require an authorized self-hosted workspace and explicit administrator consent. The fee check is applied after prediction.
 
 ## Integrate
 

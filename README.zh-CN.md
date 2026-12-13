@@ -12,10 +12,11 @@
 
 | 实际操作 | 录像与证据 |
 | --- | --- |
+| 从退款拦截、独立审批和回执核验跟到租约接管，再定位一次工具选择分歧 | **[73 秒英文工作台](docs/demo/english/walkthrough.mp4)** · [核对 118 条事件和接管耗时](docs/demo/english/README.md) |
 | 用 3 次读取验证预算拦截，在隔离环境检查故障恢复、工具选择与版本分歧 | **[54 秒库存演练](docs/demo/runtime/blackbox-runtime.mp4)** · [核对 168 条事件与三份报告](docs/demo/runtime/README.md) |
 | 一笔 ¥5,000 退款触发审批，批准后核验到账结果，再从旧快照注入超时 | **[47 秒退款实录](docs/demo/blackbox.mp4)** · [核对 43 条事件与本地账本](docs/demo/README.md) |
 
-**没有 Docker 也可以看实录和原始证据。** 用 Python 3.10+ 在源码根目录运行 `python3 -I scripts/build_review.py`，打开 `dist/review.html`。两段实录含中英文字幕和 20 个可跳转章节，支持按事件定位、比较两次预算实验、核对退款回执和账本。详见[离线验收页](docs/demo/runtime/README.md#离线验收页)。当前私有验收版本为 [0.3.2](CHANGELOG.md)。
+**没有 Docker 也可以看实录和原始证据。** 用 Python 3.10+ 在源码根目录运行 `python3 -I scripts/build_review.py`，打开 `dist/review.html`。三段实录含中英文字幕和 32 个可跳转章节，支持按事件定位、比较两次预算实验、核对退款回执和账本。详见[离线验收页](docs/demo/runtime/README.md#离线验收页)。运行时版本为 [0.3.2](CHANGELOG.md)。
 
 ## 快速启动
 

@@ -1,6 +1,6 @@
 'use strict'
 
-// This viewer operates on the two published samples only. It never fetches
+// This viewer operates on the three bundled samples only. It never fetches
 // business data, sends events, executes a workflow, or grants an approval.
 const byId = (id) => document.getElementById(id)
 const text = (id, value) => {
@@ -30,6 +30,7 @@ const sha256 = async (bytes) => {
 }
 const mediaType = {
   mp4: 'video/mp4',
+  png: 'image/png',
   ndjson: 'application/x-ndjson',
   json: 'application/json',
   srt: 'text/plain;charset=utf-8',
@@ -38,6 +39,38 @@ const pins = __BB_PINS__
 let english = true
 const say = (en, zh) => (english ? en : zh)
 const metadata = () => ({
+  walkthrough: {
+    title: say('From a refund hold to worker recovery', '从退款拦截到执行器接管'),
+    subtitle: say('English console · cb0ec3f · 118 events', '英文工作台　/　cb0ec3f · 118 条事件'),
+    note: say(
+      'One local ledger refund. Six sandbox branches. Choose a chapter, then open the related event.',
+      '本地演示账本完成一笔退款，六条模拟分支不影响库存。选择章节后可打开对应事件。',
+    ),
+    file: 'history.ndjson',
+    movie: 'walkthrough',
+    count: 118,
+    chapters: [
+      [0, say('Request a refund', '提交退款申请'), 27],
+      [5.223, say('Check the limit', '核对自动额度'), 30],
+      [13.483, say('Review the order', '独立审批'), 32],
+      [19.621, say('Verify the receipt', '核验退款回执'), 35],
+      [23.321, say('Stop before writing', '在写入前拦截'), 42],
+      [31.189, say('Run six branches', '运行六条分支'), 49],
+      [35.864, say('Compare resource use', '比较资源消耗'), 79],
+      [39.116, say('Inspect the takeover', '定位接管区间'), 62],
+      [47.253, say('Widen the interval', '扩大回放区间'), 101],
+      [53.971, say('Find the first difference', '找到首次分歧'), 67],
+      [58.959, say('Replay four choices', '复测四次工具选择'), 102],
+      [67.127, say('Check the result', '复核工具选择结论'), 118],
+    ],
+    groups: [
+      [say('Setup', '初始化记录'), 1, 26],
+      [say('Review and refund', '审批与入账'), 27, 35],
+      [say('Capture and stop', '采集与拦截'), 36, 42],
+      [say('Six sandbox branches', '六条隔离分支'), 43, 101],
+      [say('Tool selection', '工具选择对照'), 102, 118],
+    ],
+  },
   runtime: {
     title: say('When a reservation is blocked', '当库存预留被拦截'),
     subtitle: say('Recorded in 0.3.0 · Chinese UI · 168 events', '库存演练　/　0.3.0　·　168 条事件'),
@@ -233,7 +266,68 @@ async function validate(flow) {
   }
   check(prev === head.hash, say('The last event differs from the checkpoint.', '最终事件与检查点不符。'))
 }
+function checkWalkthrough() {
+  const { rows, files } = flows.walkthrough
+  const entry = rows[34].data.output,
+    receipt = rows[35].data.output
+  check(
+    rows[27].actor !== rows[33].actor &&
+      rows[30].data.output.verdict === 'approval' &&
+      rows[31].data.output.writes === 0 &&
+      rows[32].data.approval_id === rows[33].data.approval_id &&
+      [32, 33, 34].every((i) => rows[i].data.fingerprint === rows[30].data.output.fingerprint) &&
+      receipt.verified === true &&
+      receipt.sandbox === false &&
+      entry.operation_id === rows[27].run_id &&
+      entry.amount_cents === 500000 &&
+      receipt.receipt.operation_id === entry.operation_id &&
+      receipt.receipt.amount_cents === entry.amount_cents,
+    say('The walkthrough refund has no matching approval and receipt.', '全程演示的退款未匹配到审批与回执。'),
+  )
+  const trial = json(files, 'trial.json'),
+    choices = json(files, 'decisions.json')
+  const stock = json(files, 'inventory.json')
+  check(
+    rows[42].data.reason === 'runtime.step_limit' &&
+      JSON.stringify(stock.before) === JSON.stringify(stock.after) &&
+      rows[49].hash === trial.event.hash &&
+      trial.results.length === 3 &&
+      trial.results.every((pair) =>
+        ['baseline', 'candidate'].every((side) => {
+          const branch = pair[side],
+            last = rows[branch.event.sequence]
+          return (
+            last.hash === branch.event.hash &&
+            last.data.session_id === branch.id &&
+            last.data.sandbox === true
+          )
+        }),
+      ) &&
+      choices.event.hash === rows[118].hash &&
+      choices.report_hash === rows[118].data.report_hash &&
+      choices.predictions.length === 8 &&
+      choices.preview.spec.cases.every(
+        (c) => c.source === trial.results[0].candidate.id && rows[c.event.sequence].hash === c.event.hash,
+      ),
+    say('The walkthrough samples do not match their source events.', '全程演示的样本与来源事件不符。'),
+  )
+  const range = json(files, 'range.json')
+  const events = rows.slice(55, 63).filter((e) => e.data.session_id === range.source.id)
+  check(
+    range.source.id === trial.results[2].candidate.id &&
+      events.length === 2 &&
+      range.events.length === events.length &&
+      events[0].kind === 'runtime.lease_lost' &&
+      events[1].kind === 'runtime.recovered' &&
+      events.every((e, i) =>
+        ['sequence', 'kind', 'at', 'hash'].every((key) => e[key] === range.events[i][key]),
+      ) &&
+      events[1].at - events[0].at === range.elapsed_ms,
+    say('The recovery interval differs from the recorded session.', '接管区间与录制会话不符。'),
+  )
+}
 function crosscheck() {
+  checkWalkthrough()
   const { rows, files } = flows.runtime
   const pass = json(files, 'passed.json'),
     blocked = json(files, 'blocked.json'),
@@ -329,7 +423,13 @@ function load() {
   for (const [id, flow] of Object.entries(flows)) {
     flow.id = id
     flow.files = data[id]
+    check(
+      Object.keys(flow.files).length === Object.keys(pins[id]).length &&
+        Object.keys(pins[id]).every((name) => Object.hasOwn(flow.files, name)),
+      say('The demo data is incomplete.', '演示数据不完整。'),
+    )
     for (const [name, asset] of Object.entries(flow.files)) {
+      if (name === 'walkthrough.png') flow.poster = 'data:image/png;base64,' + asset.value
       const bin = atob(asset.value)
       asset.bytes = new Uint8Array(bin.length)
       for (let i = 0; i < bin.length; i++) asset.bytes[i] = bin.charCodeAt(i)
@@ -347,14 +447,24 @@ function load() {
         .map((x) => Number(x.replace(',', '.')))
         .reduce((t, v) => t * 60 + v)
     const blocks = srt.split(/\n\n+/)
+    const paired =
+      id === 'walkthrough'
+        ? read(flow.files, flow.movie + '.en.srt')
+            .trim()
+            .replaceAll('\r', '')
+            .split(/\n\n+/)
+            .map((block) => block.split('\n'))
+        : null
+    const translated = paired ? paired.map(([, , ...words]) => words.join(' ')) : englishCues[id]
     check(
-      blocks.length === englishCues[id].length,
+      blocks.length === translated.length,
       say('Subtitle count differs from the recording.', '字幕数量与实录不符。'),
     )
     flow.subtitles = blocks.map((block, i) => {
       const [, span, ...words] = block.split('\n')
       const [start, end] = span.split(' --> ').map(time)
-      return { start, end, span, en: englishCues[id][i], zh: words.join(' ') }
+      check(!paired || paired[i][1] === span, say('The subtitle timings differ.', '两种字幕的时间不一致。'))
+      return { start, end, span, en: translated[i], zh: words.join(' ') }
     })
     flow.tracks = ['en', 'zh'].map((lang) => {
       const cues = flow.subtitles.map(({ span, ...body }) => span.replaceAll(',', '.') + '\n' + body[lang])
@@ -362,7 +472,7 @@ function load() {
     })
   }
   check(
-    Object.keys(flows.runtime.files).length === 8 && Object.keys(flows.refund.files).length === 5,
+    Object.keys(data).length === Object.keys(flows).length,
     say('The demo data is incomplete.', '演示数据不完整。'),
   )
 }
@@ -403,6 +513,8 @@ function switchFlow(id) {
     return track
   })
   film.replaceChildren(...tracks)
+  if (flow.poster) film.poster = flow.poster
+  else film.removeAttribute('poster')
   film.src = flow.files[flow.movie + '.mp4'].url
   search.value = ''
   chosen = 27
@@ -426,7 +538,13 @@ function renderFlow(flow, time, scope) {
         })
       })
       btn.append(
-        el('time', '00:' + String(Math.round(t)).padStart(2, '0'), 'mono'),
+        el(
+          'time',
+          [Math.floor(Math.round(t) / 60), Math.round(t) % 60]
+            .map((n) => String(n).padStart(2, '0'))
+            .join(':'),
+          'mono',
+        ),
         el('span', name),
         el('span', '#' + seq, 'mono'),
       )
@@ -490,7 +608,57 @@ const money = (cents) => '¥' + (cents / 100).toLocaleString(say('en-US', 'zh-CN
 function renderLab() {
   const { files, rows } = current
   const isRefund = current === flows.refund
-  byId('control').hidden = isRefund
+  byId('control').hidden = current !== flows.runtime
+  if (current === flows.walkthrough) {
+    const range = json(files, 'range.json')
+    const trial = json(files, 'trial.json')
+    const decisions = json(files, 'decisions.json')
+    const gate = trial.gate
+    text('labHeading', say('Check the recorded outcomes', '复核本次录制结果'))
+    summary([
+      [say('Refund verified', '核验退款'), money(rows[35].data.output.receipt.amount_cents)],
+      [say('Candidate cases passed', '候选通过场景'), gate.candidate.passed + ' / ' + trial.results.length],
+      [say('Time to takeover', '接管时间'), range.elapsed_ms + ' ms'],
+      [
+        say('Correct tool choices', '正确选择工具'),
+        decisions.gate.candidate.passed + ' / ' + decisions.preview.spec.cases.length,
+      ],
+    ])
+    verdict(
+      say(
+        'Worker lost its lease at #55. The replacement resumed the same session at #62.',
+        '执行器在 #55 失去租约，另一个执行器在 #62 接管同一会话。',
+      ),
+      true,
+      say('Takeover', '接管事件'),
+      62,
+      'range.json',
+      say('View event index', '查看区间索引'),
+    )
+    byId('details').replaceChildren(
+      fact(
+        say('Six isolated branches', '六条隔离分支'),
+        say(
+          'The candidate used 23 units. The baseline used 25. Starting and ending inventory match.',
+          '候选消耗 23 个单位，基线消耗 25 个。演练前后库存相同。',
+        ),
+        say('Experiment', '实验记录'),
+        trial.event.sequence,
+        'trial.json',
+      ),
+      fact(
+        say('Same inputs, different tools', '相同输入下的工具分歧'),
+        say(
+          'At #65 one planner checked stock. The other requested a quote. Eight predictions ran locally.',
+          '在 #65，一方先查库存，另一方先询价。八次预测均在本地执行。',
+        ),
+        say('Proposal', '原提议'),
+        65,
+        'decisions.json',
+      ),
+    )
+    return
+  }
   if (isRefund) {
     const ledger = json(files, 'ledger.json'),
       limit = rows[30].data.rules.auto_limit_cents
@@ -755,7 +923,11 @@ function listFiles() {
         link.setAttribute(
           'aria-label',
           say('Download ', '下载') +
-            (flow === flows.runtime ? say('inventory', '库存') : say('refund', '退款')) +
+            (flow === flows.walkthrough
+              ? say('walkthrough', '全程')
+              : flow === flows.runtime
+                ? say('inventory', '库存')
+                : say('refund', '退款')) +
             say(' file ', '演示的 ') +
             name,
         )
@@ -767,12 +939,17 @@ function listFiles() {
   )
 }
 function showVerified() {
-  text('state', say('Verified · 211 events', '已核验 · 211 条事件'))
+  const flowsList = Object.values(flows)
+  const count = flowsList.reduce((n, f) => n + f.count, 0)
+  const files = flowsList.reduce((n, f) => n + Object.keys(f.files).length, 0)
+  text('state', say('Verified · ' + count + ' events', '已核验 · ' + count + ' 条事件'))
   text(
     'verified',
     say(
-      'All 13 SHA-256 digests and both checkpoints match. The inventory chain has 168 events, the refund chain 43.',
-      '13 份文件的 SHA-256 匹配。库存 168 条、退款 43 条事件各自连续，两个检查点均匹配。',
+      'All ' +
+        files +
+        ' SHA-256 digests and three checkpoints match. The walkthrough has 118 events, inventory 168 and refunds 43.',
+      files + ' 份文件的 SHA-256 匹配。全程 118 条、库存 168 条、退款 43 条事件各自连续，三个检查点均匹配。',
     ),
   )
 }
@@ -810,7 +987,7 @@ async function recheck() {
     byId('review').hidden = false
     if (!current) {
       listFiles()
-      switchFlow('runtime')
+      switchFlow('walkthrough')
     }
     byId('recheck').disabled = false
     language.disabled = false
