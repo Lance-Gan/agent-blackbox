@@ -40,6 +40,7 @@ import {
 import type { AuditEvent } from '../types'
 import type { AgentSession, SessionSummary, SessionStatus } from '../../../sdk/typescript/src/runtime'
 import { SessionBadge } from './Inbox'
+import { atUrl, branchUrl, labError } from '../time/model'
 import { CancelSession, SessionControls, ValuesList } from './SessionControls'
 import { ToolGraph } from './ToolGraph'
 import {
@@ -50,7 +51,6 @@ import {
   symbol,
   tone,
   useCatalog,
-  explainRuntime,
   activeSession,
   formatValue,
 } from './model'
@@ -326,7 +326,7 @@ function Overview() {
   )
 }
 
-function ToolPanel({ row, selected }: { row: AgentSession; selected: string }) {
+export function ToolPanel({ row, selected }: { row: AgentSession; selected: string }) {
   const tool = row.binding.tools.find((t) => t.name === selected)
   const call = row.history.find((c) => c.tool === selected)
   const pending = row.pending?.tool === selected ? row.pending : null
@@ -533,10 +533,14 @@ function Result({ row }: { row: AgentSession }) {
     <section className="panel rt-result">
       <h3>
         <CheckCircle2 size={17} />
-        {row.target === 'inventory.reserve' ? '库存预留已核验' : '已取得目标结果'}
+        {row.sandbox
+          ? '模拟结果已核验'
+          : row.target === 'inventory.reserve'
+            ? '库存预留已核验'
+            : '已取得目标结果'}
       </h3>
       <ValuesList values={row.result} />
-      {row.target === 'inventory.reserve' && (
+      {!row.sandbox && row.target === 'inventory.reserve' && (
         <a className="text-button" href="#tools?tab=inventory">
           <Boxes size={15} />
           核对库存账本
@@ -575,6 +579,10 @@ function SessionView({ id }: { id: string }) {
         </span>
         <span className="spacer" />
         <CancelSession row={row} />
+        <a className="btn compact" href={atUrl('session', row.id)}>
+          <History size={15} />
+          时间回放
+        </a>
         <button
           className="btn compact"
           disabled={!synced}
@@ -583,7 +591,7 @@ function SessionView({ id }: { id: string }) {
           <FileDown size={15} />
           导出证据
         </button>
-        {!activeSession(row.status) && canSubmit(me.role) && (
+        {!row.sandbox && !activeSession(row.status) && canSubmit(me.role) && (
           <button
             className="btn compact"
             disabled={board.policy.suspended}
@@ -607,9 +615,18 @@ function SessionView({ id }: { id: string }) {
           <p>{row.objective}</p>
         </div>
       </div>
+      {row.sandbox && (
+        <Callout>
+          此会话仅使用历史事实，库存保持不变。
+          <a className="text-button" href={branchUrl(row.id)}>
+            查看模拟分支
+            <ArrowRight size={15} />
+          </a>
+        </Callout>
+      )}
       {row.error && (
         <Callout tone={row.status === 'cancelled' ? 'soft' : 'warn'}>
-          {explainRuntime(row.error)} <code>{row.error}</code>
+          {labError(row.error)} <code>{row.error}</code>
         </Callout>
       )}
       <div className="rt-inspect">

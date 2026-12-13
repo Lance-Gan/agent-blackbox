@@ -136,6 +136,7 @@ class BranchView(BranchInfo):
 
 class BranchDetail(BranchView):
     configuration: Data
+    has_snapshot: bool
 
 
 def project(
@@ -214,7 +215,23 @@ def branch_detail(session: Session, tenant: str, child: str) -> BranchDetail:
         raise Problem("simulation.missing", "No such simulation in this workspace", 404)
     order = agent = None
     recoveries = 0
+    has_snapshot = False
     if row.run_id:
+        # A branch inherits run.snapshot at enqueue time. It can only be re-forked
+        # once that value is part of its own committed history.
+        has_snapshot = bool(
+            session.scalar(
+                select(
+                    select(Event.sequence)
+                    .where(
+                        Event.tenant == tenant,
+                        Event.run_id == row.run_id,
+                        Event.kind == "order.read",
+                    )
+                    .exists()
+                )
+            )
+        )
         order = session.scalar(select(Run).where(Run.tenant == tenant, Run.id == row.run_id))
         recoveries = (
             session.scalar(
@@ -236,8 +253,12 @@ def branch_detail(session: Session, tenant: str, child: str) -> BranchDetail:
         )
         if agent:
             integrity(session, agent)
+            reads = {spec["name"] for spec in agent.binding["tools"] if spec["effect"] == "read"}
+            has_snapshot = any(call["tool"] in reads for call in agent.history)
     return BranchDetail(
-        **project(row, order, agent, recoveries).model_dump(), configuration=row.configuration
+        has_snapshot=has_snapshot,
+        **project(row, order, agent, recoveries).model_dump(),
+        configuration=row.configuration,
     )
 
 

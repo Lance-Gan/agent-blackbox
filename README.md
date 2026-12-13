@@ -4,7 +4,7 @@
 
 让业务系统决定一次 Agent 操作是否可以执行。平台接收结构化请求，检查身份、工具范围与业务状态，保留审批证据，在写入前复核条件，并以可独立查询的回执确认结果。
 
-[快速启动](#快速启动) · [SDK 与 API](docs/api.md) · [自托管](docs/deployment.md) · [离线部署](docs/deployment.md#离线交付) · [验收记录](docs/verification.md) · [English](README.en.md)
+[快速启动](#快速启动) · [Agent Runtime](docs/agent-runtime.md) · [Time Machine 与 Simulation Lab](docs/simulation-lab.md) · [SDK 与 API](docs/api.md) · [自托管](docs/deployment.md) · [离线部署](docs/deployment.md#离线交付) · [验收记录](docs/verification.md) · [English](README.en.md)
 
 ![运行中的退款工作流。订单、支付、策略、隔离模拟和人工审批均有可检查的事件](docs/images/overview.png)
 
@@ -26,7 +26,8 @@ docker compose up -d --build --wait
 2. **检查证据**。打开「审核操作」，确认模拟后的可退余额为 ¥3,500。此时账本没有写入。批准后网关再次核对权限、策略与订单版本，直到「执行已核验」。
 3. **复现异常**。进入「时间回放」，拖动到首次审批。选择「沙箱复测」，核对[当时的订单快照和事件号](docs/api.md#按历史事件选取订单)，注入首次超时，再检查重试次数与原订单余额。
 4. **比较版本**。在「评估实验室」运行同一组 16 个回归用例，筛选未通过项，查看具体工具提议和策略原因。可导入自己的留出集，用「发布检查」验证成功率、退步项、成本和安全指标。
-5. **保留回归用例**。在任务详情或时间回放中选择「制作用例」，重写测试说明、标注预期结果，核对生成的快照后保存到[版本库](docs/evaluations.md#从历史任务建立回归集)。可以合并新样本并按指定旧版本重跑。
+5. **对比工具选择**。从「Agent 运行时」启动 `fulfillment`，进入库存预留审批后点击「时间回放」。拖到末尾，创建模拟分支并选择「模拟缺货」。[对比同一输入下的执行路径与消耗](docs/simulation-lab.md#两个可以复验的实验)。
+6. **保留回归用例**。在任务详情或时间回放中选择「制作用例」，重写测试说明、标注预期结果，核对生成的快照后保存到[版本库](docs/evaluations.md#从历史任务建立回归集)。可以合并新样本并按指定旧版本重跑。
 
 默认部署只绑定 `127.0.0.1`，自动使用演示身份，业务写入只影响本地示例账本。请勿将演示模式暴露给其他用户。停止服务使用 `docker compose down`，保留数据与密钥卷。团队使用请按[自托管指南](docs/deployment.md)创建独立环境并启用认证。
 
@@ -34,9 +35,11 @@ docker compose up -d --build --wait
 
 「运行洞察」按 1 小时、24 小时或 7 天统计业务提交量，点击[时间段](docs/images/operations.png)即可打开对应明细。队列独立保留跨窗口的待核对交易、审批和重试。跟踪任务时可以在执行拓扑和[事件间隔](docs/images/intervals.png)之间切换，检查等待来自哪一步。
 
-| 审批时查看金额、余额和策略版本 | 逐条回放当时可见的事件 |
+| 实时工具依赖、参数绑定与待办 | 从指定时间点建立对照实验 |
 | --- | --- |
-| [![审批证据](docs/images/approval.png)](docs/images/approval.png) | [![事件时间轴](docs/images/replay.png)](docs/images/replay.png) |
+| [![Agent Runtime](docs/images/runtime.png)](docs/agent-runtime.md) | [![模拟配置](docs/images/sim-lab.png)](docs/simulation-lab.md) |
+| **审批时查看金额、余额和策略版本** | **逐条回放当时可见的事件** |
+| [![审批证据](docs/images/approval.png)](docs/images/approval.png) | [![事件时间轴](docs/images/time.png)](docs/simulation-lab.md) |
 | **按 Agent 设置只读权限和退款额度** | **比较版本的可靠性、违规、延迟与成本** |
 | [![策略管理](docs/images/policies.png)](docs/images/policies.png) | [![评估报告](docs/images/evaluation.png)](docs/images/evaluation.png) |
 
@@ -101,7 +104,7 @@ flowchart LR
 
 [验收记录与复现命令](docs/verification.md) · [并发审批与账本核对](docs/deployment.md#多人并发申请与审批) · [八组外部派发故障实验](docs/integrations.md#外部操作派发时突然退出) · [GitHub Actions](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml) · [开发说明](CONTRIBUTING.md)
 
-当前完整业务路径覆盖订单查询与人民币原路退款。删除记录和导出客户数据属于明确拒绝的测试能力。示例服务用本地双语 TF-IDF 分类器，按需接入兼容 Responses 的远程模型。每个部署支持一组绑定到指定租户的外部业务连接。隔离模拟基于订单快照，不运行用户提供的代码。
+专用交易路径覆盖订单查询与人民币原路退款。通用会话可组合有明确输入、输出和来源的工具，支持商品、库存和配送查询以及经审批的库存预留。自定义 HTTPS 工具仅支持声明式只读操作。删除记录和导出客户数据属于明确拒绝的测试能力。示例服务用本地双语 TF-IDF 分类器，按需接入兼容 Responses 的远程模型。每个部署支持一组绑定到指定租户的外部业务连接。隔离模拟只使用已记录的订单快照或工具观察，不运行用户提供的代码。
 
 对外部业务系统的保证依赖操作 ID 去重、条件写入与可查回执。无法确认的写入进入人工核对。内置回归集、模拟商户和本机压力实验用于复现工程行为，生产上线仍需在目标环境完成权限、隐私、容量与灾备验收。
 

@@ -446,64 +446,6 @@
 .event-detail .json pre {
   max-height: 185px;
 }
-.player {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 20px;
-  border-block: 1px solid var(--border);
-  background: #fdfdff;
-}
-.player input {
-  flex: 1;
-  min-width: 36px;
-  accent-color: var(--primary);
-  cursor: pointer;
-}
-.player span {
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.timeline {
-  padding: 9px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.timeline button {
-  display: grid;
-  align-items: center;
-  gap: 16px;
-  grid-template-columns: 34px minmax(150px, 1fr) minmax(160px, 1.5fr) auto 16px;
-  text-align: left;
-  padding: 11px 15px;
-  border-radius: 8px;
-}
-.timeline button:hover {
-  background: #f5f6fa;
-}
-.timeline button.current {
-  background: #f0edff;
-  color: var(--violet);
-}
-.timeline b {
-  font-size: 13px;
-  font-weight: 550;
-}
-.timeline button.current b {
-  color: var(--violet);
-}
-.timeline button > span,
-.timeline button > svg,
-.timeline button code {
-  color: var(--muted);
-  font-size: 12px;
-}
-.timeline button.current > span {
-  color: var(--violet);
-  font-weight: 600;
-}
 /* Use container size so the same diagram works in a split pane and fullscreen. */
 .graph {
   container-type: inline-size;

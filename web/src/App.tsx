@@ -14,6 +14,8 @@ import {
   CircleHelp,
   Command,
   FlaskConical,
+  GitFork,
+  TimerReset,
   History,
   Keyboard,
   KeyRound,
@@ -53,6 +55,11 @@ import { Approvals, Audit, Policies } from './governance'
 import { Settings } from './Settings'
 import { Lab } from './lab'
 import { OperationsPage } from './Operations'
+import { useSessionSearch } from './time/search'
+import { title as toolTitle } from './runtime/model'
+import { SessionBadge } from './runtime/Inbox'
+const Machine = lazy(() => import('./time/Machine'))
+const Simulation = lazy(() => import('./time/Lab'))
 
 const Agents = lazy(() => import('./runtime/Agents'))
 const Catalog = lazy(() => import('./runtime/Catalog'))
@@ -67,6 +74,8 @@ const navigation = [
   { id: 'approvals', name: '审批中心', icon: ShieldCheck, group: '安全治理' },
   { id: 'policies', name: '安全策略', icon: ShieldHalf, group: '安全治理' },
   { id: 'audit', name: '审计日志', icon: BookOpen, group: '安全治理' },
+  { id: 'time', name: 'Time Machine', icon: TimerReset, group: '测试与验证' },
+  { id: 'simulation', name: 'Simulation Lab', icon: GitFork, group: '测试与验证' },
   { id: 'lab', name: '评估实验室', icon: FlaskConical, group: '测试与验证' },
   { id: 'settings', name: '接入设置', icon: Settings2, group: '系统管理' },
 ]
@@ -130,18 +139,23 @@ function Login({ retry }: { retry: () => void }) {
 function SearchDialog({ close }: { close: () => void }) {
   const [value, set] = useState('')
   const list = useRunSearch(value, 12)
-  const rows = list.data?.items ?? []
+  const agents = useSessionSearch(value, 12)
+  const rows = [...(list.data?.items ?? []), ...(agents.data?.items ?? [])]
+    .sort((a, b) => b.created_at - a.created_at)
+    .slice(0, 12)
+  const loading = list.isPending || agents.isPending
   const [focus, setFocus] = useState(0)
   const [enter, setEnter] = useState(false)
-  const selected = rows[focus]?.id
+  const row = rows[focus]
+  const selected = row ? ('intent' in row ? 'runs/' : 'agents/') + row.id : undefined
   useEffect(() => {
-    if (!enter || list.isPending) return
+    if (!enter || loading) return
     setEnter(false)
-    if (selected && !list.error) {
-      location.hash = 'runs/' + selected
+    if (selected && !list.error && !agents.error) {
+      location.hash = selected
       close()
     }
-  }, [enter, selected, list.isPending, list.error, close])
+  }, [enter, selected, loading, list.error, agents.error, close])
   return (
     <Modal title="快速查找" size="search" onClose={close}>
       <div className="search-field big">
@@ -172,21 +186,29 @@ function SearchDialog({ close }: { close: () => void }) {
       </div>
       <div className="search-hits">
         <small role="status">
-          {list.isPending ? '正在查找…' : value.trim() ? '全部运行中的匹配项' : '最近运行'}
-          {list.data?.next_cursor && ' · 显示最新 12 条'}
+          {loading ? '正在查找…' : value.trim() ? '全部运行中的匹配项' : '最近运行'}
+          {(list.data?.next_cursor || agents.data?.next_cursor || rows.length >= 12) && ' · 显示最新 12 条'}
         </small>
         {list.error && <ErrorNote error={list.error} retry={() => void list.refetch()} />}
-        {rows.map((run, i) => (
-          <a key={run.id} href={'#runs/' + run.id} onClick={close} className={i === focus ? 'focused' : ''}>
-            <Activity size={17} />
-            <span>
-              {runTitle(run)}
-              <small>{shortId(run.id)}</small>
-            </span>
-            <StatusPill status={run.status} />
-          </a>
-        ))}
-        {!list.isPending && !list.error && !rows.length && <p>没有匹配的运行记录</p>}
+        {agents.error && <ErrorNote error={agents.error} retry={() => void agents.refetch()} />}
+        {!loading &&
+          rows.map((run, i) => (
+            <a
+              key={run.id}
+              href={('intent' in run ? '#runs/' : '#agents/') + run.id}
+              onClick={close}
+              className={i === focus ? 'focused' : ''}
+            >
+              {'intent' in run ? <Activity size={17} /> : <Cpu size={17} />}
+              <span>
+                {run.sandbox ? '沙箱 · ' : ''}
+                {'intent' in run ? runTitle(run) : toolTitle(run.target) + ' · ' + run.agent}
+                <small>{shortId(run.id)}</small>
+              </span>
+              {'intent' in run ? <StatusPill status={run.status} /> : <SessionBadge status={run.status} />}
+            </a>
+          ))}
+        {!loading && !list.error && !agents.error && !rows.length && <p>没有匹配的运行记录</p>}
       </div>
     </Modal>
   )
@@ -201,7 +223,8 @@ type Dialog =
 function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
   const [hash, setHash] = useState(location.hash.slice(1) || 'overview')
   const [page, id] = hash.split('?')[0].split('/')
-  const current = navigation.find((item) => item.id === page) ?? navigation[0]
+  const historical = page === 'time' || (page === 'runs' && !!id && hash.split('?')[0].endsWith('/replay'))
+  const current = navigation.find((item) => item.id === (historical ? 'time' : page)) ?? navigation[0]
   const [modal, setModal] = useState<Dialog | null>(null)
   const [mobile, setMobile] = useState(false)
   const content = useRef<HTMLElement>(null)
@@ -505,7 +528,21 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               </a>
             )}
             {overview.isError && <ErrorNote error={overview.error} retry={() => void overview.refetch()} />}
-            {page === 'runs' ? (
+            {historical || page === 'simulation' ? (
+              <Suspense fallback={<Loading />}>
+                {historical ? (
+                  <Machine
+                    key={hash}
+                    onPrepare={(item) => {
+                      stageCase(item)
+                      location.hash = 'lab'
+                    }}
+                  />
+                ) : (
+                  <Simulation key={hash} />
+                )}
+              </Suspense>
+            ) : page === 'runs' ? (
               id ? (
                 <RunPage
                   id={id}

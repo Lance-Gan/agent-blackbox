@@ -9,6 +9,7 @@ import './views.css'
 import './responsive.css'
 import './workbench.css'
 import './runtime/runtime.css'
+import './time/time.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

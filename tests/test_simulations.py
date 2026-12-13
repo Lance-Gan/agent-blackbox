@@ -237,6 +237,7 @@ def test_isolated_faults_on_both_leased_queues(env, kind, fault):
         assert result["retries"] == h.settings.max_attempts - 1
     good = fault in ("lease_loss", "timeout_once")
     assert result["verified"] == good
+    assert result["has_snapshot"] == (fault != "timeout_always")
     assert result["status"] == ("succeeded" if good else "failed")
     if good:
         assert result["verdict"] == "approval"

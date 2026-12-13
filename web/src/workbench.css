@@ -523,3 +523,32 @@
     display: none;
   }
 }
+
+@media (min-width: 901px) and (max-height: 960px) {
+  .side .nav-group {
+    margin-block: 13px 5px;
+  }
+  .side nav a {
+    height: 36px;
+  }
+}
+@media (min-width: 901px) and (max-height: 876px) {
+  .side .nav-group {
+    margin-block: 10px 4px;
+  }
+  .side nav a {
+    height: 33px;
+    font-size: 13.5px;
+  }
+  .side .nav-item {
+    margin-bottom: 1px;
+  }
+}
+@media (min-width: 901px) and (max-height: 792px) {
+  .side .nav-group {
+    margin-block: 8px 2px;
+  }
+  .side nav a {
+    height: 31px;
+  }
+}

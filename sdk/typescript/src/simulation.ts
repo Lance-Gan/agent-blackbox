@@ -91,6 +91,7 @@ export type Branch = BranchInfo & {
 };
 export type BranchDetail = Branch & {
   configuration: Record<string, unknown>;
+  has_snapshot: boolean;
 };
 export type BranchQuery = {
   kind?: BranchKind;

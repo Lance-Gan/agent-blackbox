@@ -13,6 +13,18 @@ export class ApiError extends Error {
   }
 }
 const errors: Record<string, string> = {
+  'simulation.unobserved': '选定时刻还未记录所需结果，沙箱不会访问在线工具补齐数据。',
+  'simulation.receipt_mismatch': '模拟核验未通过，请检查回执与参数差异。',
+  'simulation.missing': '没有找到该分支，或无权访问。',
+  'simulation.invalid_event': '事件与原始执行记录不匹配，请重新选择时间点。',
+  'simulation.integrity': '分支与其保存的执行记录不符，请核查审计链。',
+  'simulation.depth': '分支来源无效或已达到 32 层上限，请选择较早的节点。',
+  'simulation.stale': '执行授权或策略已更新，请重新载入并核对最新限制。',
+  'simulation.no_observation': '需要先选取一条已记录读取结果的事件。',
+  'simulation.no_stock': '所选时刻尚未记录库存，无法调整假设值。',
+  'simulation.no_receipt': '当前目标没有可模拟的写入回执。',
+  'simulation.schema_changed': '工具定义已变更，无法复用旧快照。请重新执行原任务。',
+  'simulation.limit': '预算超过当前 Agent 的授权上限。',
   'runtime.session_missing': '没有找到这个会话，或无权访问。',
   'runtime.grant_conflict': '授权版本已更新，请重新载入并核对变更。',
   'runtime.schema_mismatch': '字段与工具声明不一致，请核对类型与范围。',

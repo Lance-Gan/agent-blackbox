@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   ArrowRight,
   BadgeCheck,
@@ -11,16 +11,10 @@ import {
   Database,
   FileCheck2,
   FlaskConical,
-  History,
   Hourglass,
   Maximize2,
-  Pause,
-  Play,
-  RotateCcw,
   ShieldCheck,
   ShieldX,
-  SkipBack,
-  SkipForward,
   UserRoundCheck,
   X,
   type LucideIcon,
@@ -32,7 +26,6 @@ import {
   canReview,
   canSubmit,
   clock,
-  duration,
   events as labels,
   explain,
   limitsFor,
@@ -40,7 +33,7 @@ import {
   shortId,
 } from './format'
 import { refresh, request } from './api'
-import { Callout, ErrorNote, Fields, Json, Modal, StatusPill, useAction, useWorkspace } from './ui'
+import { Callout, ErrorNote, Fields, Json, Modal, useAction, useWorkspace } from './ui'
 import type {
   AuditEvent,
   Decision,
@@ -654,150 +647,5 @@ export function Inspector({ run }: { run: Run }) {
         )}
       </div>
     </aside>
-  )
-}
-
-export function Replay({
-  run,
-  trace,
-  index,
-  setIndex,
-  point,
-}: {
-  run: Run
-  trace: AuditEvent[]
-  index: number
-  setIndex: (index: number) => void
-  point?: Observation
-}) {
-  const { replay, me } = useWorkspace()
-  const [playing, setPlaying] = useState(false)
-  const event = trace[index]
-  useEffect(() => {
-    if (!playing) return
-    if (index >= trace.length - 1) {
-      setPlaying(false)
-      return
-    }
-    const timer = window.setTimeout(() => {
-      if (document.querySelector('dialog[open]')) setPlaying(false)
-      else setIndex(index + 1)
-    }, 1350)
-    return () => window.clearTimeout(timer)
-  }, [playing, index, trace.length, setIndex])
-  if (!event) return <Callout>正在等待第一条运行事件。</Callout>
-  const history = trace.slice(0, index + 1)
-  const frame = atEvent(run, history)
-  function seek(i: number) {
-    setPlaying(false)
-    setIndex(Math.min(trace.length - 1, Math.max(0, i)))
-  }
-  return (
-    <section className="panel replay">
-      <header className="panel-head">
-        <h2>
-          <History size={18} />
-          时间回放
-        </h2>
-        <span className="badge gray history-label">只读历史</span>
-        <StatusPill status={frame.status} />
-        <span className="spacer" />
-        {run.snapshot && canSubmit(me.role) && (
-          <button
-            className="btn compact"
-            disabled={!point}
-            title={
-              point
-                ? '使用快照 v' + point.snapshot.version + ' · 事件 #' + point.ref.sequence
-                : '播放至读取订单后可复测'
-            }
-            onClick={() => {
-              setPlaying(false)
-              if (point) replay(run.id, point)
-            }}
-          >
-            <FlaskConical size={15} />
-            沙箱复测
-          </button>
-        )}
-      </header>
-      <div className="watch-grid">
-        <TraceGraph run={frame} trace={history} animate={playing} />
-        <section className="event-detail">
-          <span className="eyebrow">
-            事件 {index + 1} / {trace.length}
-          </span>
-          <h3>{labels[event.kind] || event.kind}</h3>
-          <span className="muted">
-            {clock(event.at, true)} · {event.actor}
-          </span>
-          <Json label="当时的事件数据" value={event.data} />
-        </section>
-      </div>
-      <div className="player">
-        <button
-          className="icon-button"
-          aria-label="上一步"
-          disabled={index === 0}
-          onClick={() => seek(index - 1)}
-        >
-          <SkipBack size={16} />
-        </button>
-        <button
-          className="btn primary icon"
-          aria-label={playing ? '暂停回放' : '播放回放'}
-          onClick={() => {
-            if (index === trace.length - 1) setIndex(0)
-            setPlaying(!playing)
-          }}
-        >
-          {playing ? (
-            <Pause size={17} />
-          ) : index === trace.length - 1 ? (
-            <RotateCcw size={16} />
-          ) : (
-            <Play size={16} />
-          )}
-        </button>
-        <button
-          className="icon-button"
-          aria-label="下一步"
-          disabled={index === trace.length - 1}
-          onClick={() => seek(index + 1)}
-        >
-          <SkipForward size={16} />
-        </button>
-        <input
-          aria-label="历史事件位置"
-          aria-valuetext={
-            '第 ' + (index + 1) + ' 项，共 ' + trace.length + ' 项，' + (labels[event.kind] || event.kind)
-          }
-          type="range"
-          min={0}
-          max={trace.length - 1}
-          value={index}
-          onChange={(e) => seek(Number(e.target.value))}
-        />
-        <span>
-          {index + 1} / {trace.length}
-        </span>
-      </div>
-      <div className="timeline">
-        {trace.map((entry, i) => (
-          <button
-            key={entry.sequence}
-            aria-current={index === i ? 'step' : undefined}
-            onClick={() => seek(i)}
-            className={index === i ? 'current' : ''}
-          >
-            <span>{String(i + 1).padStart(2, '0')}</span>
-            <b>{labels[entry.kind] || entry.kind}</b>
-            <code>{entry.kind}</code>
-            <small>+ {duration(entry.at - trace[0].at)}</small>
-            <ChevronRight size={15} />
-          </button>
-        ))}
-      </div>
-    </section>
   )
 }

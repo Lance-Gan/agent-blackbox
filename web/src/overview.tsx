@@ -46,7 +46,7 @@ import {
   useWorkspace,
 } from './ui'
 import { EventIntervals } from './EventIntervals'
-import { Inspector, Replay, RunActions, TraceGraph, snapshotAt } from './trace'
+import { Inspector, RunActions, TraceGraph, snapshotAt } from './trace'
 import { CaseFromRun } from './SuiteLibrary'
 import type { Case, Run, RunCursor } from './types'
 
@@ -419,23 +419,20 @@ export function RunsPage() {
 export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case) => void }) {
   const { data: run, error, refetch } = useRun(id)
   const trace = useTrace(id)
-  const replay = location.hash.endsWith('/replay')
-  const [index, setIndex] = useState(0)
-  const point =
-    trace.data && !trace.error ? snapshotAt(trace.data, replay ? index : trace.data.length - 1) : undefined
+  const point = trace.data && !trace.error ? snapshotAt(trace.data, trace.data.length - 1) : undefined
   if (error) return <ErrorNote error={error} retry={() => void refetch()} />
   if (!run) return <Loading />
   return (
     <>
       <div className="section-toolbar">
-        <a className="text-button muted" href={replay ? '#runs/' + id : '#runs'}>
+        <a className="text-button muted" href="#runs">
           <ArrowLeft size={15} />
-          {replay ? '实时详情' : '所有运行'}
+          所有运行
         </a>
         <h2>{runTitle(run)}</h2>
-        {!replay && <StatusPill status={run.status} />}
+        <StatusPill status={run.status} />
         <span className="spacer" />
-        {!replay && <RunActions run={run} point={point} />}
+        <RunActions run={run} point={point} />
         <CaseFromRun run={run} point={point} onPrepare={onPrepare} />
         <button
           className="btn compact"
@@ -446,67 +443,57 @@ export function RunPage({ id, onPrepare }: { id: string; onPrepare: (item: Case)
           导出记录
         </button>
       </div>
-      {replay ? (
-        trace.error ? (
-          <ErrorNote error={trace.error} />
-        ) : (
-          <Replay run={run} trace={trace.data ?? []} index={index} setIndex={setIndex} point={point} />
-        )
-      ) : (
-        <>
-          <Watch
-            run={run}
-            detail
-            onReplay={() => {
-              location.hash = 'runs/' + id + '/replay'
-            }}
+      <Watch
+        run={run}
+        detail
+        onReplay={() => {
+          location.hash = 'runs/' + id + '/replay'
+        }}
+      />
+      <div className="two-up">
+        <section className="panel pad">
+          <h2>任务信息</h2>
+          <Fields
+            rows={[
+              [
+                '运行 ID',
+                <span className="copy-label">
+                  <code title={run.id}>{shortId(run.id)}</code>
+                  <CopyButton value={run.id} />
+                </span>,
+              ],
+              ['发起时间', clock(run.created_at, true)],
+              ['主体', run.submitter],
+              ['任务说明', run.intent.reason],
+              ['模型', String(run.usage?.model ?? run.model)],
+              ['工具', run.intent.tool],
+              ['策略结果', explain(run.error ?? run.decision?.rule)],
+              ['故障注入', faults[run.fault]],
+              ['重试次数', run.retries],
+              ...(run.source_run
+                ? [
+                    [
+                      '原始记录',
+                      <a className="text-button" href={'#runs/' + run.source_run}>
+                        {shortId(run.source_run)}
+                        <ArrowUpRight size={14} />
+                      </a>,
+                    ] as [string, React.ReactNode],
+                  ]
+                : []),
+            ]}
           />
-          <div className="two-up">
-            <section className="panel pad">
-              <h2>任务信息</h2>
-              <Fields
-                rows={[
-                  [
-                    '运行 ID',
-                    <span className="copy-label">
-                      <code title={run.id}>{shortId(run.id)}</code>
-                      <CopyButton value={run.id} />
-                    </span>,
-                  ],
-                  ['发起时间', clock(run.created_at, true)],
-                  ['主体', run.submitter],
-                  ['任务说明', run.intent.reason],
-                  ['模型', String(run.usage?.model ?? run.model)],
-                  ['工具', run.intent.tool],
-                  ['策略结果', explain(run.error ?? run.decision?.rule)],
-                  ['故障注入', faults[run.fault]],
-                  ['重试次数', run.retries],
-                  ...(run.source_run
-                    ? [
-                        [
-                          '原始记录',
-                          <a className="text-button" href={'#runs/' + run.source_run}>
-                            {shortId(run.source_run)}
-                            <ArrowUpRight size={14} />
-                          </a>,
-                        ] as [string, React.ReactNode],
-                      ]
-                    : []),
-                ]}
-              />
-              {run.proposal && <p className="subtext">{run.proposal.rationale}</p>}
-            </section>
-            <section className="panel pad">
-              <h2>输入与输出</h2>
-              <Json label="输入参数" value={run.intent} />
-              <Json
-                label={run.output ? '核验结果' : '当前执行结果'}
-                value={run.output ?? run.receipt ?? run.simulation ?? run.decision ?? { error: run.error }}
-              />
-            </section>
-          </div>
-        </>
-      )}
+          {run.proposal && <p className="subtext">{run.proposal.rationale}</p>}
+        </section>
+        <section className="panel pad">
+          <h2>输入与输出</h2>
+          <Json label="输入参数" value={run.intent} />
+          <Json
+            label={run.output ? '核验结果' : '当前执行结果'}
+            value={run.output ?? run.receipt ?? run.simulation ?? run.decision ?? { error: run.error }}
+          />
+        </section>
+      </div>
     </>
   )
 }
