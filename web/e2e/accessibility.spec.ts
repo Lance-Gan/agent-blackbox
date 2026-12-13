@@ -1,6 +1,21 @@
 import { expect, test } from '@playwright/test'
 import { scan } from './scan'
 
+test('a paused animation cannot stall the accessibility scan', async ({ page }) => {
+  await page.setContent(
+    '<!doctype html><html lang="en"><head><title>Blackbox</title></head>' +
+      '<body><main><h1>Execution history</h1></main></body></html>',
+  )
+  const heading = page.getByRole('heading')
+  await heading.evaluate(async (element) => {
+    const paused = element.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(1px)' }], 500)
+    paused.pause()
+    await paused.ready
+  })
+  await scan(page, 'paused-animation')
+  expect(await heading.evaluate((element) => element.getAnimations()[0]?.playState)).toBe('paused')
+})
+
 test('keyboard and accessibility checks for the execution, approval and replay flow', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '等待人工审批' })).toBeVisible()

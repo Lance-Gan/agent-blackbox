@@ -399,6 +399,7 @@ test('import and preview a private test suite, then check and export release evi
   await page.setViewportSize({ width: 360, height: 740 })
   expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: '发布检查', exact: true })).toBeFocused()
   await picker.click()
   await expect(modal.locator('.suite-summary')).toContainText('1 个用例')
   expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)

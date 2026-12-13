@@ -6,10 +6,13 @@ An operator sees a worker disappear. The next event for that task is several aud
 
 ## Try it offline
 
-Install the Python client from this checkout using Python 3.10 or later. Run these commands from the repository root. The two examples need no server, model credentials or Docker.
+Install the Python client from this checkout using Python 3.10 or later. Run these commands from the repository root. The three examples need no server, model credentials or Docker.
 
 ```sh
 python -m pip install ./sdk/python
+
+blackbox replay-check docs/demo/english/range.json docs/demo/english/history.ndjson \
+  --checkpoint docs/demo/english/head.json
 
 blackbox replay-check examples/replay/lease.json docs/demo/runtime/history.ndjson \
   --checkpoint docs/demo/runtime/head.json
@@ -20,10 +23,11 @@ blackbox replay-check examples/replay/review.json docs/demo/events.ndjson \
 
 | Sample | Verified workspace events | Within selection | What the clock recorded |
 | --- | ---: | ---: | --- |
+| [English walkthrough](demo/english/README.md) | 118 | 2 | Events #55 and #62 mark the loss and takeover of the candidate worker’s lease, 562 ms apart. |
 | [Lease loss and takeover](../examples/replay/lease.json) | 168 | 2 | Events #46 and #51 belong to one session. The intervening events belong to other work. One takeover followed the loss by 857 ms. |
 | [Review and write](../examples/replay/review.json) | 43 | 3 | Events #32–34 span 10,793 ms. Of that time, 10,711 ms was spent waiting for review. |
 
-These are recorded observations from the two [demo archives](demo/README.md). Timings and IDs change on a fresh run. The bundled head and archive are co-located, so a successful check demonstrates internal consistency. For an independent review, keep a trusted head or signer policy outside the system producing the evidence.
+Each row uses a separate archive. Event numbers refer only to that row’s recording. Timings and IDs change on a fresh run. The bundled head and archive are co-located, so a successful check demonstrates internal consistency. For an independent review, keep a trusted head or signer policy outside the system producing the evidence.
 
 ## Select the evidence
 

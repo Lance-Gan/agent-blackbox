@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { active, agentLabel, canReview, canSubmit, explain, limitsFor, money } from './format'
 import { refresh, request } from './api'
-import { Callout, ErrorNote, Fields, Modal, useAction, useWorkspace } from './ui'
+import { Callout, DialogTrigger, ErrorNote, Fields, Modal, useAction, useWorkspace } from './ui'
 import type {
   AuditEvent,
   Decision,
@@ -119,18 +119,18 @@ export function RunActions({ run, point }: { run: Run; point?: Observation }) {
   return (
     <div className="button-row">
       {point && canSubmit(me.role) && (
-        <button className="btn compact" onClick={() => replay(run.id, point)}>
+        <DialogTrigger className="btn compact" open={() => replay(run.id, point)}>
           <FlaskConical size={15} />
           {tr('Sandbox retest')}
-        </button>
+        </DialogTrigger>
       )}
       {(cancel || reconcile) && (
-        <button
+        <DialogTrigger
           className={'btn compact ' + (cancel ? 'destructive' : 'primary')}
-          onClick={() => setConfirm(true)}
+          open={() => setConfirm(true)}
         >
           {cancel ? tr('Cancel run') : tr('Reconcile again')}
-        </button>
+        </DialogTrigger>
       )}
       {confirm && (
         <Modal
@@ -243,10 +243,10 @@ export function Inspector({ run }: { run: Run }) {
       </div>
       <div className="inspector-bottom">
         {needsReview ? (
-          <button className="btn primary full" onClick={() => review(run.approval_id!)}>
+          <DialogTrigger className="btn primary full" open={() => review(run.approval_id!)}>
             {canReview(me.role) ? tr('Review action') : tr('Review evidence')}
             <ArrowRight size={16} />
-          </button>
+          </DialogTrigger>
         ) : (
           <a className="btn full" href={'#runs/' + run.id}>
             {tr('View run')}

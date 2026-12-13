@@ -118,6 +118,14 @@ export async function decisionFlow(page: Page, capture?: (name: string) => Promi
   expect(pins[0].scope_hash).toMatch(/^[a-f0-9]{64}$/)
   await page.keyboard.press('Escape')
   await expect(button('发布检查')).toBeFocused()
+  if (!capture) {
+    await expect(button('发布检查')).toHaveAttribute('aria-haspopup', 'dialog')
+    await page.keyboard.press('Enter')
+    await expect(modal).toBeVisible()
+    await expect(button('下载发布配置')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(button('发布检查')).toBeFocused()
+  }
   await page
     .getByRole('group', { name: '评估类型' })
     .getByRole('link', { name: '模型对照', exact: true })

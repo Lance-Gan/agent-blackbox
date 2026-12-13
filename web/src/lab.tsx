@@ -22,7 +22,18 @@ import {
 import { refresh, request, useApi } from './api'
 import { SuiteDialog, GateDialog, type Selection } from './lab-tools'
 import { canSubmit, clock, money, shortId, tools, verdicts } from './format'
-import { Callout, Empty, ErrorNote, Json, Loading, Modal, exportJson, useAction, useWorkspace } from './ui'
+import {
+  Callout,
+  DialogTrigger,
+  Empty,
+  ErrorNote,
+  Json,
+  Loading,
+  Modal,
+  exportJson,
+  useAction,
+  useWorkspace,
+} from './ui'
 import type { Case, Evaluation, Report, Result, Summary } from './types'
 
 type Suite = { models: Record<string, string>; cases: Case[] }
@@ -104,10 +115,10 @@ function Results({ report }: { report: Report }) {
             </h2>
             <span className="spacer" />
             <VersionPair baseline={report.versions[0]} candidate={report.versions[1]} />
-            <button className="btn compact" onClick={() => setGateOpen(true)}>
+            <DialogTrigger className="btn compact" open={() => setGateOpen(true)}>
               <ShieldCheck size={15} />
               {tr(' Release checks')}
-            </button>
+            </DialogTrigger>
             <button className="btn compact" onClick={() => exportJson(report.id, report)}>
               <Download size={15} />
               {tr('Export report')}

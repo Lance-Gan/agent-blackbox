@@ -48,7 +48,17 @@ import {
 } from './api'
 import { canSubmit, roles, shortId } from './format'
 import type { Case, Me, Observation, Overview } from './types'
-import { Context, DialogSurface, ErrorNote, Fields, Loading, Logo, Modal, useAction } from './ui'
+import {
+  Context,
+  DialogSurface,
+  DialogTrigger,
+  ErrorNote,
+  Fields,
+  Loading,
+  Logo,
+  Modal,
+  useAction,
+} from './ui'
 import { CreateTask, ReplayDialog, ReviewDialog } from './actions'
 import { OverviewPage, RunPage, RunsPage } from './overview'
 import { Approvals, Audit, Policies } from './governance'
@@ -358,7 +368,8 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
       }}
     >
       <div className={'app' + (mini ? ' mini' : '')}>
-        <button className="skip-main btn" onClick={() => content.current?.focus()}>
+        {/* Keep the skip action in the Tab order when WebKit skips implicit button stops. */}
+        <button type="button" className="skip-main btn" tabIndex={0} onClick={() => content.current?.focus()}>
           {tr('Skip to main content')}
         </button>
         {mobile ? (
@@ -381,27 +392,26 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               <span aria-hidden className="path-slash">
                 /
               </span>
-              <button
-                type="button"
+              <DialogTrigger
                 className="workspace-switch"
                 title={board.workspace}
-                onClick={() => setModal({ type: 'workspace' })}
+                open={() => setModal({ type: 'workspace' })}
                 aria-label={tr('Workspace · ') + board.workspace}
               >
                 <span>{board.workspace}</span>
                 <ChevronDown size={13} />
-              </button>
+              </DialogTrigger>
               {me.mode === 'demo' && <small>{tr('Demo')}</small>}
             </div>
-            <button
+            <DialogTrigger
               className="icon-button mobile-only"
               aria-label={tr('Open navigation')}
               aria-expanded={mobile}
-              aria-haspopup="dialog"
-              onClick={() => setMobile(true)}
+
+              open={() => setMobile(true)}
             >
               <Menu size={21} />
-            </button>
+            </DialogTrigger>
             <button
               className="icon-button collapse"
               aria-label={mini ? tr('Expand navigation') : tr('Collapse navigation')}
@@ -430,8 +440,8 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               )}
             </div>
             <div className="top-actions">
-              <button
-                onClick={() => setModal({ type: 'workspace' })}
+              <DialogTrigger
+                open={() => setModal({ type: 'workspace' })}
                 className={'live ' + (live ? '' : 'offline')}
                 title={connection === 'live' ? tr('SSE connected') : tr('Reconnecting to the event stream')}
               >
@@ -443,19 +453,19 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                     : connection === 'connecting'
                       ? tr('Connecting…')
                       : tr('Waiting for worker')}
-              </button>
-              <button
+              </DialogTrigger>
+              <DialogTrigger
                 className="command"
                 aria-label={tr('Find runs K')}
                 aria-keyshortcuts="Control+K Meta+K"
-                onClick={() => setModal({ type: 'search' })}
+                open={() => setModal({ type: 'search' })}
               >
                 <Search size={16} />
                 <span>{tr('Find runs')}</span>
                 <kbd aria-hidden="true">
                   <Command size={11} /> K
                 </kbd>
-              </button>
+              </DialogTrigger>
               <LanguageButton />
               <button
                 type="button"
@@ -467,15 +477,15 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 {dark ? <Sun size={17} /> : <Moon size={17} />}
               </button>
               {canSubmit(me.role) && (
-                <button
+                <DialogTrigger
                   className="btn primary"
-                  onClick={() => (page === 'agents' || page === 'tools' || sessionHome ? launch() : create())}
+                  open={() => (page === 'agents' || page === 'tools' || sessionHome ? launch() : create())}
                   disabled={board.policy.suspended}
                   aria-label={sessionHome ? tr('New session') : tr('New run')}
                 >
                   <Plus size={17} />
                   <span>{sessionHome ? tr('New session') : tr('New run')}</span>
-                </button>
+                </DialogTrigger>
               )}
             </div>
           </header>

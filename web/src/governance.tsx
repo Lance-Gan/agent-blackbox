@@ -41,6 +41,7 @@ import {
   ApprovalState,
   Callout,
   CopyButton,
+  DialogTrigger,
   Empty,
   ErrorNote,
   Fields,
@@ -125,10 +126,13 @@ function ApprovalRow({
           >
             <ArrowUpRight size={16} />
           </a>
-          <button className={'btn compact ' + (reviewable ? 'primary' : '')} onClick={() => review(item.id)}>
+          <DialogTrigger
+            className={'btn compact ' + (reviewable ? 'primary' : '')}
+            open={() => review(item.id)}
+          >
             {reviewable ? tr('Review action') : tr('Inspect evidence')}
             <ChevronRight size={14} />
-          </button>
+          </DialogTrigger>
         </div>
       </div>
       <div id={'facts-' + item.id} hidden={!expanded}>

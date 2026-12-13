@@ -2,6 +2,17 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。历史结果对应表内注明的提交。下载构建产物时请检查其保留期限。
 
+## 2026-12-14 · 公开检出与键盘操作
+
+[`9c2338d` 的 GitHub Actions](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49160607347) 已完成运行时、控制台与客户端、Compose 和 Kubernetes 四项验收。下载客户端制品、校验外层摘要及内部五份文件后，`review.html` 与下节所列本机摘要一致。未登录请求的 [默认源码包](https://api.github.com/repos/Lance-Gan/agent-blackbox/tarball/HEAD) 在验收时指向该提交。逐一核对 558 个文件后，从解压副本复算三份实录并生成相同的离线页。此链接会随默认分支更新。复验历史提交请用[固定版本](https://api.github.com/repos/Lance-Gan/agent-blackbox/tarball/9c2338dc74cda10c4198633b40ed8ea952bdf49d)。
+
+在该提交之上扩展跨浏览器检查时，WebKit 默认跳过了第一个按钮，且鼠标打开发布检查后按 Esc 没有回到原按钮。Firefox 有一次在等待动画结束时超时。以下修复在独立构建中分别用 Chrome、Firefox 和 WebKit 复验，每个内核通过 9 个针对性流程。补充的 WebKit 完整回归 80 项通过。构建产物与实际工作区重新构建的版本逐文件一致。
+
+- [首次 Tab](../web/e2e/english.spec.ts) 可跳至主要内容，保留当前调查链接。开关导航菜单不会创建任务。打开审批、按 Esc 退出、从原按钮按 Enter 再打开，不提交决定。随后切换语言，批准一次只发送一笔写请求。
+- [模型发布](../web/e2e/decisionFlow.ts)和[评估报告](../web/e2e/console.spec.ts)关闭时将焦点还给入口。重新打开远程发布检查后，必须重新生成配置。
+- [无障碍检查](../web/e2e/scan.ts)等候字体与短暂过渡稳定，不无限等待已暂停的动画。超时仍报错，axe 扫描照常执行。此项不代替人工读屏测试。
+- 独立安装 Python 和 TypeScript 客户端。先核对临时服务中的审批，再关停服务，用[安装后的 CLI](../scripts/check_clients.py)分别复核 118、168、43 条事件中的指定区间。另在临时端口运行英文首页的 Python 示例，两次提交定位到同一条审批，按退款业务号查询到同一任务。
+
 ## 2026-12-14 · 英文工作台实录与离线核验
 
 录制时的提交为 [`cb0ec3f`](https://github.com/Lance-Gan/agent-blackbox/commit/cb0ec3fef761a1c1847f64cf15d63489645f461a)。其 [GitHub Actions](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49158117140) 的运行时、控制台与客户端、Compose、Kubernetes 四项通过，覆盖 PostgreSQL、多执行器、备份恢复、离线包复现及集群扩缩容。该次上传的客户端包包含此前的双实录页面，摘要与下节一致。

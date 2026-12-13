@@ -9,7 +9,18 @@ import type {
 import { request, useApi } from '../api'
 import { clock } from '../format'
 import { explainRuntime, title } from '../runtime/model'
-import { Callout, ErrorNote, Fields, Json, Loading, Modal, exportJson, useAction, useWorkspace } from '../ui'
+import {
+  Callout,
+  DialogTrigger,
+  ErrorNote,
+  Fields,
+  Json,
+  Loading,
+  Modal,
+  exportJson,
+  useAction,
+  useWorkspace,
+} from '../ui'
 import { base, maxDecisionPoints, reportUrl } from './model'
 import './release.css'
 
@@ -247,10 +258,10 @@ export function Release({ row }: { row: BenchmarkReport }) {
   if (me.role !== 'admin' || row.mode !== 'remote' || !row.gate?.passed || !row.report_hash) return null
   return (
     <>
-      <button type="button" className="btn compact" onClick={() => set(true)}>
+      <DialogTrigger className="btn compact" open={() => set(true)}>
         <ShieldCheck size={14} />
         {tr('Release checks')}
-      </button>
+      </DialogTrigger>
       {open && <Proposal row={row} key={row.id} close={() => set(false)} />}
     </>
   )

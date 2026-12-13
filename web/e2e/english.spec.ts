@@ -33,8 +33,15 @@ test('English first visit, two-tab language changes and an uninterrupted human a
   await other.goto('/#simulation/drill')
   await expect(button(other, 'Start capture')).toBeVisible()
   const writes = noSubmissions(page)
-  await button(page, 'Review action').click()
+  const action = button(page, 'Review action')
+  await action.click()
   const review = page.getByRole('dialog')
+  await expect(review).toContainText('¥3,500')
+  await page.keyboard.press('Escape')
+  await expect(action).toBeFocused()
+  await expect(picker).toHaveValue(run)
+  expect(writes).toEqual([])
+  await page.keyboard.press('Enter')
   await expect(review).toContainText('¥3,500')
   const reason = 'The customer requested a refund to the original payment method.'
   await expect(review).toContainText(reason)
@@ -58,6 +65,31 @@ test('English first visit, two-tab language changes and an uninterrupted human a
   await expect(page.locator('.inspector')).toContainText('¥5,000.00')
   await expect(picker).toHaveValue(run)
   expect(writes).toHaveLength(1)
+})
+
+test('the first Tab reaches the current investigation without changing the route or starting work', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  const writes = noSubmissions(page)
+  await page.goto('/#simulation/drill')
+  await expect(button(page, 'Start capture')).toBeVisible()
+  const link = page.url()
+  await page.keyboard.press('Tab')
+  const skip = button(page, 'Skip to main content')
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeInViewport()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page).toHaveURL(link)
+  const menu = button(page, 'Open navigation')
+  await menu.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await expect(page).toHaveURL(link)
+  await expect(button(page, 'Start capture')).toBeEnabled()
+  expect(writes).toEqual([])
 })
 
 test('compact language selector persists the choice, and invalid preferences fall back to English', async ({

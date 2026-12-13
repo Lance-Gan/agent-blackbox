@@ -28,6 +28,8 @@ cd agent-blackbox
 docker compose up -d --build --wait
 ```
 
+也可以[下载当前源码包](https://api.github.com/repos/Lance-Gan/agent-blackbox/tarball/HEAD)，解压后进入包含 `compose.yaml` 的目录，直接执行上面的 `docker compose` 命令。
+
 第一次试用可以直接进入[故障恢复演练](http://127.0.0.1:8787/#simulation/drill)。选择有库存的商品，点击「开始采集」和「运行 3 组对照」。系统会从真实读取和预算拦截事件生成六条沙箱分支，点击恢复事件可回看执行器失联与接管的全过程。参见[演练步骤和预期结果](docs/simulation-lab.md#从空工作区开始演练)。
 
 打开 [本地控制台](http://127.0.0.1:8787)。浏览器允许保存演示标识时，首次进入总览会创建一笔独立的示例订单。任务经由 API、PostgreSQL 队列与 worker 逐步执行。已有的示例任务和对照报告也由同一套运行时代码生成。

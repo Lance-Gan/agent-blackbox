@@ -7,6 +7,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentPropsWithoutRef,
   type ReactNode,
   type MouseEvent,
 } from 'react'
@@ -63,6 +64,32 @@ export function Logo({ onSelect }: { onSelect?: () => void }) {
     </a>
   )
 }
+type TriggerProps = Omit<
+  ComponentPropsWithoutRef<'button'>,
+  'type' | 'tabIndex' | 'aria-haspopup' | 'onClick'
+> & {
+  open: () => void
+}
+
+export function DialogTrigger({ open, children, ...props }: TriggerProps) {
+  return (
+    <button
+      {...props}
+      type="button"
+      tabIndex={0}
+      aria-haspopup="dialog"
+      onClick={(event) => {
+        // Native dialog.close() restores its opener only if it actually had focus.
+        // A mouse click in WebKit leaves the previous control focused.
+        event.currentTarget.focus({ preventScroll: true })
+        open()
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
 export function DialogSurface({
   children,
   onClose,

@@ -18,6 +18,8 @@ cd agent-blackbox
 docker compose up -d --build --wait
 ```
 
+You can also [download the source archive](https://api.github.com/repos/Lance-Gan/agent-blackbox/tarball/HEAD). Extract it, open the directory containing `compose.yaml` and run only the `docker compose` command above.
+
 Open **[Runtime overview](http://127.0.0.1:8787/#overview)**. The console opens in English. Choose **中文** in the top bar to switch to Simplified Chinese. A saved preference survives reloads. Stored requests and audit events keep their original wording.
 
 1. **Inspect the hold.** On a new browser profile, the overview starts a sample refund. If storage is blocked, use **New run**. The ¥5,000 request exceeds the ¥1,000 automatic limit.

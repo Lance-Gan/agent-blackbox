@@ -691,15 +691,16 @@ def check(directory: Path, python: Path, node: Path) -> None:
 
     # Exercise the published quick start against an installed wheel, with no network.
     root = Path(__file__).resolve().parents[1]
-    for example, recording, counts in (
-        ("lease", "docs/demo/runtime/history.ndjson", (168, 2, 857, 0, 1)),
-        ("review", "docs/demo/events.ndjson", (43, 3, 10793, 10711, 0)),
+    for index, recording, counts in (
+        ("docs/demo/english/range.json", "docs/demo/english/history.ndjson", (118, 2, 562, 0, 1)),
+        ("examples/replay/lease.json", "docs/demo/runtime/history.ndjson", (168, 2, 857, 0, 1)),
+        ("examples/replay/review.json", "docs/demo/events.ndjson", (43, 3, 10793, 10711, 0)),
     ):
         archive_path = root / recording
         interval = run(
             str(python / "bin/blackbox"),
             "replay-check",
-            str(root / "examples/replay" / f"{example}.json"),
+            str(root / index),
             str(archive_path),
             "--checkpoint",
             str(archive_path.with_name("head.json")),
@@ -712,7 +713,7 @@ def check(directory: Path, python: Path, node: Path) -> None:
             interval["review_wait_ms"],
             interval["recoveries"],
         ) == counts
-    print("PASS · recovery and review intervals match both recorded investigations")
+    print("PASS · recovery and review intervals match all three recorded investigations")
     base = ["history.ndjson", "--checkpoint", "anchor.json"]
     decision = cli(
         "benchmark-check",
