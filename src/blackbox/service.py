@@ -13,6 +13,7 @@ from .connectors import HttpConnector, McpConnector, ResponsesPlanner
 from .db import Database
 from .evaluations import Lab
 from .ports import Planner
+from .runtime.actions import Actions
 from .runtime.adapters import HttpsReader, McpReader, Reader, ReadGateway, ResponsesSelector
 from .runtime.worker import Executor
 from .webhooks import Dispatcher
@@ -70,7 +71,14 @@ def session_executor(db: Database, config: Settings, stack: ExitStack) -> Execut
             config.runtime_mcp_key.get_secret_value(),
             stack.enter_context(client(config)),
         )
-    return Executor(db, config, planner=selector, reader=ReadGateway(readers))
+    writer = None
+    if config.runtime_actions_url and config.runtime_actions_key:
+        writer = Actions(
+            config.runtime_actions_url.rstrip("/"),
+            config.runtime_actions_key.get_secret_value(),
+            stack.enter_context(client(config)),
+        )
+    return Executor(db, config, planner=selector, reader=ReadGateway(readers), writer=writer)
 
 
 def serve_worker(db: Database, config: Settings, stop: threading.Event) -> None:

@@ -9,7 +9,7 @@ from ..domain import Actor, DecisionInput, Problem, Role, digest, now_ms, scrub,
 from ..identity import DEMO_AGENT, active_role, human
 from ..schema import AgentSession, Event, Tenant
 from ..simulation import SessionScenario
-from . import sandbox
+from . import actions, sandbox
 from .catalog import bind, candidates, profiles, remote_model, resolve
 from .contracts import (
     Binding,
@@ -134,7 +134,12 @@ class Runtime:
             remote_model=remote_model(self.settings, actor.tenant)
             if request.model == "remote"
             else None,
-            external_reads=[tool.name for tool in binding.tools if tool.driver != "native"],
+            external_reads=[
+                tool.name
+                for tool in binding.tools
+                if tool.driver != "native" and tool.effect == "read"
+            ],
+            external_writes=[tool.name for tool in binding.tools if tool.driver == "https-action"],
             warnings=warnings,
         )
 
@@ -359,6 +364,29 @@ class Runtime:
                 actor.subject,
                 review=row.review,
             )
+            return describe(row)
+
+    def reconcile(self, actor: Actor, session_id: str) -> SessionView:
+        """Request another bounded receipt read. No caller can override or resend a result."""
+        human(actor)
+        actor.require(Role.OPERATOR)
+        with self.db.transaction(write=True, tenant=actor.tenant) as session:
+            tenant_for(session, actor.tenant, lock=True)
+            row = session_for(session, actor, session_id, lock=True)
+            current(session, actor, Role.OPERATOR, self.settings)
+            integrity(session, row)
+            if (
+                row.status != "needs_reconciliation"
+                or row.step != "verify"
+                or not actions.external(row)
+            ):
+                raise Problem("runtime.not_reconcilable", "No unresolved external dispatch")
+            # Refuse a changed receipt route before enqueuing any work.
+            actions.recorded(session, row, actions.prepare(State.load(row), self.settings))
+            check_capacity(session, actor.tenant, self.settings.max_active_runs)
+            row.finished_at = None
+            schedule(row, "verify")
+            emit(session, row, "reconciliation_requested", actor.subject, operation_id=row.id)
             return describe(row)
 
     def cancel(self, actor: Actor, session_id: str) -> SessionView:

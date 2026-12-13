@@ -529,6 +529,10 @@ export class Blackbox {
     if (!/^[0-9a-f]{64}$/.test(proposal.turn)) throw new TypeError('A current turn is required')
     return this.#request<AgentSession>('/runtime/sessions/' + resource(id) + '/proposals', 'POST', proposal)
   }
+  /** Schedule a read-only receipt check. Never retries the external action. */
+  reconcileSession(id: string) {
+    return this.#request<AgentSession>('/runtime/sessions/' + resource(id) + '/reconcile', 'POST')
+  }
   cancelSession(id: string) {
     return this.#request<AgentSession>('/runtime/sessions/' + resource(id) + '/cancel', 'POST')
   }

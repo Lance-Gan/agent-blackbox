@@ -39,7 +39,7 @@ def process(folder, env, *arguments, entrypoint=("-m", "blackbox")):
                 child.wait()
 
 
-def identities(url, roles=(Role.OPERATOR, Role.REVIEWER)):
+def identities(url, roles=(Role.OPERATOR, Role.REVIEWER), *, operator_agent="refund-assistant"):
     store = Database(url)
     try:
         store.create_schema()
@@ -52,7 +52,7 @@ def identities(url, roles=(Role.OPERATOR, Role.REVIEWER)):
                     tenant="merchant",
                     role=role,
                     subject=f"test-{role}",
-                    agent="refund-assistant" if role == Role.OPERATOR else None,
+                    agent=operator_agent if role == Role.OPERATOR else None,
                 )
                 _, token = issue(session, actor, issuer="fixture", ttl_seconds=600)
                 tokens.append(token)

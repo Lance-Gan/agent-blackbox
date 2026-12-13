@@ -237,9 +237,11 @@ test('preview pins only the selected session submission', async () => {
   await client.previewSession({})
   await client.startSession({}, { key, previewHash: 'a'.repeat(64) })
   await client.startSession({}, { key: 'fresh' })
+  await client.reconcileSession('ses_42')
   assert.deepEqual(seen, [
     [baseUrl + '/v1/runtime/sessions/preview', undefined, '{}'],
     [baseUrl + '/v1/runtime/sessions', 'a'.repeat(64), '{}'],
     [baseUrl + '/v1/runtime/sessions', undefined, '{}'],
+    [baseUrl + '/v1/runtime/sessions/ses_42/reconcile', undefined, undefined],
   ])
 })

@@ -90,8 +90,8 @@ def facts_until(
         raise Problem(
             "simulation.no_stock", "A stock observation is required for this override", 422
         )
-    if scenario.fault == "verify_mismatch" and source.request["target"] != "inventory.reserve":
-        raise Problem("simulation.no_receipt", "Receipt faults require a reservation", 422)
+    if scenario.fault == "verify_mismatch" and specs[source.request["target"]].effect != "write":
+        raise Problem("simulation.no_receipt", "Receipt faults require a write target", 422)
     return facts
 
 

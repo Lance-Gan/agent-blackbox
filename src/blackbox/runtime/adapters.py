@@ -51,7 +51,11 @@ def local_choice(
         options, key=lambda x: (x.effect == "write", x.tool != preferred, x.tool != request.target)
     )
     if chosen.effect == "write":
-        rationale = "读取结果已齐备，提交预留申请并等待独立审批。"
+        rationale = (
+            "读取结果已齐备，提交预留申请并等待独立审批。"
+            if chosen.tool == "inventory.reserve"
+            else "记录标识和版本已读取，提交变更提案并等待独立审批。"
+        )
     elif chosen.tool == "inventory.check":
         rationale = "使用商品目录返回的仓库核对可用数量与版本。"
     elif chosen.tool == "delivery.quote":

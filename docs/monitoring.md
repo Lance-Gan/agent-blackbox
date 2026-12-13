@@ -65,6 +65,7 @@ blackbox --demo session-search --status awaiting_input --model sdk
 | `BlackboxWebhookDead` | 死信存在 1 分钟 | 检查接收方日志、签名与目的地址，修复后按原投递 ID 重新入队 |
 | `BlackboxOutboxDelayed` | 投递过期超过 60 秒持续 2 分钟 | 检查配置中的租户绑定、出口证书、接收端超时和重试队列 |
 | `BlackboxEvaluationDelayed` | 启动等待超过 5 分钟持续 2 分钟 | 查评估线程、候选版本路由、并发和模型服务配额 |
+| `BlackboxSessionWriteUnresolved` | 外部变更待核对持续 1 分钟 | 按原会话 ID 查证派发事件与回执。恢复原路由后通过 `session-reconcile` 只读复核，禁止重发变更 |
 | `BlackboxSessionQueueDelayed` | Agent 会话领取延迟超过 30 秒且持续 2 分钟 | 排查会话执行线程、租约与服务延迟。分开核对业务与沙箱提交量 |
 | `BlackboxSessionExpiryDelayed` | 存在待清理的过期会话审批或提议，持续 2 分钟 | 检查执行器是否领取到期记录、时钟是否一致以及数据库队列是否积压 |
 | `BlackboxControllerWait` | SDK 会话等待新提议已超过五分钟，持续 2 分钟 | 确认原提交者的控制器是否在线，检查回合和截止时间。不要代替其他主体提交提议 |

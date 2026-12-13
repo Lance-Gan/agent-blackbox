@@ -30,6 +30,13 @@ groups:
           severity: critical
         annotations:
           summary: "存在未确认的业务写入，需核对原始回执"
+      - alert: BlackboxSessionWriteUnresolved
+        expr: max by (deployment, job) (blackbox_sessions{job="blackbox",status="needs_reconciliation"}) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "外部工具变更待核对，请按原会话标识查证回执"
       - alert: BlackboxApprovalAging
         expr: max by (deployment, job) (blackbox_approval_age_seconds{job="blackbox"}) > 1800
         for: 2m

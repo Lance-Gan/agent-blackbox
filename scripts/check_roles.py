@@ -31,6 +31,7 @@ def verify() -> None:
             or settings.model_key
             or settings.runtime_tools_key
             or settings.runtime_mcp_key
+            or settings.runtime_actions_key
         )
     else:
         assert not (settings.metrics_token or settings.oidc_client_secret)
@@ -102,6 +103,10 @@ def verify() -> None:
                     text("SELECT has_column_privilege('agent_sessions',:name,'UPDATE')"),
                     {"name": name},
                 )
+            assert session.scalar(text("SELECT has_table_privilege('runtime_dispatches','SELECT')"))
+            assert session.scalar(
+                text("SELECT has_table_privilege('runtime_dispatches','INSERT')")
+            ) is (not is_api)
             assert session.scalar(text("SELECT has_table_privilege('reservations','INSERT')")) is (
                 not is_api
             )
@@ -174,6 +179,8 @@ def verify() -> None:
         for stmt in (
             "UPDATE reservations SET quantity=quantity WHERE false",
             "DELETE FROM reservations WHERE false",
+            "UPDATE runtime_dispatches SET record_hash=record_hash WHERE false",
+            "DELETE FROM runtime_dispatches WHERE false",
             "UPDATE suite_revisions SET name=name WHERE false",
             "DELETE FROM suite_revisions WHERE false",
             "UPDATE events SET actor=actor WHERE false",

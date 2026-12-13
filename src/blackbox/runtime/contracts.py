@@ -20,6 +20,7 @@ SessionStatus = Literal[
     "retrying",
     "awaiting_input",
     "awaiting_approval",
+    "needs_reconciliation",
     "succeeded",
     "failed",
     "blocked",
@@ -121,8 +122,54 @@ class ToolManifest(Contract):
         return self
 
 
+class ActionManifest(ToolManifest):
+    """A bounded compare-and-set over a record from one previously observed source."""
+
+    @model_validator(mode="after")
+    def record_update(self) -> Self:
+        resource = self.inputs.get("resource_id")
+        version = self.inputs.get("expected_version")
+        if not (
+            resource
+            and resource.kind == "string"
+            and resource.source
+            and (resource.field or "resource_id") == "resource_id"
+            and version
+            and version.kind == "integer"
+            and version.field == "version"
+            and version.source == resource.source
+        ):
+            raise ValueError("Record ID and version must come from the same read")
+        changes = self.inputs.keys() - {"resource_id", "expected_version"}
+        if not changes or changes & {
+            "version",
+            "operation_id",
+            "session_id",
+            "tenant",
+            "request_hash",
+        }:
+            raise ValueError("Declare at least one non-reserved change field")
+        for name in changes:
+            port = self.inputs[name]
+            if (
+                port.source
+                or port.kind == "session_id"
+                or (port.kind == "string" and not port.choices)
+                or (port.kind == "integer" and (port.minimum is None or port.maximum is None))
+            ):
+                raise ValueError("Change fields require bounded literals or enumerated strings")
+        if (
+            set(self.outputs) != changes | {"resource_id", "version"}
+            or self.outputs["resource_id"].kind != "string"
+            or self.outputs["version"].kind != "integer"
+            or any(self.outputs[name].kind != self.inputs[name].kind for name in changes)
+        ):
+            raise ValueError("Receipt must return the record ID, new version and each change")
+        return self
+
+
 class Manifest(ToolManifest):
-    driver: Literal["native", "https", "mcp"]
+    driver: Literal["native", "https", "mcp", "https-action"]
     effect: Literal["read", "write"]
 
 
@@ -136,6 +183,10 @@ class CatalogItem(Contract):
 class Grant(Contract):
     enabled: bool = Field(default=True, strict=True)
     tools: list[ToolName] = Field(min_length=1, max_length=32)
+    # Omit an empty mapping to preserve all existing pinned envelopes.
+    action_pins: dict[ToolName, Hash] = Field(
+        default_factory=dict, max_length=16, exclude_if=lambda pins: not pins
+    )
     max_steps: int = Field(default=8, ge=1, le=16, strict=True)
     max_units: int = Field(default=30, ge=1, le=1000, strict=True)
     timeout_seconds: int = Field(default=1800, ge=10, le=86400, strict=True)
@@ -145,6 +196,8 @@ class Grant(Contract):
 
     @model_validator(mode="after")
     def unique(self) -> Self:
+        if not self.action_pins.keys() <= set(self.tools):
+            raise ValueError("Action pins must reference granted tools")
         if len(set(self.tools)) != len(self.tools):
             raise ValueError("Duplicate tool grant")
         if ("inventory.reserve" in self.tools) != (self.max_reservation > 0):
@@ -268,6 +321,7 @@ class SessionPreview(Contract):
     requires_approval: bool
     remote_model: str | None
     external_reads: list[ToolName]
+    external_writes: list[ToolName]
     warnings: list[PreviewWarning]
 
 

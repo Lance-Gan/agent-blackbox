@@ -363,6 +363,27 @@ class Reservation(Base):
     created_at: Mapped[int] = mapped_column(BigInteger)
 
 
+class RuntimeDispatch(Base):
+    """Irrevocable fence for one external compare-and-set. Never marks a write successful."""
+
+    __tablename__ = "runtime_dispatches"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant", "session_id"], ["agent_sessions.tenant", "agent_sessions.id"]
+        ),
+        ForeignKeyConstraint(["tenant", "event_sequence"], ["events.tenant", "events.sequence"]),
+        UniqueConstraint("tenant", "record_hash", "expected_version"),
+        CheckConstraint("expected_version >= 0"),
+    )
+    session_id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str] = mapped_column(String(64))
+    record_hash: Mapped[str] = mapped_column(String(64))
+    expected_version: Mapped[int] = mapped_column(BigInteger)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    route_hash: Mapped[str] = mapped_column(String(64))
+    event_sequence: Mapped[int] = mapped_column(BigInteger)
+
+
 class SimulationBranch(Base):
     """Immutable scenario metadata. Execution truth remains in the original leased queues."""
 

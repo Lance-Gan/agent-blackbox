@@ -6,6 +6,8 @@
 
 [会话洞察](../../docs/monitoring.md#从会话图表进入单次运行)支持 `session_operations("1h", sandbox=False)`。使用 `search_sessions(created_from=stats["start"], created_before=stats["end"], sandbox=False)` 读取同一批会话。可选 `agent`、`target`、`model`、`source`、`status` 与 `before` 游标过滤。CLI 使用 `session-operations` 与 `session-search`。文本来自 `--query-stdin` 时请通过受控输入传入。
 
+[外部变更](../../docs/record-changes.md)处于 `needs_reconciliation` 时，操作员可用 `bb.reconcile_session(session_id)` 或 `blackbox session-reconcile "$SESSION_ID"` 重新读取原回执，不会再次派发变更。
+
 [会话回归评估](../../docs/session-experiments.md)可用 `start_experiment` 成对提交、`wait_experiment` 读取最终判分、`cancel_experiment` 停止未完成的分支。CLI 使用 `experiment-start trial.json --key trial-1 --wait`，门槛未通过时退出码为 3。
 
 Python 3.10+，核心 SDK 与 CLI 在运行时只依赖标准库。可选 [MCP stdio 入口](../../docs/mcp.md)使用官方 MCP SDK。从仓库根目录运行 `python -m pip install ./sdk/python`。也可用 `uv pip install ./sdk/python`。

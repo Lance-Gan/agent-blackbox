@@ -99,6 +99,31 @@ tests:
       - eval_time: 5m
         alertname: BlackboxWriteUnresolved
         exp_alerts: []
+  - name: BlackboxSessionWriteUnresolved fires once across replicas and resolves
+    interval: 30s
+    input_series:
+      - series: 'blackbox_sessions{job="blackbox",status="needs_reconciliation",deployment="staging",instance="api-a"}'
+        values: '0 1 0 1x5 0x2'
+      - series: 'blackbox_sessions{job="blackbox",status="needs_reconciliation",deployment="staging",instance="api-b"}'
+        values: '0x2 1x5 0x2'
+      - series: 'up{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxSessionWriteUnresolved
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxSessionWriteUnresolved
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: critical
+            exp_annotations:
+              summary: "外部工具变更待核对，请按原会话标识查证回执"
+      - eval_time: 5m
+        alertname: BlackboxSessionWriteUnresolved
+        exp_alerts: []
   - name: BlackboxApprovalAging fires once across replicas and resolves
     interval: 30s
     input_series:

@@ -68,7 +68,16 @@ function ContractPanel({ item, catalog }: { item: CatalogItem; catalog: RuntimeC
       <div className="tool-strip">
         <div>
           <small>执行位置</small>
-          <b>{{ native: '内置执行器', https: 'HTTPS 网关', mcp: 'MCP · 结构化只读' }[manifest.driver]}</b>
+          <b>
+            {
+              {
+                native: '内置执行器',
+                https: 'HTTPS 网关',
+                mcp: 'MCP · 结构化只读',
+                'https-action': 'HTTPS · 受控变更',
+              }[manifest.driver]
+            }
+          </b>
         </div>
         <div>
           <small>业务影响</small>

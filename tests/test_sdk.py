@@ -138,8 +138,10 @@ def test_preview_hash_checked_before_io_and_never_reused(monkeypatch):
     client.preview_session({})
     client.start_session({}, key="test", preview_hash="a" * 64)
     client.start_session({}, key="test2")
+    client.reconcile_session("ses_42")
     assert seen == [
         (client.base_url + "/v1/runtime/sessions/preview", None, b"{}"),
         (client.base_url + "/v1/runtime/sessions", "a" * 64, b"{}"),
         (client.base_url + "/v1/runtime/sessions", None, b"{}"),
+        (client.base_url + "/v1/runtime/sessions/ses_42/reconcile", None, None),
     ]

@@ -6,7 +6,7 @@ def snapshot_query(*, managed: bool) -> str:
     # must qualify every relation and bind its clock to its typed argument.
     prefix, now = ("public.", "at_ms") if managed else ("", ":at")
     # The executor can reclaim expired waits and must finish receipt verification after a deadline.
-    effective_due = "CASE WHEN deadline < due_at THEN deadline ELSE due_at END"
+    effective_due = "CASE WHEN step <> 'verify' AND deadline < due_at THEN deadline ELSE due_at END"
     active = "status IN ('queued','running','retrying','awaiting_input','awaiting_approval')"
     return f"""
         SELECT 'runs' AS category, CAST(status AS text) AS label, count(*) AS amount
@@ -17,10 +17,10 @@ def snapshot_query(*, managed: bool) -> str:
         UNION ALL
         SELECT 'session_lag_ms', '', COALESCE({now} - min({effective_due}), 0)
         FROM {prefix}agent_sessions WHERE {active} AND lease_until <= {now}
-            AND (due_at <= {now} OR deadline <= {now})
+            AND (due_at <= {now} OR (step <> 'verify' AND deadline <= {now}))
         UNION ALL
         SELECT 'due_sessions', '', count(*) FROM {prefix}agent_sessions
-        WHERE {active} AND lease_until <= {now} AND (due_at <= {now} OR deadline <= {now})
+        WHERE {active} AND lease_until <= {now} AND (due_at <= {now} OR (step <> 'verify' AND deadline <= {now}))
         UNION ALL
         SELECT 'session_review_ms', '', COALESCE({now} - min(updated_at), 0)
         FROM {prefix}agent_sessions WHERE status = 'awaiting_approval'

@@ -53,7 +53,7 @@ blackbox --demo inventory
 
 「SDK 接入」下载 `blackbox-session.json`，文件可能包含业务字段。将 `BB_URL` 设为当前工作区地址，自托管时另行注入 `BB_TOKEN`。安装对应版本 SDK 后，在下载目录运行示例。请只选一种方式启动。工作台和 SDK 仅在同一提交人、同一请求和幂等键下共享重试记录。
 
-`POST /v1/runtime/sessions/preview` 与启动共用输入、身份、授权和依赖校验。你能看到脱敏后的目标、首轮候选及参数、必经工具、最低执行单位、预算上限、审批要求和可能离开平台的只读调用。静态预检不调用工具或模型、不读取库存、不创建任务或预留容量。它无法预测库存、后续模型选择、审批结果或最终耗时。可选观察可能额外花费单位。`warnings` 指出完成目标必然超出步数、单位或预留上限的情况，允许有意测试拦截。
+`POST /v1/runtime/sessions/preview` 与启动共用输入、身份、授权和依赖校验。你能看到脱敏后的目标、首轮候选及参数、必经工具、最低执行单位、预算上限、审批要求以及可能离开平台的读取和写入。静态预检不调用工具或模型、不读取库存、不创建任务或预留容量。它无法预测库存、后续模型选择、审批结果或最终耗时。可选观察可能额外花费单位。`warnings` 指出完成目标必然超出步数、单位或预留上限的情况，允许有意测试拦截。
 
 ```sh
 blackbox --demo session-preview examples/runtime/reserve.json
@@ -95,7 +95,8 @@ SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候�
 | `GET /sessions/{id}/events` | 人员查看此会话的有序审计事件。全局序号可能不连续 |
 | `POST /sessions/{id}/proposals` | 限原始 SDK 控制器，包含回合标识和精确候选 |
 | `POST /sessions/{id}/decision` | 审核人或管理员提交 `decision`、`fingerprint` 和可选 `comment`。提交人与审核人必须不同 |
-| `POST /sessions/{id}/cancel` | 写入前取消。提交成功后只允许继续核验 |
+| `POST /sessions/{id}/cancel` | 在写入或持久化派发前取消 |
+| `POST /sessions/{id}/reconcile` | 人类操作员或管理员只读复核外部变更回执 |
 
 演示环境预置 `fulfillment` 和 `stock-reader`。自托管租户默认不开放通用运行权限。使用管理员授权时可用 `blackbox agent-grant crm-agent examples/runtime/agent-grant.json --revision 0` 设置[示例授权](../examples/runtime/agent-grant.json)。`tools` 应包含目标的所有依赖。库存预留需要非零的 `max_reservation`。策略变更、暂停、凭证撤销、到期、路由或库存版本漂移均会阻止旧授权写入。
 
@@ -106,7 +107,7 @@ SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候�
 3. 工具网关接收带 Bearer 认证的 POST，字段为 `session_id`、`tool`、`version`、`arguments`、`call_id`。最后一个字段也是 `Idempotency-Key`。返回精确的 `{"call_id":"原值","output":{"tier":"gold"}}`。平台检查调用绑定、类型、额外字段和范围，错误输出不会交给下一步。
 4. 配置 `crm-agent` 授权后，启动 `{"agent":"crm-agent","objective":"查询会员折扣","target":"pricing.discount","inputs":{"customer":"customer-42"}}`。服务端自动把 `crm.lookup` 的 `tier` 绑定到 `pricing.discount` 的 `level`。客户端无权传入 `tier` 覆盖读取结果。
 
-工具字段采用扁平标量结构，可声明取值范围或枚举。每个图最多 16 个工具，每个工具最多一次成功观察。任务可通过 `observations` 授权额外的只读上下文。写目标必须明确指定。退款使用[专用交易网关](api.md)及其预算、审批、业务号和待核对机制。新增写工具需要实现独立的服务端处理器和验证逻辑。
+工具字段采用扁平标量结构，可声明取值范围或枚举。每个图最多 16 个工具，每个工具最多一次成功观察。任务可通过 `observations` 授权额外的只读上下文。写目标必须明确指定。退款使用[专用交易网关](api.md)及其预算、审批、业务号和待核对机制。单记录条件更新可使用[受控外部变更与回执核对](record-changes.md)。其他写操作需要实现独立的服务端处理器和验证逻辑。
 
 ### 在同一张图上混用 HTTPS 和 MCP
 
@@ -136,6 +137,6 @@ SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候�
 
 ## 恢复和计量
 
-每轮的模型提议与工具结果分别持久化。超时重试只适用于规划与读取，次数受限。外部调用有独立的调用标识。原生库存变更、预留回执、审计事件与核验待办同事务提交，崩溃恢复后不重复扣减。主机启动不会重置耗用的库存。
+每轮的模型提议与工具结果分别持久化。超时重试只适用于规划与读取，次数受限。外部记录变更派发后只重试回执查询。外部调用有独立的调用标识。原生库存变更、预留回执、审计事件与核验待办同事务提交，崩溃恢复后不重复扣减。主机启动不会重置耗用的库存。
 
 `spent` 是已经成功执行的工具单位。`model_calls` 是远程规划轮次预留，可能包含中断。已完成轮次有可用 token 统计且设置单价时才返回估算金额。不明费用不按零处理。可查看[架构决策](adr/003-tool-sessions.md)和[双数据库测试](../tests/test_agent_runtime.py)。

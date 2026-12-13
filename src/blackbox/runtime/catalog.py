@@ -130,7 +130,41 @@ def manifests(settings: Settings, tenant: str) -> dict[str, Manifest]:
     if settings.integration_tenant == tenant and settings.runtime_mcp_url:
         for external in settings.runtime_mcp_tools:
             result[external.name] = Manifest(**external.model_dump(), driver="mcp", effect="read")
+    if (
+        settings.mode != "demo"
+        and settings.integration_tenant == tenant
+        and settings.runtime_actions_url
+    ):
+        for action in settings.runtime_actions:
+            result[action.name] = Manifest(
+                **action.model_dump(), driver="https-action", effect="write"
+            )
     return result
+
+
+def tool_fingerprint(
+    settings: Settings, tenant: str, registry: dict[str, Manifest], spec: Manifest
+) -> str:
+    if spec.driver != "https-action":
+        return digest(spec.model_dump())
+    # A read-only grant must never silently become a write grant after reconfiguration.
+    # Pin the actual dependency graph too, but allow rotation of worker-only credentials.
+    routes = {
+        "https-action": settings.runtime_actions_url,
+        "https": settings.runtime_tools_url,
+        "mcp": settings.runtime_mcp_url,
+    }
+    dependencies: Data = {}
+    remaining = [spec.name]
+    while remaining:
+        name = remaining.pop()
+        if name in dependencies:
+            continue
+        item = registry.get(name)
+        dependencies[name] = [item.model_dump(), routes.get(item.driver)] if item else None
+        if item:
+            remaining.extend(port.source for port in item.inputs.values() if port.source)
+    return digest(["record-change-v1", tenant, spec.name, dependencies])
 
 
 def profiles(session: Session, settings: Settings, tenant: str) -> dict[str, Profile]:
@@ -189,7 +223,7 @@ def catalog(db: Database, settings: Settings, actor: Actor) -> Catalog:
             tools=[
                 CatalogItem(
                     manifest=spec,
-                    fingerprint=digest(spec.model_dump()),
+                    fingerprint=tool_fingerprint(settings, actor.tenant, available, spec),
                     input_schema=describe(spec.inputs),
                     output_schema=describe(spec.outputs),
                 )
@@ -247,6 +281,15 @@ def update_profile(
         registry = manifests(settings, actor.tenant)
         for name in grant.tools:
             resolve(registry, grant.tools, [name])
+        expected_pins = {
+            name: tool_fingerprint(settings, actor.tenant, registry, registry[name])
+            for name in grant.tools
+            if registry[name].driver == "https-action"
+        }
+        if grant.action_pins != expected_pins:
+            raise Problem(
+                "runtime.action_pin", "Grant must pin every current action fingerprint", 422
+            )
     with db.transaction(write=True, tenant=actor.tenant) as session:
         tenant_for(session, actor.tenant, lock=True)
         demo = settings.mode == "demo" and actor.tenant == "demo" and actor.credential is None
@@ -308,6 +351,13 @@ def bind(settings: Settings, tenant: str, profile: Profile, request: SessionRequ
         spec.effect == "write" and request.target != spec.name for spec in specs
     ):
         raise Problem("runtime.graph_scope", "Only the explicit target can have side effects", 422)
+    for spec in specs:
+        pin = grant.action_pins.get(spec.name)
+        if (spec.driver == "https-action" or pin) and (
+            spec.driver != "https-action"
+            or pin != tool_fingerprint(settings, tenant, registry, spec)
+        ):
+            raise Problem("runtime.action_pin", "Action authorization is missing or outdated", 403)
     literals = {
         key: port for spec in specs for key, port in spec.inputs.items() if port.source is None
     }
@@ -333,6 +383,11 @@ def bind(settings: Settings, tenant: str, profile: Profile, request: SessionRequ
             "gateway": settings.runtime_tools_url
             if any(spec.driver == "https" for spec in specs)
             else None,
+            **(
+                {"action": settings.runtime_actions_url}
+                if any(spec.driver == "https-action" for spec in specs)
+                else {}
+            ),
             # Preserve bindings for sessions created before the additional driver existed.
             **(
                 {"mcp": settings.runtime_mcp_url}

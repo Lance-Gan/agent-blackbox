@@ -56,6 +56,8 @@ jobs:
         run: uv run --locked python scripts/connector_drill.py
       - name: Two remote turns across a TLS bridge and an MCP SDK service, then isolated replay
         run: uv run --locked python scripts/runtime_drill.py
+      - name: Confirm a versioned ticket change after process loss and exercise read-only reconciliation
+        run: uv run --locked python scripts/action_drill.py
       - name: Evaluate and promote a local HTTPS model with pinned evidence
         run: uv run --locked python scripts/model_release_drill.py
       - name: Process loss at external dispatch and receipt recovery with two replacement workers

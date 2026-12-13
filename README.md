@@ -52,7 +52,7 @@ docker compose up -d --build --wait
 
 ## 接入一个 Agent
 
-[通用工具与 Agent 会话](docs/agent-runtime.md)支持已声明依赖的多步工具调用、外部控制器、人工复核和库存预留。在工作台的[启动前预检](docs/agent-runtime.md#启动前预检)中查看依赖和首轮候选，下载请求后按指纹从 Python、TypeScript 或 CLI 启动。也可以先运行[只读控制器示例](examples/runtime/controller.py)，再按下文验证退款边界。
+[通用工具与 Agent 会话](docs/agent-runtime.md)支持已声明依赖的多步工具调用、外部控制器、人工复核、库存预留和默认关闭的[有版本外部记录变更](docs/record-changes.md)。在工作台的[启动前预检](docs/agent-runtime.md#启动前预检)中查看依赖和首轮候选，下载请求后按指纹从 Python、TypeScript 或 CLI 启动。也可以先运行[只读控制器示例](examples/runtime/controller.py)，再按下文验证退款边界。
 
 在独立 Python 环境运行 `python -m pip install ./sdk/python`。以下示例使用本地演示环境。控制台首个自动任务使用单独生成的订单 ID，互不影响。
 
@@ -74,6 +74,7 @@ print(state["status"], state["approval_id"])
 | [TypeScript SDK](sdk/typescript/README.md) | 在服务端通过 Fetch 接入，使用事件流恢复进度 |
 | [REST 与 OpenAPI](docs/api.md) | 其他语言、错误处理、工作流状态及幂等语义 |
 | [HTTP、MCP、模型与签名 Webhook](docs/integrations.md) | 对接条件写入、业务回执、受约束模型提议与事件接收端 |
+| [外部工具变更](docs/record-changes.md) | 受控工单分派、按记录版本更新、响应丢失后只读核对及隔离演练 |
 | [会话回归评估](docs/session-experiments.md) | 成对运行多步工具场景，检查具体停止原因、调用顺序、输出字段和执行预算 |
 | [自定义评估](docs/evaluations.md) | 用经过授权的留出样本比较本地或远程模型 |
 | [模型上线检查](docs/evaluations.md#让评估结果约束远程模型) | 可要求在线远程模型匹配已审核的评估、策略、有效期和成本上限 |

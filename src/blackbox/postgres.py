@@ -26,6 +26,7 @@ TENANT_TABLES = (
     "agent_sessions",
     "inventory",
     "reservations",
+    "runtime_dispatches",
     "simulation_branches",
     "runtime_experiments",
 )
@@ -105,7 +106,7 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
     # Bootstrap may seed example orders and SKUs, but only a worker can change
     # an existing balance or record the corresponding reservation.
     conn.execute("GRANT SELECT, INSERT ON inventory TO blackbox_app")
-    conn.execute("GRANT SELECT ON reservations TO blackbox_app")
+    conn.execute("GRANT SELECT ON reservations, runtime_dispatches TO blackbox_app")
     conn.execute(
         "GRANT SELECT, INSERT, UPDATE (status, step, attempt, due_at, updated_at, finished_at, "
         "error, lease, lease_until, event_ids, pending, review, reviewer_credential) "
@@ -131,7 +132,7 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
     conn.execute("GRANT SELECT, INSERT ON ledger_entries TO blackbox_worker")
     conn.execute("GRANT SELECT ON agent_profiles, simulation_branches TO blackbox_worker")
     conn.execute("GRANT SELECT, UPDATE (available, version) ON inventory TO blackbox_worker")
-    conn.execute("GRANT SELECT, INSERT ON reservations TO blackbox_worker")
+    conn.execute("GRANT SELECT, INSERT ON reservations, runtime_dispatches TO blackbox_worker")
     conn.execute(
         "GRANT SELECT, UPDATE (status, step, attempt, retries, recoveries, model_calls, spent, "
         "error, history, event_ids, pending, review, result, lease, lease_until, due_at, "

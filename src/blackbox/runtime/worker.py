@@ -11,7 +11,7 @@ from ..db import Database, tenant_for
 from ..domain import Data, Problem, now_ms, uid
 from ..ports import Refused, Transient
 from ..schema import AgentSession, Tenant
-from . import gateway, sandbox
+from . import actions, gateway, sandbox
 from .adapters import Planner, Reader, local_choice
 from .catalog import validate_values
 from .contracts import Choice, Completed, Review, Values
@@ -39,11 +39,13 @@ class Executor:
         *,
         planner: Planner | None = None,
         reader: Reader | None = None,
+        writer: actions.Actions | None = None,
     ):
         self.db = db
         self.config = config
         self.planner = planner
         self.reader = reader
+        self.writer = writer
 
     def claim(self) -> AgentSession | None:
         now = now_ms()
@@ -52,7 +54,10 @@ class Executor:
                 select(AgentSession)
                 .where(
                     AgentSession.status.in_(ACTIVE),
-                    or_(AgentSession.due_at <= now, AgentSession.deadline <= now),
+                    or_(
+                        AgentSession.due_at <= now,
+                        (AgentSession.step != "verify") & (AgentSession.deadline <= now),
+                    ),
                     AgentSession.lease_until <= now,
                 )
                 .order_by(AgentSession.due_at, AgentSession.created_at, AgentSession.id)
@@ -86,8 +91,13 @@ class Executor:
                 row.recoveries += 1
                 emit(session, row, "recovered", attempt=row.attempt)
             if row.attempt > self.config.max_attempts:
-                finish(row, "failed", "runtime.attempt_limit")
-                emit(session, row, "failed", reason=row.error)
+                status = (
+                    "needs_reconciliation"
+                    if row.step == "verify" and actions.external(row)
+                    else "failed"
+                )
+                finish(row, status, "runtime.attempt_limit")
+                emit(session, row, status, reason=row.error)
             elif row.step == "plan" and row.request["model"] == "remote":
                 # Reserve a provider round before network I/O, including abandoned calls.
                 if row.model_calls >= row.binding["limits"]["steps"]:
@@ -110,6 +120,15 @@ class Executor:
         return row
 
     def _prepare(self, claim: AgentSession) -> Prepared:
+        if claim.step == "verify" and actions.external(claim):
+            # Refresh the evidence, even when original submitter/reviewer credentials have expired.
+            with self.db.transaction(tenant=claim.tenant) as session:
+                integrity(session, claim)
+                change = actions.prepare(State.load(claim), self.config)
+                actions.recorded(session, claim, change)
+            if claim.lease_until <= now_ms():
+                raise LeaseLost
+            return Prepared(output=self._writer().receipt(change))
         if claim.step not in ("plan", "invoke"):
             return Prepared()
         state = State.load(claim)
@@ -136,6 +155,8 @@ class Executor:
         spec, proposal = state.operation()
         if claim.source is not None or claim.replay is not None:
             # Never reach a deployment adapter, even for historical remote tools.
+            return Prepared()
+        if spec.driver == "https-action" and spec.effect == "write":
             return Prepared()
         if spec.driver != "native":
             if not self.reader or spec.effect != "read":
@@ -193,9 +214,15 @@ class Executor:
         )
         if row.step == "verify":
             # Committed operations must be reconciled even after the deadline or token expiry.
-            _, pending = state.operation()
+            spec, pending = state.operation()
+            if actions.external(row):
+                actions.recorded(session, row, actions.prepare(state, self.config))
+                if prepared.output is None:
+                    raise Problem("runtime.receipt_invalid", "No confirmed receipt")
+                self._observe(session, state, prepared.output)
+                return
             if replay:
-                expected = gateway.expected(row.id, pending.arguments)
+                expected = gateway.project(row.id, spec, pending)
                 self._observe(session, state, sandbox.receipt(session, row, expected, replay))
                 return
             self._observe(session, state, gateway.receipt(session, row, pending))
@@ -231,7 +258,7 @@ class Executor:
                 self._observe(session, state, output)
                 return
             if replay:
-                result = gateway.expected(row.id, pending.arguments)
+                result = gateway.project(row.id, spec, pending)
                 schedule(row, "verify", self.config.step_delay_ms)
                 emit(
                     session,
@@ -256,7 +283,7 @@ class Executor:
                 "approval_requested",
                 review=row.review,
                 proposal=row.pending,
-                projected=gateway.expected(row.id, pending.arguments),
+                projected=gateway.project(row.id, spec, pending),
             )
             return
         if writing and spec.effect == "write" and spec.driver == "native":
@@ -269,10 +296,69 @@ class Executor:
             return
         raise Problem("runtime.invalid_step", "Unsupported execution transition")
 
+    def _writer(self) -> actions.Actions:
+        if not self.writer or self.writer.endpoint != (
+            self.config.runtime_actions_url or ""
+        ).rstrip("/"):
+            raise Problem("runtime.dispatch_disabled", "Action adapter is unavailable")
+        return self.writer
+
+    def _dispatch(self, claim: AgentSession) -> None:
+        """Only the process that committed the fence may send. Recovery always reads."""
+        with self.db.transaction(tenant=claim.tenant, write=True) as session:
+            workspace = tenant_for(session, claim.tenant, lock=True)
+            row = self.locked(session, claim)
+            if row.step != "apply":
+                raise LeaseLost
+            integrity(session, row)
+            state = State.load(row)
+            state.check_access(session, self.config, workspace, approved=True, lock=True)
+            change = actions.prepare(state, self.config)
+            writer = self._writer()
+            actions.reserve(session, row, change)
+            session.flush()
+            state.check_access(session, self.config, workspace, approved=True, lock=True)
+            if claim.lease_until <= now_ms():
+                raise LeaseLost
+        # A stalled commit or a revoked grant must not permit stale execution.
+        with self.db.transaction(tenant=claim.tenant, write=True) as session:
+            workspace = tenant_for(session, claim.tenant, lock=True)
+            row = self.locked(session, claim)
+            integrity(session, row)
+            actions.recorded(session, row, change)
+            State.load(row).check_access(session, self.config, workspace, approved=True, lock=True)
+        if claim.lease_until <= now_ms():
+            raise LeaseLost
+        if change.payload["expires_at"] <= now_ms():
+            raise Problem("runtime.approval_expired", "Approval expired before dispatch")
+        try:
+            writer.send(change)
+            outcome = "dispatch_acknowledged"
+        except (Refused, Transient):
+            outcome = "dispatch_uncertain"
+        with self.db.transaction(tenant=claim.tenant, write=True) as session:
+            tenant_for(session, claim.tenant, lock=True)
+            row = self.locked(session, claim)
+            integrity(session, row)
+            actions.recorded(session, row, change)
+            schedule(row, "verify", self.config.step_delay_ms)
+            emit(
+                session,
+                row,
+                outcome,
+                operation_id=row.id,
+                request_hash=change.payload["request_hash"],
+            )
+            if claim.lease_until <= now_ms():
+                raise LeaseLost
+
     def process(self, claim: AgentSession) -> None:
         if not claim.lease or claim.lease_until <= now_ms():
             return
         try:
+            if claim.step == "apply" and actions.external(claim):
+                self._dispatch(claim)
+                return
             prepared = self._prepare(claim)
             with self.db.transaction(tenant=claim.tenant, write=True) as session:
                 workspace = tenant_for(session, claim.tenant, lock=True)
@@ -287,7 +373,12 @@ class Executor:
         except Problem as exc:
             self._stop(claim, exc.code)
         except Transient:
-            self._stop(claim, "runtime.provider_unavailable", retry=True)
+            code = (
+                "runtime.receipt_pending"
+                if claim.step == "verify" and actions.external(claim)
+                else "runtime.provider_unavailable"
+            )
+            self._stop(claim, code, retry=True)
         except Refused as exc:
             safe = {
                 "runtime.model_invalid",
@@ -309,7 +400,12 @@ class Executor:
                 row = self.locked(session, claim)
             except LeaseLost:
                 return
-            if retry and row.step in ("plan", "invoke") and row.attempt < self.config.max_attempts:
+            uncertain = row.step == "verify" and actions.external(row)
+            if (
+                retry
+                and (row.step in ("plan", "invoke") or uncertain)
+                and row.attempt < self.config.max_attempts
+            ):
                 row.status = "retrying"
                 row.retries += 1
                 row.error = reason
@@ -332,6 +428,8 @@ class Executor:
             )
             if reason in ("runtime.approval_expired", "runtime.deadline"):
                 status = "expired"
+            if uncertain and reason != "runtime.action_declined":
+                status = "needs_reconciliation"
             finish(row, status, reason)
             emit(session, row, status, reason=reason)
 

@@ -366,6 +366,12 @@ class Blackbox:
             ),
         )
 
+    def reconcile_session(self, session_id: str) -> Data:
+        """Operator only. Read the receipt again without dispatching any business change."""
+        return cast(
+            Data, self._request("/runtime/sessions/" + _id(session_id) + "/reconcile", "POST")
+        )
+
     def cancel_session(self, session_id: str) -> Data:
         return cast(Data, self._request("/runtime/sessions/" + _id(session_id) + "/cancel", "POST"))
 

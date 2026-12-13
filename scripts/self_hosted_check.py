@@ -164,6 +164,7 @@ def main() -> None:
             assert 'blackbox_runs{status="needs_reconciliation"}' in metrics
             assert 'blackbox_webhooks{state="dead"}' in metrics
             assert 'blackbox_sessions{status="awaiting_input"}' in metrics
+            assert 'blackbox_sessions{status="needs_reconciliation"}' in metrics
             assert 'blackbox_sandbox_sessions{status="running"}' in metrics
             assert "blackbox_session_queue_lag_seconds " in metrics
             print("PASS · protected aggregate order, session and sandbox metrics via API role")

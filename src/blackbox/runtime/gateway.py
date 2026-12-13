@@ -1,11 +1,14 @@
 """Native tool implementations and the final transactional write boundary."""
 
+import re
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..domain import Problem, now_ms
 from ..schema import AgentSession, Inventory, Reservation
-from .contracts import Pending, Values
+from .catalog import validate_values
+from .contracts import MAX_NUMBER, Manifest, Pending, Values
 
 
 def read_native(session: Session, tenant: str, name: str, args: Values) -> Values:
@@ -41,6 +44,27 @@ def expected(session_id: str, args: Values) -> Values:
         "remaining": remaining,
         "version": int(args["stock_version"]) + 1,
     }
+
+
+def project(session_id: str, spec: Manifest, proposal: Pending) -> Values:
+    args = proposal.arguments
+    if spec.driver == "native" and spec.name == "inventory.reserve":
+        return expected(session_id, args)
+    if spec.driver != "https-action" or spec.effect != "write" or spec.name != proposal.tool:
+        raise Problem("runtime.tool_denied", "No verified write contract", 403)
+    resource = args["resource_id"]
+    version = args["expected_version"]
+    if (
+        not isinstance(resource, str)
+        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", resource)
+        or type(version) is not int
+        or not 0 <= version < MAX_NUMBER
+    ):
+        raise Problem("runtime.record_invalid", "Invalid record ID or version")
+    result: Values = {key: value for key, value in args.items() if key != "expected_version"}
+    result["version"] = version + 1
+    validate_values(spec.outputs, result)
+    return result
 
 
 def reserve(session: Session, row: AgentSession, proposal: Pending) -> None:

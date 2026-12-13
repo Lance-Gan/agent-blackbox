@@ -8,6 +8,7 @@ export type SessionStatus =
   | 'retrying'
   | 'awaiting_input'
   | 'awaiting_approval'
+  | 'needs_reconciliation'
   | 'succeeded'
   | 'failed'
   | 'rejected'
@@ -30,7 +31,7 @@ export type Manifest = {
   units: number
   inputs: Record<string, Port>
   outputs: Record<string, Port>
-  driver: 'native' | 'https' | 'mcp'
+  driver: 'native' | 'https' | 'mcp' | 'https-action'
   effect: 'read' | 'write'
 }
 export type CatalogItem = {
@@ -42,6 +43,7 @@ export type CatalogItem = {
 export type RuntimeGrant = {
   enabled: boolean
   tools: string[]
+  action_pins?: Record<string, string>
   max_steps: number
   max_units: number
   timeout_seconds: number
@@ -138,6 +140,7 @@ export type SessionPreview = Pick<AgentSession, 'request' | 'binding' | 'fingerp
   requires_approval: boolean
   remote_model: string | null
   external_reads: string[]
+  external_writes: string[]
   warnings: PreviewWarning[]
 }
 export type Stock = {

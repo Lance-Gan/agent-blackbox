@@ -116,6 +116,7 @@ def arguments() -> argparse.ArgumentParser:
         "session",
         "session-wait",
         "session-cancel",
+        "session-reconcile",
         "session-events",
         "session-review",
         "session-propose",
@@ -459,6 +460,8 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.wait_session(args.session_id)
     if verb == "session-events":
         return client.session_events(args.session_id)
+    if verb == "session-reconcile":
+        return client.reconcile_session(args.session_id)
     if verb == "session-cancel":
         return client.cancel_session(args.session_id)
     if verb == "session-review":

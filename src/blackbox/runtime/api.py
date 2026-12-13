@@ -248,6 +248,11 @@ def review_session(
     return runtime(request).review(actor, session_id, body)
 
 
+@runtime_router.post("/sessions/{session_id}/reconcile")
+def reconcile_session(request: Request, actor: Principal, session_id: Slug) -> SessionView:
+    return runtime(request).reconcile(actor, session_id)
+
+
 @runtime_router.post("/sessions/{session_id}/cancel")
 def cancel_session(request: Request, actor: Principal, session_id: Slug) -> SessionView:
     return runtime(request).cancel(actor, session_id)

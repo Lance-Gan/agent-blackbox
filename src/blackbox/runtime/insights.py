@@ -143,7 +143,9 @@ def insights(db: Database, actor: Actor, window: Window, sandbox: bool) -> Sessi
             )
         ]
         # Match Executor.claim, including expired SDK waits, pending reviews and post-deadline verification.
-        effective_due = case((row.deadline < row.due_at, row.deadline), else_=row.due_at)
+        effective_due = case(
+            ((row.step != "verify") & (row.deadline < row.due_at), row.deadline), else_=row.due_at
+        )
         due, first = session.execute(
             select(func.count(), func.min(effective_due))
             .select_from(row)
@@ -151,7 +153,7 @@ def insights(db: Database, actor: Actor, window: Window, sandbox: bool) -> Sessi
                 *scope,
                 row.status.in_(ACTIVE),
                 row.lease_until <= now,
-                or_(row.due_at <= now, row.deadline <= now),
+                or_(row.due_at <= now, (row.step != "verify") & (row.deadline <= now)),
             )
         ).one()
         attention = []
@@ -168,8 +170,21 @@ def insights(db: Database, actor: Actor, window: Window, sandbox: bool) -> Sessi
                 row.error,
                 func.count().over(),
             )
-            .where(*scope, row.status.in_(("awaiting_input", "awaiting_approval", "retrying")))
-            .order_by(case((row.status == "retrying", 1), else_=0), effective_due, row.id)
+            .where(
+                *scope,
+                row.status.in_(
+                    ("awaiting_input", "awaiting_approval", "retrying", "needs_reconciliation")
+                ),
+            )
+            .order_by(
+                case(
+                    (row.status == "needs_reconciliation", -1),
+                    (row.status == "retrying", 1),
+                    else_=0,
+                ),
+                effective_due,
+                row.id,
+            )
             .limit(12)
         )
         for sid, agent, tool, state, updated, deadline, next_due, reason, n in queue:

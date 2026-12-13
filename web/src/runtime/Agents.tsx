@@ -65,6 +65,7 @@ const states: Record<SessionStatus, string> = {
   retrying: statuses.retrying,
   awaiting_input: '等待提议',
   awaiting_approval: statuses.awaiting_approval,
+  needs_reconciliation: statuses.needs_reconciliation,
   succeeded: statuses.succeeded,
   blocked: statuses.blocked,
   failed: statuses.failed,

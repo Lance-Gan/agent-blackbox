@@ -9,7 +9,7 @@ from sqlalchemy.engine import make_url
 
 from .domain import Contract, Hash, Slug, digest
 from .model_contract import PLANNING_REQUEST
-from .runtime.contracts import ToolManifest
+from .runtime.contracts import ActionManifest, ToolManifest
 
 
 class ReleasePolicy(Contract):
@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     runtime_mcp_tools: list[ToolManifest] = Field(default_factory=list, max_length=32)
     runtime_mcp_url: str | None = None
     runtime_mcp_key: SecretStr | None = None
+    runtime_actions: list[ActionManifest] = Field(default_factory=list, max_length=16)
+    runtime_actions_url: str | None = None
+    runtime_actions_key: SecretStr | None = None
     runtime_model_enabled: bool = False
     webhook_url: str | None = None
     webhook_secret: SecretStr | None = None
@@ -150,6 +153,7 @@ class Settings(BaseSettings):
             self.model_url,
             self.runtime_tools_url,
             self.runtime_mcp_url,
+            self.runtime_actions_url,
         ):
             if not endpoint:
                 continue
@@ -170,11 +174,12 @@ class Settings(BaseSettings):
         for manifests, url, key in (
             (self.runtime_tools, self.runtime_tools_url, self.runtime_tools_key),
             (self.runtime_mcp_tools, self.runtime_mcp_url, self.runtime_mcp_key),
+            (self.runtime_actions, self.runtime_actions_url, self.runtime_actions_key),
         ):
             if not (manifests or url or key):
                 continue
             if not (manifests and url and (self.managed_api or key)):
-                raise ValueError("Configure runtime read tools, URL and matching worker key")
+                raise ValueError("Configure runtime tools, URL and matching worker key")
             for tool in manifests:
                 if tool.name in seen:
                     raise ValueError("Each runtime tool must have a distinct name across drivers")
@@ -188,8 +193,29 @@ class Settings(BaseSettings):
                     "data",
                     "refunds",
                 }:
-                    raise ValueError("Runtime read tools require a separate namespace")
+                    raise ValueError("Runtime tools require a separate namespace")
                 seen.add(tool.name)
+        if self.runtime_actions:
+            read_tools = {
+                spec.name: spec for spec in [*self.runtime_tools, *self.runtime_mcp_tools]
+            }
+            for action in self.runtime_actions:
+                source = read_tools.get(action.inputs["resource_id"].source or "")
+                if (
+                    not source
+                    or "resource_id" not in source.outputs
+                    or "version" not in source.outputs
+                    or source.outputs["resource_id"].kind != "string"
+                    or source.outputs["version"].kind != "integer"
+                ):
+                    raise ValueError("Actions require a configured read with record ID and version")
+            if self.runtime_actions_key and self.runtime_actions_key in (
+                self.runtime_tools_key,
+                self.runtime_mcp_key,
+                self.model_key,
+                self.connector_token,
+            ):
+                raise ValueError("Use a separate worker credential for actions")
         if self.runtime_model_enabled and (not self.model_url or self.model_release_required):
             raise ValueError(
                 "Runtime remote planning needs an explicit model independent of refund release gates"

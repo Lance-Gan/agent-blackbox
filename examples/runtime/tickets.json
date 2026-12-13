@@ -1,0 +1,76 @@
+{
+  "read": {
+    "name": "tickets.read",
+    "description": "读取工单标识、当前队列和记录版本。",
+    "inputs": {
+      "ticket": {
+        "kind": "string"
+      }
+    },
+    "outputs": {
+      "resource_id": {
+        "kind": "string"
+      },
+      "version": {
+        "kind": "integer",
+        "minimum": 0
+      },
+      "current_queue": {
+        "kind": "string",
+        "choices": [
+          "incoming",
+          "billing",
+          "support"
+        ]
+      }
+    }
+  },
+  "action": {
+    "name": "tickets.assign",
+    "description": "将已读取的工单按原版本分派到指定队列，核对完整变更回执。",
+    "units": 4,
+    "inputs": {
+      "resource_id": {
+        "kind": "string",
+        "source": "tickets.read"
+      },
+      "expected_version": {
+        "kind": "integer",
+        "source": "tickets.read",
+        "field": "version"
+      },
+      "queue": {
+        "kind": "string",
+        "choices": [
+          "billing",
+          "support"
+        ]
+      }
+    },
+    "outputs": {
+      "resource_id": {
+        "kind": "string"
+      },
+      "version": {
+        "kind": "integer",
+        "minimum": 1
+      },
+      "queue": {
+        "kind": "string",
+        "choices": [
+          "billing",
+          "support"
+        ]
+      }
+    }
+  },
+  "request": {
+    "objective": "把工单 TK-42 分派到结算组",
+    "agent": "case-router",
+    "target": "tickets.assign",
+    "inputs": {
+      "ticket": "TK-42",
+      "queue": "billing"
+    }
+  }
+}

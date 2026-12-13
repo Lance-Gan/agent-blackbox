@@ -193,7 +193,9 @@ class State:
     def review_hash(self, workspace: Tenant, expires: int) -> str:
         return digest(
             [
-                "reservation-v1",
+                "reservation-v1"
+                if self.request.target == "inventory.reserve"
+                else "record-change-v1",
                 self.row.tenant,
                 self.row.id,
                 self.row.fingerprint,
@@ -293,8 +295,15 @@ class State:
             )
         if self.row.spent + option.units > self.binding.limits.units:
             raise Problem("runtime.unit_limit", "Insufficient units for the operation")
+        tool = next(spec for spec in self.binding.tools if spec.name == name)
         if option.effect == "write":
             grant = self.binding.profile.grant
+            if (
+                tool.driver == "https-action"
+                and self.request.target == name
+                and name in grant.action_pins
+            ):
+                return tool, option
             if (
                 name != "inventory.reserve"
                 or self.request.target != name
@@ -303,7 +312,6 @@ class State:
                 raise Problem("runtime.quantity_limit", "Reservation exceeds the agent grant", 403)
             if int(option.arguments["quantity"]) > int(option.arguments["available"]):
                 raise Problem("runtime.stock_insufficient", "Insufficient stock")
-        tool = next(spec for spec in self.binding.tools if spec.name == name)
         return tool, option
 
     def operation(self) -> tuple[Manifest, Pending]:
