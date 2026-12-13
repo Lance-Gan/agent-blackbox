@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test'
 import { baseURL, login } from './signIn'
+import { checkRuntimeReview } from './reviewLayout'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 type Check = (page: Page, name: string) => Promise<void>
 export async function recordFlow(admin: Page, browser: Browser, check: Check) {
@@ -63,6 +64,7 @@ export async function recordFlow(admin: Page, browser: Browser, check: Check) {
     await check(reviewer, 'change-session')
     await button(reviewer, '审核外部变更').click()
     const modal = reviewer.getByRole('dialog')
+    await expect(modal.locator('.modal-head')).toContainText(actor)
     await expect(modal).toContainText('v3')
     await expect(modal).toContainText('v4')
     await expect(modal).toContainText('TK-99')
@@ -72,10 +74,7 @@ export async function recordFlow(admin: Page, browser: Browser, check: Check) {
     await reviewer.getByLabel('审批意见').fill('已核对原版本、当前队列和工单归属。')
     await modal.evaluate((el) => el.scrollTo({ top: 0 }))
     await check(reviewer, 'change-review')
-    for (const width of [340, 393, 768, 1280]) {
-      await reviewer.setViewportSize({ width, height: 900 })
-      await expect.poll(() => modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-    }
+    await checkRuntimeReview(reviewer)
     await button(reviewer, '批准变更').click()
     await expect(reviewer.locator('.dispatch-status')).toContainText('外部回执待核对')
     await expect(button(reviewer, '只读核对回执')).toHaveCount(0)

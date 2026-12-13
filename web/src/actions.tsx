@@ -404,7 +404,7 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
               <span className="icon-tile amber">
                 <ShieldAlert size={20} />
               </span>
-              <span>
+              <span className="review-total">
                 <small>{tr('Proposed refund')}</small>
                 <strong>{money(evidence.intent.amount_cents)}</strong>
               </span>
@@ -481,7 +481,7 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
             )}
             {error != null && <ErrorNote error={error} />}
           </div>
-          <footer className="modal-actions">
+          <footer className="modal-actions review-actions">
             <button className="btn" onClick={close}>
               {tr('Back')}
             </button>

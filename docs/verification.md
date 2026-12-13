@@ -2,6 +2,21 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。历史结果对应表内注明的提交。下载构建产物时请检查其保留期限。
 
+## 2026-12-14 · 窄屏审批复查
+
+[`f09ae60` 的四项远端检查](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49162870322)通过。额外运行 Firefox 全量用例时，独立审核员打开外部变更弹窗，长提交人标识挤出了关闭按钮。继续检查英文库存审批，320 像素宽度下，拒绝按钮左侧越界 43 像素，弹窗的滚动宽度与可见宽度却相同。数字还可能在行内断开。
+
+在该提交之上扩展[共享回归](../web/e2e/reviewLayout.ts)。使用隔离服务和测试身份，在打开弹窗后切换英文、简体中文，逐次检查 320、340、375、393、540、541、768 和 1280 像素宽度。检查范围包括按钮左右边界、金额与库存的行高、审批意见和指纹。可从已构建的 `web` 目录单独运行。
+
+```sh
+unset BB_BROWSER BB_E2E_URL
+npm test -- --browser=firefox --grep 'English first visit|phone graph and approval|separate principals authorize'
+```
+
+独立测试副本上的 Chrome、Firefox、WebKit 各检查 48 种组合，三个流程、两种语言、八种宽度都没有水平越界。另在 320 像素视口临时替换渲染文字，确认两笔接近一千万元且含分位的余额、七位库存均能完整显示。临时数值仅用于量取浏览器排版，未向业务端提交。
+
+三个流程分别批准一笔[演示退款](../web/e2e/english.spec.ts)、拒绝一笔[库存预留](../web/e2e/runtime.spec.ts)、由独立身份批准并核对一张[模拟工单](../web/e2e/recordFlow.ts)。这些检查覆盖浏览器布局和决策路径。真实设备上的软键盘与读屏体验仍需单独检查。
+
 ## 2026-12-14 · 公开检出与键盘操作
 
 [`9c2338d` 的 GitHub Actions](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49160607347) 已完成运行时、控制台与客户端、Compose 和 Kubernetes 四项验收。下载客户端制品、校验外层摘要及内部五份文件后，`review.html` 与下节所列本机摘要一致。未登录请求的 [默认源码包](https://api.github.com/repos/Lance-Gan/agent-blackbox/tarball/HEAD) 在验收时指向该提交。逐一核对 558 个文件后，从解压副本复算三份实录并生成相同的离线页。此链接会随默认分支更新。复验历史提交请用[固定版本](https://api.github.com/repos/Lance-Gan/agent-blackbox/tarball/9c2338dc74cda10c4198633b40ed8ea952bdf49d)。

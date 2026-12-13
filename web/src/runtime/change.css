@@ -137,6 +137,14 @@
   .dispatch-status {
     padding: 14px;
   }
+  .record-impact dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .record-impact dd {
+    margin-left: auto;
+  }
   .change-pin {
     grid-template-columns: 1fr auto;
     gap: 4px;

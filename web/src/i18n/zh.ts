@@ -2436,7 +2436,7 @@ export const zh = {
   'Approve change': '批准变更',
   'Review reservation': '审核库存预留',
   'Review external change': '审核外部变更',
-  ' submitted': ' 提交',
+  'Submitted by {0}': '由 {0} 提交',
   'Use current observations to choose ': '根据当前观察结果选择',
   ' and advance the objective.': '，推进任务目标。',
   'Proposal rationale': '提议理由',

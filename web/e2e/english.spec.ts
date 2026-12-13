@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { baseURL } from './signIn'
+import { expectReviewFits } from './reviewLayout'
 
 // A new browser must open in English, even when the OS and navigator prefer Chinese.
 test.use({
@@ -48,11 +49,13 @@ test('English first visit, two-tab language changes and an uninterrupted human a
   const digest = await review.locator('.fingerprint').textContent()
   const note = 'Order verified · 人工审批 · {0}'
   await page.getByLabel('Reviewer note (optional)').fill(note)
+  await expectReviewFits(page)
   await button(other, '中文 · Switch to Chinese').click()
   await language(page, 'zh-CN')
   await expect(review.getByRole('textbox')).toHaveValue(note)
   await expect(review).toContainText(reason)
   await expect(button(page, '批准并继续')).toBeEnabled()
+  await expectReviewFits(page)
   await button(other, 'English · 切换为英文').click()
   await language(page, 'en')
   await expect(page.getByLabel('Reviewer note (optional)')).toHaveValue(note)

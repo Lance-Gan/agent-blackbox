@@ -14,7 +14,7 @@ import {
 import type { AgentSession, Candidate, Values } from '../../../sdk/typescript/src/runtime'
 import { request, refresh } from '../api'
 import { canReview, canSubmit, timeLabel } from '../format'
-import { Callout, CopyButton, ErrorNote, Fields, Modal, useAction, useWorkspace } from '../ui'
+import { Callout, CopyButton, DialogTrigger, ErrorNote, Fields, Modal, useAction, useWorkspace } from '../ui'
 import { activeSession, fields, formatValue, sessions, title } from './model'
 
 export function ValuesList({ values, native = true }: { values: Values; native?: boolean }) {
@@ -68,7 +68,7 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
     <Modal
       title={external ? tr('Review external change') : tr('Review reservation')}
       onClose={close}
-      subtitle={snapshot.agent + ' · ' + snapshot.submitter + tr(' submitted')}
+      subtitle={snapshot.agent + ' · ' + phrase('Submitted by {0}', snapshot.submitter)}
     >
       <div className="modal-content">
         {external ? (
@@ -82,10 +82,15 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
               {args.sku}
             </span>
             <div>
-              <strong>{args.available}</strong>
+              <span>
+                <small>{tr('Available stock')}</small>
+                <strong>{args.available}</strong>
+              </span>
               <ArrowRight size={23} />
-              <strong>{Number(args.available) - Number(args.quantity)}</strong>
-              <small>{tr('Projected stock')}</small>
+              <span>
+                <small>{tr('Projected stock')}</small>
+                <strong>{Number(args.available) - Number(args.quantity)}</strong>
+              </span>
             </div>
             <small>
               {tr('Stock snapshot v')}
@@ -162,7 +167,7 @@ function IndependentReview({ row, close }: { row: AgentSession; close: () => voi
         )}
         {error != null && <ErrorNote error={error} />}
       </div>
-      <footer className="modal-actions">
+      <footer className="modal-actions review-actions">
         <button className="btn destructive" onClick={() => decide('reject')} disabled={busy || invalid}>
           <X size={15} />
           {external ? tr('Reject change') : tr('Reject reservation')}
@@ -276,10 +281,10 @@ export function SessionControls({ row }: { row: AgentSession }) {
           )}
           <small>{phrase('Valid until {0}', timeLabel(row.review.expires_at))}</small>
           {independent ? (
-            <button className="btn primary" onClick={() => setReview(true)}>
+            <DialogTrigger className="btn primary" open={() => setReview(true)}>
               {external ? tr('Review external change') : tr('Review reservation')}
               <ArrowRight size={15} />
-            </button>
+            </DialogTrigger>
           ) : (
             <p>
               {me.subject === row.submitter

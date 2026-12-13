@@ -15,7 +15,7 @@ npm run test:surfaces
 
 Browser tests mutate disposable demo data. Keep `BB_E2E_URL` unset. Run the suites and screenshot commands sequentially, as they share ports. Use a dedicated PostgreSQL test instance to verify database changes with `alembic upgrade head`, `alembic check` and `pytest`. Never point the suite at a working tenant.
 
-The UI defaults to English. Use the [typed catalogue](web/src/i18n/zh.ts) for Simplified Chinese. Keep submitted text, IDs, tool responses, hash inputs and exported evidence intact. `npm run check:i18n` checks message usage and placeholders. [Fresh profile tests](web/e2e/english.spec.ts) cover language switching and review continuity. The original acceptance paths explicitly select Chinese. [Replay tests](web/e2e/replay-range.spec.ts) cross-check browser downloads with the Python CLI.
+The UI defaults to English. Use the [typed catalogue](web/src/i18n/zh.ts) for Simplified Chinese. Keep submitted text, IDs, tool responses, hash inputs and exported evidence intact. `npm run check:i18n` checks message usage and placeholders. [Fresh profile tests](web/e2e/english.spec.ts) cover language switching and review continuity. The original acceptance paths explicitly select Chinese. [Approval checks](web/e2e/reviewLayout.ts) measure both edges of each button, verify that quantities remain on one line, and preserve the review note and fingerprint across language changes. [Replay tests](web/e2e/replay-range.spec.ts) cross-check browser downloads with the Python CLI.
 
 `make sample` verifies the [English walkthrough](docs/demo/english/README.md) and the [inventory demonstration](docs/demo/runtime/README.md) offline. `make review` bundles all three recordings and their evidence in `dist/review.html`. When updating a recording, include captions and evidence from the same run, check all offline browser tests, and verify the complete offline deployment kit.
 
@@ -108,6 +108,8 @@ npm run test:surfaces -- --browser=firefox
 npm test -- --browser=webkit e2e/workbench.spec.ts e2e/readiness.spec.ts e2e/tool-names.spec.ts e2e/inbox.spec.ts
 npm test -- --browser=firefox e2e/workbench.spec.ts e2e/readiness.spec.ts e2e/tool-names.spec.ts e2e/inbox.spec.ts
 ```
+
+[审批布局](web/e2e/reviewLayout.ts)覆盖退款、库存预留和外部记录变更。用另一个标签页切换语言，在 320 至 1280 像素间检查八种宽度。弹窗内靠右对齐的按钮可能从左侧越界，因此同时检查按钮边缘与容器滚动宽度。
 
 [长名称回归](web/e2e/tool-names.spec.ts)只替换测试浏览器看到的目录响应，将工具名和字段名扩展到契约上限。它同时检查完整复制、剪贴板不可用和从下游返回上游。剪贴板接口使用替身，测试不修改系统剪贴板。[混合审批队列](web/e2e/inbox.spec.ts)在浏览器中给概览和会话列表提供不同的数量，确保不会把本页记录数当成全部待审数量。
 

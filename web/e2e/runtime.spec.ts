@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { scan } from './scan'
+import { checkRuntimeReview } from './reviewLayout'
 
 const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const stock = async (page: Page) =>
@@ -112,6 +113,7 @@ test('an administrator explicitly adds dependency grants before registering a re
 test('phone graph and approval are fully reachable without horizontal page scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await reserve(page, 2)
+  const available = await stock(page)
   await expect(btn(page, '审核库存预留')).toBeInViewport()
   await expect(page.locator('.rt-node')).toHaveCount(4)
   for (const width of [375, 340, 414, 760, 1024, 1280, 1440]) {
@@ -124,7 +126,17 @@ test('phone graph and approval are fully reachable without horizontal page scrol
       .toBe(true)
   }
   await page.setViewportSize({ width: 375, height: 812 })
-  await btn(page, '审核库存预留').click()
+  const review = btn(page, '审核库存预留')
+  await review.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(review).toBeFocused()
+  await page.keyboard.press('Enter')
+  await checkRuntimeReview(page)
+  await expect(page.locator('.reservation-review strong')).toHaveText([
+    String(available),
+    String(available - 2),
+  ])
   await btn(page, '拒绝预留').click()
   await expect(page.locator('.rt-objective')).toContainText('已拒绝')
 })
