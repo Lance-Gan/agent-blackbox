@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity,
+  ChartNoAxesCombined,
   ArrowUpRight,
   BookOpen,
   Building2,
@@ -49,15 +50,17 @@ import { OverviewPage, RunPage, RunsPage } from './overview'
 import { Approvals, Audit, Policies } from './governance'
 import { Settings } from './Settings'
 import { Lab } from './lab'
+import { OperationsPage } from './Operations'
 
 const navigation = [
-  { id: 'overview', name: '运行总览', icon: LayoutDashboard },
-  { id: 'runs', name: '运行记录', icon: History },
-  { id: 'approvals', name: '审批中心', icon: ShieldCheck },
-  { id: 'policies', name: '安全策略', icon: ShieldHalf },
-  { id: 'lab', name: '评估实验室', icon: FlaskConical },
-  { id: 'audit', name: '审计日志', icon: BookOpen },
-  { id: 'settings', name: '接入设置', icon: Settings2 },
+  { id: 'overview', name: '运行总览', icon: LayoutDashboard, group: '运行监控' },
+  { id: 'runs', name: '运行记录', icon: History, group: '运行监控' },
+  { id: 'operations', name: '运行洞察', icon: ChartNoAxesCombined, group: '运行监控' },
+  { id: 'approvals', name: '审批中心', icon: ShieldCheck, group: '安全治理' },
+  { id: 'policies', name: '安全策略', icon: ShieldHalf, group: '安全治理' },
+  { id: 'audit', name: '审计日志', icon: BookOpen, group: '安全治理' },
+  { id: 'lab', name: '评估实验室', icon: FlaskConical, group: '测试与验证' },
+  { id: 'settings', name: '接入设置', icon: Settings2, group: '系统管理' },
 ]
 
 function Login({ retry }: { retry: () => void }) {
@@ -304,7 +307,13 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               ['权限', roles[me.role]],
               ['执行目标', me.target === 'ledger' ? '本地业务账本' : me.target.split(':')[0].toUpperCase()],
               ['连接状态', live ? '在线' : '正在连接'],
+              [
+                '最近心跳',
+                board.worker_seen ? new Date(board.worker_seen).toLocaleString('zh-CN') : '暂无执行器心跳',
+              ],
+              ['事件流', connection === 'live' ? '已连接' : '正在重连'],
               ['事件序号', '#' + board.cursor],
+              ['策略版本', 'v' + board.revision],
             ]}
           />
           <a href="#settings" onClick={close} className="btn">
@@ -352,9 +361,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
       <nav>
         {navigation.map((item, i) => (
           <div key={item.id} className="nav-item">
-            {i === 0 || i === 3 || i === 6 ? (
-              <small className="nav-group">{i === 0 ? '运行监控' : i === 3 ? '治理与验证' : '开发者'}</small>
-            ) : null}
+            {navigation[i - 1]?.group !== item.group && <small className="nav-group">{item.group}</small>}
             <a
               href={'#' + item.id}
               onClick={() => setMobile(false)}
@@ -433,6 +440,10 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               <Menu size={21} />
             </button>
             <div className="page-heading">
+              <span className="crumb">
+                {current.group}
+                <ChevronRight size={14} />
+              </span>
               <h1 ref={heading} tabIndex={-1}>
                 {current.name}
               </h1>
@@ -444,13 +455,14 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
               )}
             </div>
             <div className="top-actions">
-              <span
+              <button
+                onClick={() => setModal({ type: 'workspace' })}
                 className={'live ' + (live ? '' : 'offline')}
                 title={connection === 'live' ? 'SSE 已连接' : '事件流正在重连'}
               >
                 <Radio size={16} />
                 {live ? '实时连接' : connection !== 'live' ? '连接中' : '等待执行器'}
-              </span>
+              </button>
               <button
                 className="command"
                 aria-label="搜索运行 K"
@@ -491,8 +503,10 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                   }}
                 />
               ) : (
-                <RunsPage />
+                <RunsPage key={hash} />
               )
+            ) : page === 'operations' ? (
+              <OperationsPage />
             ) : page === 'approvals' ? (
               <Approvals />
             ) : page === 'policies' ? (

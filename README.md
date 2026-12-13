@@ -32,6 +32,8 @@ docker compose up -d --build --wait
 
 ## 控制台
 
+「运行洞察」按 1 小时、24 小时或 7 天统计业务提交量，点击[时间段](docs/images/operations.png)即可打开对应明细。队列独立保留跨窗口的待核对交易、审批和重试。跟踪任务时可以在执行拓扑和[事件间隔](docs/images/intervals.png)之间切换，检查等待来自哪一步。
+
 | 审批时查看金额、余额和策略版本 | 逐条回放当时可见的事件 |
 | --- | --- |
 | [![审批证据](docs/images/approval.png)](docs/images/approval.png) | [![事件时间轴](docs/images/replay.png)](docs/images/replay.png) |

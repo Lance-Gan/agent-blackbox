@@ -25,6 +25,7 @@ import { message } from './api'
 import { statuses, tones } from './format'
 import type { Status, Me, Observation, Overview } from './types'
 import mark from './mark.svg'
+import darkMark from './mark-dark.svg'
 
 export type Workspace = {
   me: Me
@@ -52,7 +53,7 @@ export function StatusPill({ status }: { status: Status }) {
 export function Logo({ onSelect }: { onSelect?: () => void }) {
   return (
     <a className="brand" onClick={onSelect} href="#overview" aria-label="Blackbox 运行总览">
-      <img width="34" height="34" src={mark} alt="" />
+      <img width="34" height="34" src={onSelect ? darkMark : mark} alt="" />
       <span>Blackbox</span>
     </a>
   )

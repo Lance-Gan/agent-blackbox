@@ -57,7 +57,7 @@ test('workspace pages and create controls have accessible labels and contrast', 
   await expect(page.getByLabel('退款业务号')).toBeVisible()
   await scan(page, 'create')
   await page.keyboard.press('Escape')
-  for (const path of ['approvals', 'runs', 'policies', 'lab', 'audit', 'settings']) {
+  for (const path of ['approvals', 'operations', 'runs', 'policies', 'lab', 'audit', 'settings']) {
     await page.locator('nav a[href="#' + path + '"]').click()
     await expect(page.locator('nav a[aria-current=page]')).toHaveAttribute('href', '#' + path)
     await expect(page.locator('main .panel').first()).toBeVisible()

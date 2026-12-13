@@ -7,18 +7,15 @@ import {
   Bot,
   ChevronDown,
   ChevronRight,
-  CircleCheckBig,
   ClipboardList,
-  Clock3,
   Database,
   Download,
   FlaskConical,
   History,
-  Layers,
   ListFilter,
   Network,
+  ChartGantt,
   Search,
-  ShieldX,
 } from 'lucide-react'
 import { useRunSearch, useRun, useTrace } from './api'
 import {
@@ -48,59 +45,12 @@ import {
   exportJson,
   useWorkspace,
 } from './ui'
+import { EventIntervals } from './EventIntervals'
 import { Inspector, Replay, RunActions, TraceGraph, snapshotAt } from './trace'
 import { CaseFromRun } from './SuiteLibrary'
 import type { Case, Run, RunCursor } from './types'
 
-function Metrics() {
-  const { board } = useWorkspace()
-  const counts = board.stats
-  const total = Object.values(counts).reduce((sum, v) => sum + v, 0)
-  const items = [
-    { label: '任务总数', icon: Layers, value: total, color: 'violet', href: '#runs', caption: '近 24 小时' },
-    {
-      label: '执行成功',
-      icon: CircleCheckBig,
-      value: counts.succeeded ?? 0,
-      color: 'green',
-      href: '#runs?status=succeeded',
-      caption: '近 24 小时',
-    },
-    {
-      label: '等待审批',
-      icon: Clock3,
-      value: board.pending_count,
-      color: 'amber',
-      href: '#approvals',
-      caption: '当前待办',
-    },
-    {
-      label: '策略拦截',
-      icon: ShieldX,
-      value: counts.blocked ?? 0,
-      color: 'red',
-      href: '#runs?status=blocked',
-      caption: '近 24 小时',
-    },
-  ]
-  return (
-    <section className="metrics" aria-label="运行统计">
-      {items.map(({ label, icon: Icon, value, color, href, caption }) => (
-        <a key={label} className="metric" href={href} title={label + ' · ' + caption + '，不含沙箱'}>
-          <span className={'icon-tile ' + color}>
-            <Icon size={20} />
-          </span>
-          <span className="metric-copy">
-            <span>{label}</span>
-            <b>{value.toLocaleString()}</b>
-          </span>
-          <small>{caption}</small>
-          <ArrowUpRight size={15} className="metric-arrow" />
-        </a>
-      ))}
-    </section>
-  )
-}
+import { OperationsStrip, AttentionQueue, useOperations, periodFrom, PeriodFilter } from './Operations'
 
 function RunTable({
   rows,
@@ -217,11 +167,12 @@ function Watch({
   const { board } = useWorkspace()
   const trace = useTrace(run.id)
   const recent = trace.data?.at(-1)
+  const [intervals, showIntervals] = useState(false)
   return (
     <section className="panel watch">
       <header className="panel-head">
         <h2>
-          <Network size={18} />
+          <Activity size={18} />
           执行追踪
         </h2>
         {onPick && (
@@ -240,13 +191,35 @@ function Watch({
         {run.sandbox && <span className="badge violet">沙箱</span>}
         {!detail && <StatusPill status={run.status} />}
         <span className="spacer" />
+        <div className="segmented trace-mode" role="group" aria-label="追踪视图">
+          <button
+            aria-label="执行拓扑"
+            title="执行拓扑"
+            aria-pressed={!intervals}
+            onClick={() => showIntervals(false)}
+          >
+            <Network size={16} />
+          </button>
+          <button
+            aria-label="事件耗时"
+            title="事件耗时"
+            aria-pressed={intervals}
+            onClick={() => showIntervals(true)}
+          >
+            <ChartGantt size={16} />
+          </button>
+        </div>
         <button className="btn compact" onClick={onReplay}>
           <History size={15} />
           时间回放
         </button>
       </header>
       <div className="watch-grid">
-        <TraceGraph key={run.id} run={run} trace={trace.data ?? []} />
+        {intervals ? (
+          <EventIntervals key={run.id} run={run} trace={trace.data ?? []} />
+        ) : (
+          <TraceGraph key={run.id} run={run} trace={trace.data ?? []} />
+        )}
         <Inspector run={run} />
       </div>
       {trace.error ? (
@@ -270,6 +243,7 @@ function Watch({
 
 export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned: (id: string) => void }) {
   const { board, create, me } = useWorkspace()
+  const ops = useOperations()
   const [mode, setMode] = useState<'all' | 'active' | 'sandbox'>('all')
   const newest = board.runs.find((run) => run.id === pinned)
   const byId = useRun(pinned && !newest ? pinned : undefined)
@@ -283,7 +257,7 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
   }
   return (
     <>
-      <Metrics />
+      <OperationsStrip data={ops.data} />
       {pinned && !newest && byId.error ? (
         <ErrorNote error={byId.error} retry={() => void byId.refetch()} />
       ) : pinned && !current ? (
@@ -307,43 +281,55 @@ export function OverviewPage({ pinned, setPinned }: { pinned?: string; setPinned
           </Empty>
         </section>
       )}
-      <section className="panel">
-        <header className="panel-head">
-          <h2>最近运行</h2>
-          <div className="inline-filter">
-            <ListFilter size={14} />
-            <span>{mode === 'all' ? '全部任务' : mode === 'active' ? '进行中' : '沙箱'}</span>
-            <ChevronDown size={13} />
-            <select
-              aria-label="筛选最近运行"
-              value={mode}
-              onChange={(e) => setMode(e.target.value as typeof mode)}
-            >
-              <option value="all">全部任务</option>
-              <option value="active">进行中</option>
-              <option value="sandbox">沙箱</option>
-            </select>
-          </div>
-          <span className="spacer" />
-          <a className="text-button" href="#runs">
-            查看全部
-            <ArrowRight size={14} />
-          </a>
-        </header>
-        <RunTable rows={rows.slice(0, 6)} compact pinned={current?.id} setPinned={focus} />
-      </section>
+      <div className="ops-grid latest-grid">
+        <section className="panel recent">
+          <header className="panel-head">
+            <h2>最近运行</h2>
+            <div className="inline-filter">
+              <ListFilter size={14} />
+              <span>{mode === 'all' ? '全部任务' : mode === 'active' ? '进行中' : '沙箱'}</span>
+              <ChevronDown size={13} />
+              <select
+                aria-label="筛选最近运行"
+                value={mode}
+                onChange={(e) => setMode(e.target.value as typeof mode)}
+              >
+                <option value="all">全部任务</option>
+                <option value="active">进行中</option>
+                <option value="sandbox">沙箱</option>
+              </select>
+            </div>
+            <span className="spacer" />
+            <a className="text-button" href="#runs">
+              查看全部
+              <ArrowRight size={14} />
+            </a>
+          </header>
+          <RunTable rows={rows.slice(0, 6)} compact pinned={current?.id} setPinned={focus} />
+        </section>
+        {ops.error ? (
+          <ErrorNote error={ops.error} retry={() => void ops.refetch()} />
+        ) : ops.data ? (
+          <AttentionQueue data={ops.data} compact />
+        ) : (
+          <Loading />
+        )}
+      </div>
     </>
   )
 }
 
 export function RunsPage() {
-  const initial = new URLSearchParams(location.hash.split('?')[1]).get('status') ?? ''
-  const [status, setStatus] = useState(initial)
-  const [env, setEnv] = useState('')
+  const query = new URLSearchParams(location.hash.split('?')[1])
+  const initial = query.get('status') ?? ''
+  const [period, setPeriod] = useState(() => periodFrom(query))
+  const [status, setStatus] = useState(Object.hasOwn(statuses, initial) ? initial : '')
+  const environment = query.get('sandbox') ?? ''
+  const [env, setEnv] = useState(['true', 'false'].includes(environment) ? environment : '')
   const [history, setHistory] = useState<RunCursor[]>([])
   const [filter, setFilter] = useState('')
   const limit = 25
-  const runs = useRunSearch(filter, limit, status, env ? env === 'true' : undefined, history.at(-1))
+  const runs = useRunSearch(filter, limit, status, env ? env === 'true' : undefined, history.at(-1), period)
   const rows = runs.data?.items ?? []
   const next = runs.data?.next_cursor
   const offset = history.length * limit
@@ -400,6 +386,15 @@ export function RunsPage() {
           导出本页
         </button>
       </header>
+      {period && (
+        <PeriodFilter
+          period={period}
+          clear={() => {
+            setPeriod(undefined)
+            setHistory([])
+          }}
+        />
+      )}
       {runs.isPending ? (
         <Loading />
       ) : runs.error ? (

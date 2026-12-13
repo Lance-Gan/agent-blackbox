@@ -32,6 +32,8 @@ curl --fail-with-body -sS "$base/v1/runs" \
 响应中保存 `id`。按工作区、提交主体和幂等键去重。首次受理返回 201，重复且内容一致返回 200，键相同但请求不同返回 409。评估任务初次受理返回 202。幂等键只在同一提交人内生效。退款请求可在 `intent` 同级传入 `refund_reference`，换人处理时调用 `POST /v1/refunds/resolve` 查回原任务。详见[跨提交人的退款去重](refund-references.md)。服务不允许传入工具地址或指定租户。
 
 - `GET /v1/runs/{id}` 查询任务，`GET /v1/runs?limit=50&offset=0` 分页列出近期运行。
+- `GET /v1/operations?window=24h` 提供工作区业务运行洞察。仅限人员身份，可选 `1h`、`24h`、`7d`。按提交时间分为 24 段，返回各段任务当前状态，排除沙箱。`mean_completion_ms` 取已成功任务从提交到核验的平均耗时，包含排队和人工等待，无完成记录时为 `null`。按数量列出前 12 个 Agent。`open_count` 统计所有时间范围内待核对、待审批、重试中的任务，`attention` 按此优先级及到期时间列出前 12 项。业务数据可能在下钻期间发生状态变更。
+- 调用 `client.operations("1h")` 可从 Python 和 TypeScript SDK 获取相同数据。把某一段的 `start` 和 `end` 作为 `created_from` 和 `created_before` 传给 `search_runs` 或 `searchRuns`，设置 `sandbox=false`，可查询对应任务。两个时间边界均为 Unix 毫秒，包含起点，不包含终点。
 - `POST /v1/runs/search` 在可见历史中检索。示例请求 `{"q":"ORD-7829","sandbox":false,"tool":"payments.refund","status":"succeeded","limit":25}`。所有字段可省略，单页最多 200 条。`q` 在运行 ID、订单号、Agent、工具、提交人和已脱敏的原因中做字面匹配，最长 128 个字符。`%` 和 `_` 没有通配符含义。客户端把搜索词放进 JSON，避免写入 URL。代理和网关应关闭请求正文日志。
 - 服务按 `created_at` 和 `id` 降序返回 `items`。把 `next_cursor` 对象原样放进下一次请求的 `before`，保留原筛选条件，直到游标为 `null`。追加较新的任务不会推移已经读过的页面。状态和权限按查询时刻判断，跨页读取不提供一致性快照。模糊查询可能扫描当前租户的历史，超大数据集应结合时间分区和独立容量测试。
 - `GET /v1/events?run_id={id}&after=0&limit=200` 按工作区序号升序读取。记录消费成功的最后一个 `sequence`，下一页传入 `after`。单任务流的序号可以不连续。`through` 可指定包含在内的上限。查看旧事件时使用 `descending=true`，下一页将 `through` 设为本页最小序号减一。`q` 搜索事件类型、主体、运行 ID、哈希或精确序号，`kind` 可重复指定事件类型。提供两者时满足任一条件即匹配，始终受已有工作区和 Agent 范围约束。

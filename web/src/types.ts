@@ -1,3 +1,24 @@
+export type OpsWindow = '1h' | '24h' | '7d'
+export type Counts = Partial<Record<Status, number>>
+export type Period = { start: number; end: number }
+export type Traffic = Period & { counts: Counts }
+export type Operations = Traffic & {
+  window: OpsWindow
+  buckets: Traffic[]
+  retries: number
+  mean_completion_ms: number | null
+  agents: { agent: string; count: number; succeeded: number; blocked: number }[]
+  open_count: number
+  attention: {
+    run_id: string
+    agent: string
+    order_id: string
+    status: Status
+    updated_at: number
+    expires_at: number | null
+    reason: string | null
+  }[]
+}
 export type Role = 'admin' | 'reviewer' | 'operator' | 'viewer'
 export type Status =
   | 'queued'

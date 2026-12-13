@@ -267,16 +267,32 @@ function graphNodes(run: Run): GraphNode[] {
   return nodes
 }
 
-const connections = [
-  [0, 1],
-  [0, 2],
-  [1, 3],
-  [2, 3],
-  [3, 4],
-  [3, 5],
-  [4, 6],
-  [5, 6],
-]
+// Order and payment are views of a single observation. Approval is downstream
+// of simulation. Dynamic edges keep bypassed steps out of the executed path.
+function connections(run: Run) {
+  const read = run.intent.tool === 'orders.lookup'
+  const gated = run.decision?.verdict === 'approval' && !run.sandbox
+  const observed =
+    run.status === 'blocked' && !run.snapshot
+      ? [[0, 3]]
+      : [
+          [0, 1],
+          [0, 2],
+          [1, 3],
+          [2, 3],
+        ]
+  if (read) return [...observed, [3, 6]]
+  return [
+    ...observed,
+    [3, 4],
+    ...(gated || !run.decision
+      ? [
+          [4, 5],
+          [5, 6],
+        ]
+      : [[4, 6]]),
+  ]
+}
 function Edge({
   from,
   to,
@@ -335,7 +351,7 @@ export function TraceGraph({
   animate?: boolean
 }) {
   const nodes = graphNodes(run)
-  const edges = run.status === 'blocked' && !run.snapshot ? [[0, 3], ...connections.slice(4)] : connections
+  const edges = connections(run)
   const [focused, setFocus] = useState<string>()
   const [full, setFull] = useState(false)
   const selected = nodes.find((node) => node.key === focused)
@@ -562,12 +578,12 @@ export function Inspector({ run }: { run: Run }) {
           : issue
             ? '任务已停止'
             : '正在执行'
+  const threshold = limitsFor(pending?.evidence.policy ?? board.policy, run.intent.agent).auto
+  const projected = run.intent.amount_cents + (run.snapshot?.refunded_cents ?? 0)
   const description = needsReview
     ? run.decision?.rule === 'evidence.changed'
       ? '审批依据已变更，请重新核对。'
-      : '累计退款超出自动额度 ' +
-        money(limitsFor(pending?.evidence.policy ?? board.policy, run.intent.agent).auto, true) +
-        '。'
+      : '累计退款超出自动额度 ' + money(threshold, true) + '。'
     : success
       ? run.sandbox
         ? '复测已通过，原账本未发生变动。'
@@ -595,6 +611,17 @@ export function Inspector({ run }: { run: Run }) {
           <div className="big-money">
             <span>{success && !run.sandbox ? '已退款金额' : '申请退款金额'}</span>
             <strong>{money(run.intent.amount_cents)}</strong>
+          </div>
+        )}
+        {needsReview && pending && projected > threshold && (
+          <div className="threshold">
+            <div aria-hidden>
+              <i style={{ width: (threshold / projected) * 100 + '%' }} />
+            </div>
+            <small>
+              <span>自动额度 {money(threshold, true)}</span>
+              <span>超出 {money(projected - threshold, true)}</span>
+            </small>
           </div>
         )}
         <Fields

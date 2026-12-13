@@ -128,7 +128,35 @@ export type Simulation = {
 }
 export type RunCursor = { id: string; created_at: number }
 export type RunPage = { items: Run[]; next_cursor: RunCursor | null }
+export type OpsWindow = '1h' | '24h' | '7d'
+export type Counts = Partial<Record<Status, number>>
+export type Period = { start: number; end: number }
+export type Traffic = Period & { counts: Counts }
+export type Operations = Traffic & {
+  window: OpsWindow
+  buckets: Traffic[]
+  retries: number
+  mean_completion_ms: number | null
+  agents: {
+    agent: string
+    count: number
+    succeeded: number
+    blocked: number
+  }[]
+  open_count: number
+  attention: {
+    run_id: string
+    agent: string
+    order_id: string
+    status: Status
+    updated_at: number
+    expires_at: number | null
+    reason: string | null
+  }[]
+}
 export type RunSearch = {
+  created_from?: number
+  created_before?: number
   q?: string
   status?: Status
   sandbox?: boolean
@@ -470,6 +498,15 @@ export class Blackbox {
     const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
     if (status) query.set('status', status)
     return this.#request<Run[]>('/runs?' + query)
+  }
+  operations(window: OpsWindow = '24h', signal?: AbortSignal) {
+    return this.#request<Operations>(
+      '/operations?' + new URLSearchParams({ window }),
+      'GET',
+      undefined,
+      undefined,
+      signal,
+    )
   }
   searchRuns(query: RunSearch = {}, signal?: AbortSignal) {
     if (query.limit !== undefined && (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 200))

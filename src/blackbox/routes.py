@@ -11,7 +11,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import or_, select
 from starlette.concurrency import run_in_threadpool
 
-from . import budgets, evaluations, gates, impact, release, suites
+from . import budgets, evaluations, gates, impact, operations, release, suites
 from . import contracts as views
 from .audit import verify_chain
 from .commands import Commands, approval_for
@@ -102,6 +102,18 @@ class RunSearch(Contract):
     tool: Tool | None = None
     limit: int = Field(default=50, ge=1, le=200, strict=True)
     before: views.RunCursor | None = None
+    created_from: int | None = Field(default=None, ge=0, lt=2**63, strict=True)
+    created_before: int | None = Field(default=None, gt=0, lt=2**63, strict=True)
+
+    @model_validator(mode="after")
+    def ordered_window(self) -> "RunSearch":
+        if (
+            self.created_from is not None
+            and self.created_before is not None
+            and self.created_from >= self.created_before
+        ):
+            raise ValueError("Expected a nonempty half-open time window")
+        return self
 
 
 class ReplayRequest(Contract):
@@ -145,6 +157,14 @@ def me(request: Request, actor: Principal) -> Data:
         else None,
         "sso": bool(cfg.oidc_issuer),
     }
+
+
+@router.get("/operations", tags=["Execution"], response_model=operations.Operations)
+def operations_center(
+    request: Request, actor: Principal, window: operations.Window = "24h"
+) -> operations.Operations:
+    """Submission cohorts without sandboxes and unresolved work of any age."""
+    return operations.summary(db_for(request), actor, window)
 
 
 @router.get(
@@ -284,6 +304,10 @@ def search_runs(request: Request, actor: Principal, body: RunSearch) -> Data:
         query = query.where(Run.sandbox == body.sandbox)
     if body.tool:
         query = query.where(Run.intent["tool"].as_string() == body.tool)
+    if body.created_from is not None:
+        query = query.where(Run.created_at >= body.created_from)
+    if body.created_before is not None:
+        query = query.where(Run.created_at < body.created_before)
     if body.q:
         text = body.q
         fields = (

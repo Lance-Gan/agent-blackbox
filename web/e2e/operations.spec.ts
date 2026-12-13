@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test'
+
+test('operator can inspect latency, follow an attention item and drill into an exact cohort', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '等待人工审批' })).toBeVisible()
+  const id = await page.locator('.run-picker select').inputValue()
+  await page.getByRole('button', { name: '事件耗时' }).click()
+  await page.getByRole('button', { name: /发起人工审批/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('approval.requested')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '执行拓扑', exact: true }).click()
+  await expect(page.locator('.node.approval')).toBeVisible()
+  await page.locator('nav a[href="#operations"]').click()
+  await page.getByRole('button', { name: '近 1 小时' }).click()
+  await expect(page.locator('.traffic-columns a')).toHaveCount(24)
+  const last = page.locator('.traffic-columns a').last()
+  await expect(last).toHaveAccessibleName(/待审批/)
+  await last.click()
+  await expect(page.getByLabel('执行环境')).toHaveValue('false')
+  await expect(page.locator('.period-filter')).toContainText('提交时间')
+  await expect(page.locator('.runs-table a[href="#runs/' + id + '"]')).toBeVisible()
+  await page.getByRole('button', { name: '清除时间范围' }).click()
+  await expect(page.locator('.period-filter')).toHaveCount(0)
+  await page.locator('nav a[href="#operations"]').click()
+  const item = page.locator('.attention-item').first()
+  const destination = await item.getAttribute('href')
+  await item.click()
+  await expect(page.locator('.watch')).toBeVisible()
+  expect(page.url().endsWith(destination!)).toBe(true)
+  await page.getByRole('button', { name: '实时连接' }).click()
+  await expect(page.getByRole('dialog')).toContainText('最近心跳')
+})
+
+test('operational drilldown fits a narrow viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#operations')
+  await page.getByRole('button', { name: '近 7 天' }).click()
+  await expect(page.locator('.traffic-columns a')).toHaveCount(24)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

@@ -8,7 +8,7 @@
 :root {
   font-family: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   color: #1e2436;
-  background: #f6f7fa;
+  background: #f5f6fa;
   font-size: 14px;
   line-height: 1.5;
   font-synthesis: none;
@@ -28,7 +28,7 @@
   --amber: #965907;
   --red: #c43645;
   --blue: #4779dd;
-  --radius: 14px;
+  --radius: 12px;
   --shadow: 0 2px 4px #16244b03, 0 1px 2px #16244b03;
 }
 * {
@@ -166,7 +166,6 @@ code,
 time,
 .big-money,
 .balance,
-.metric,
 .report-line {
   font-variant-numeric: tabular-nums;
 }
@@ -183,16 +182,22 @@ time,
   background: #cbd1dd;
 }
 .app {
-  --aside: 221px;
-  --bar: 72px;
-  --gutter: clamp(20px, 2.3vw, 40px);
-  --gap: 20px;
+  --aside: 226px;
+  --bar: 66px;
+  --gutter: clamp(20px, 2vw, 36px);
+  --gap: 18px;
   min-height: 100dvh;
 }
 .side {
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: #181a29;
+  color: #f2f3fb;
+  --hair: #34374b;
+  --border: #35384b;
+  --muted: #acb2ca;
+  --faint: #9ba3c1;
+  scrollbar-color: #44485f transparent;
   width: var(--aside);
   position: fixed;
   z-index: 20;
@@ -223,7 +228,6 @@ time,
 .copy-label,
 .pager,
 .search-field,
-.metric,
 .modal-head,
 .modal-actions,
 .badge,
@@ -246,6 +250,13 @@ time,
   font-weight: 715;
   letter-spacing: -0.95px;
   color: #161925;
+}
+.side .brand {
+  color: white;
+}
+.side .icon-button:hover {
+  color: white;
+  background: #34394f;
 }
 .brand img {
   width: 31px;
@@ -280,14 +291,15 @@ time,
   border: 1px solid var(--border);
   border-radius: 10px;
   height: 57px;
-  margin: 12px 0 3px;
+  margin: 9px 0 2px;
+  background: #232639;
   padding: 0 11px;
   text-align: left;
   box-shadow: 0 1px 2px #15285405;
 }
 .workspace-switch:hover {
-  background: #f8f9fc;
-  border-color: #d7dbe5;
+  background: #2c3046;
+  border-color: #555b74;
 }
 .workspace-switch > svg {
   color: var(--muted);
@@ -302,9 +314,9 @@ time,
   flex: none;
 }
 .workspace-icon {
-  background: #f1f3f7;
+  background: #3c415a;
   border-radius: 7px;
-  color: #505a72;
+  color: #e2e5fa;
   width: 31px;
   height: 31px;
 }
@@ -332,49 +344,50 @@ time,
 }
 .nav-group {
   display: block;
-  margin: 25px 12px 10px;
+  margin: 20px 13px 8px;
   font-weight: 500;
   font-size: 11px;
   letter-spacing: 1px;
   color: var(--faint);
 }
 .nav-item {
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 .side nav a,
 .side-help {
   border-radius: 8px;
   gap: 12px;
-  height: 42px;
+  height: 39px;
   padding: 0 13px;
   white-space: nowrap;
-  color: #555f74;
+  color: #c6cbe0;
   font-size: 14px;
   font-weight: 480;
   letter-spacing: 0.12px;
 }
 .side nav a > svg,
 .side-help > svg {
-  color: #717a8e;
+  color: #a4acc8;
 }
 .side nav a.active,
 .side nav a.active > svg {
-  color: #5846df;
+  color: #fff;
 }
 .side nav a.active {
-  background: #f0edff;
+  background: linear-gradient(102deg, #6355ec 0%, #5948dc 95%);
+  box-shadow: 0 3px 8px #09052921;
   font-weight: 620;
 }
 .side nav a:hover:not(.active),
 .side-help:hover {
-  background: #f6f7fb;
-  color: var(--ink);
+  background: #292c42;
+  color: #fff;
 }
 .side nav a b {
   margin-left: auto;
   border-radius: 6px;
-  background: #fff1da;
-  color: #ab6404;
+  background: #45372f;
+  color: #ffd297;
   padding: 0 6px;
   min-width: 21px;
   line-height: 20px;
@@ -383,7 +396,7 @@ time,
 }
 .side-tail {
   margin-top: auto;
-  padding-top: 32px;
+  padding-top: 16px;
 }
 .side-help {
   width: 100%;
@@ -398,15 +411,15 @@ time,
 .profile {
   gap: 11px;
   border-top: 1px solid var(--border);
-  padding: 19px 5px 21px;
+  padding: 14px 5px 17px;
   overflow: hidden;
 }
 .profile button {
   margin-left: auto;
 }
 .avatar {
-  background: #e3e0ff;
-  color: #5b4bba;
+  background: #3c395e;
+  color: #dedaff;
   width: 34px;
   height: 34px;
   font-size: 12px;
@@ -447,7 +460,7 @@ time,
   stroke-width: 2;
 }
 .live.offline {
-  color: #af761a;
+  color: #8b5810;
 }
 .command {
   height: 36px;
@@ -569,7 +582,7 @@ kbd {
 .content {
   max-width: 1680px;
   margin: auto;
-  padding: 25px var(--gutter) 36px;
+  padding: 21px var(--gutter) 36px;
   display: flex;
   flex-direction: column;
   gap: var(--gap);
@@ -587,8 +600,7 @@ kbd {
 .section-toolbar h2 {
   font-size: 17px;
 }
-.panel,
-.metric {
+.panel {
   background: white;
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -629,21 +641,6 @@ kbd {
   font-size: 13px;
   line-height: 1.8;
 }
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-.metric {
-  padding: 17px 20px;
-  gap: 15px;
-  position: relative;
-  min-height: 98px;
-}
-.metric:hover {
-  border-color: #cec9f6;
-  box-shadow: 0 4px 14px #273a7508;
-}
 .icon-tile {
   width: 43px;
   height: 43px;
@@ -651,41 +648,6 @@ kbd {
 }
 .icon-tile svg {
   stroke-width: 1.95;
-}
-.metric-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.metric-copy > span {
-  color: #606a80;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 510;
-}
-.metric-copy b {
-  font-size: 28px;
-  font-weight: 640;
-  letter-spacing: -1.15px;
-  line-height: 1.12;
-}
-.metric small {
-  position: absolute;
-  bottom: 20px;
-  right: 18px;
-  font-size: 11px;
-  color: var(--faint);
-}
-.metric-arrow {
-  position: absolute;
-  right: 15px;
-  top: 14px;
-  color: var(--faint);
-  opacity: 0;
-}
-.metric:hover .metric-arrow {
-  opacity: 1;
 }
 .violet {
   color: #6554e6;

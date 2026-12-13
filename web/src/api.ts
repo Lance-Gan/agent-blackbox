@@ -135,6 +135,7 @@ export function useRunSearch(
   status?: string,
   sandbox?: boolean,
   before?: RunCursor,
+  period?: { start: number; end: number },
 ) {
   const text = value.trim()
   const [term, setTerm] = useState(text)
@@ -150,6 +151,8 @@ export function useRunSearch(
     tool,
     status: status || undefined,
     sandbox,
+    created_from: period?.start,
+    created_before: period?.end,
     limit,
     before,
   }

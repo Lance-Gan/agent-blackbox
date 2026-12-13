@@ -225,6 +225,10 @@ class Blackbox:
             params["status"] = status
         return cast(list[Data], self._request("/runs?" + urlencode(params)))
 
+    def operations(self, window: Literal["1h", "24h", "7d"] = "24h") -> Data:
+        """Business run cohorts and the workspace-wide open attention queue."""
+        return cast(Data, self._request("/operations?" + urlencode({"window": window})))
+
     def search_runs(
         self,
         q: str | None = None,
@@ -234,6 +238,8 @@ class Blackbox:
         tool: Tool | None = None,
         limit: int = 50,
         before: Data | None = None,
+        created_from: int | None = None,
+        created_before: int | None = None,
     ) -> Data:
         """Search visible runs. Pass next_cursor as before to get the next page."""
         if type(limit) is not int or not 1 <= limit <= 200:
@@ -245,6 +251,8 @@ class Blackbox:
             "tool": tool,
             "limit": limit,
             "before": before,
+            "created_from": created_from,
+            "created_before": created_before,
         }
         return cast(
             Data,
