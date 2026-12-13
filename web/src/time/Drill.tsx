@@ -40,6 +40,7 @@ import { SessionBadge } from '../runtime/Inbox'
 import { activeSession, formatValue, sessions, symbol, title, useCatalog, useStock } from '../runtime/model'
 import { endpoint, reportUrl, why } from '../experiments/model'
 import { atUrl, compareUrl, eventTitle, forkUrl, labError } from './model'
+import { rangeUrl } from './range'
 import {
   approvedTemplate,
   drillHome,
@@ -472,6 +473,8 @@ function Evidence({ score }: { score: RuntimeScore }) {
     ].includes(e.kind),
   )
   if (score.passed === null) return null
+  const lost = records.find((e) => e.kind === 'runtime.lease_lost')
+  const restored = lost && records.find((e) => e.kind === 'runtime.recovered' && e.sequence > lost.sequence)
   return (
     <div className="drill-evidence">
       <div className="drill-heading">
@@ -479,6 +482,12 @@ function Evidence({ score }: { score: RuntimeScore }) {
           <History size={17} />
           {tr(' v2 recovery evidence')}
         </h3>
+        {lost && restored && (
+          <a className="text-button recovery-interval" href={rangeUrl('session', score.id, lost, restored)}>
+            {tr('Inspect recovery interval')}
+            <ArrowRight size={13} />
+          </a>
+        )}
         <a href={atUrl('session', score.id)} className="text-button">
           {tr('Full replay ')}
           <ArrowRight size={13} />

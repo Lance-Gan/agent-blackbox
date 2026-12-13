@@ -493,7 +493,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 <Suspense fallback={<Loading />}>
                   {historical ? (
                     <Machine
-                      key={hash}
+                      key={revision}
                       onPrepare={(item) => {
                         stageCase(item)
                         location.hash = 'lab'

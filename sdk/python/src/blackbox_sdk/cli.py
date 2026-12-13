@@ -16,6 +16,7 @@ from .audit import AuditIntegrityError, export_audit, verify_export
 from .benchmark import verify_benchmark, verify_signed_benchmark
 from .client import Blackbox, BlackboxError
 from .experiment import verify_experiment, verify_signed_experiment
+from .replay import verify_replay, verify_signed_replay
 
 CRITERIA = {
     "min_success_rate": float,
@@ -167,6 +168,25 @@ def arguments() -> argparse.ArgumentParser:
     )
     signed.add_argument("file", type=Path)
     add_signature(signed)
+    for name in ("replay-check", "replay-check-signed"):
+        interval = commands.add_parser(
+            name, help="Verify a replay interval against a trusted offline archive"
+        )
+        interval.add_argument("index", type=Path, help="Time Machine event index JSON")
+        interval.add_argument("file", type=Path, help="Complete workspace archive")
+        interval.add_argument("--id", help="Expected source run or session ID")
+        interval.add_argument(
+            "--start-hash", help="Independently known start hash (pair with --end-hash)"
+        )
+        interval.add_argument(
+            "--end-hash", help="Independently known end hash (pair with --start-hash)"
+        )
+        if name.endswith("-signed"):
+            add_signature(interval)
+        else:
+            interval.add_argument(
+                "--checkpoint", type=Path, required=True, help="Exact trusted audit head"
+            )
     for name in (
         "experiment-check",
         "experiment-check-signed",
@@ -763,6 +783,29 @@ def main() -> int:
                 revocations=args.revocations,
                 experiment_id=args.id,
                 dataset_hash=args.dataset_hash,
+            )
+        elif args.action == "replay-check":
+            result = verify_replay(
+                args.index,
+                args.file,
+                checkpoint=args.checkpoint,
+                source_id=args.id,
+                start_hash=args.start_hash,
+                end_hash=args.end_hash,
+            )
+        elif args.action == "replay-check-signed":
+            result = verify_signed_replay(
+                args.index,
+                args.file,
+                tenant=args.tenant,
+                signer=args.signer,
+                allowed_signers=args.allowed_signers,
+                signature=args.signature,
+                min_sequence=args.min_sequence,
+                revocations=args.revocations,
+                source_id=args.id,
+                start_hash=args.start_hash,
+                end_hash=args.end_hash,
             )
         elif args.action == "audit-check":
             result = verify_export(args.file, checkpoint=args.checkpoint)

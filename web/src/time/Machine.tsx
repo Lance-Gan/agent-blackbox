@@ -17,6 +17,7 @@ import {
   FileClock,
   Fingerprint,
   FlaskConical,
+  GitCompareArrows,
   GitBranch,
   GitFork,
   History,
@@ -29,7 +30,9 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react'
-import { auditUrl, pinQuery } from '../eventPin'
+import { auditUrl, eventQuery, pinQuery } from '../eventPin'
+import { RangeView } from './RangeView'
+import { identity, rangeUrl, replaySelection, resolveSelection } from './range'
 import { useApi, useRun, useTrace } from '../api'
 import { canSubmit, clock, duration, runTitle } from '../format'
 import { CaseFromRun } from '../SuiteLibrary'
@@ -61,7 +64,6 @@ import {
   isFault,
   orderSummary,
   phase,
-  requestedIndex,
   sessionAt,
   sessionSummary,
   sourceUrl,
@@ -82,6 +84,8 @@ function Controls({
   toggle,
   speed,
   setSpeed,
+  start,
+  compare,
 }: {
   trace: AuditEvent[]
   index: number
@@ -90,6 +94,8 @@ function Controls({
   toggle: () => void
   speed: number
   setSpeed: (v: number) => void
+  start: number | null
+  compare: () => void
 }) {
   const entry = trace[index]
   const last = index === trace.length - 1
@@ -111,9 +117,19 @@ function Controls({
       </div>
       <div className="tm-rail">
         <div className="tm-ticks" aria-hidden>
+          {start !== null && (
+            <span
+              className="tm-interval-bar"
+              style={{
+                left: (start / (trace.length - 1)) * 100 + '%',
+                width: ((index - start) / (trace.length - 1)) * 100 + '%',
+              }}
+            />
+          )}
           {trace.map((event, i) => (
             <i
               key={event.sequence}
+              data-baseline={start === i || undefined}
               className={phase(event) + (i < index ? ' passed' : '') + (i === index ? ' current' : '')}
             />
           ))}
@@ -142,6 +158,7 @@ function Controls({
           className="tm-play"
           aria-label={playing ? tr('Pause replay') : tr('Play replay')}
           onClick={toggle}
+          disabled={trace.length === 1 || (last && start === index - 1)}
         >
           {playing ? <Pause size={15} /> : last ? <RotateCcw size={16} /> : <Play size={15} />}
         </button>
@@ -166,6 +183,12 @@ function Controls({
             {next >= 0 ? tr('Next failure or recovery') : tr('First failure or recovery')}
           </button>
         )}
+        {trace.length > 1 && (
+          <button className="tm-compare-toggle" aria-pressed={start !== null} onClick={compare}>
+            <GitCompareArrows size={15} />
+            {start === null ? tr('Compare events') : tr('End comparison')}
+          </button>
+        )}
         <label className="tm-speed">
           <FastForward size={14} />
           <select
@@ -188,6 +211,7 @@ function Controls({
 function Timeline({
   trace,
   index,
+  start,
   seek,
   pause,
 }: {
@@ -195,6 +219,7 @@ function Timeline({
   index: number
   seek: (to: number) => void
   pause: () => void
+  start: number | null
 }) {
   const [text, setText] = useState('')
   const field = useRef<HTMLInputElement>(null)
@@ -314,11 +339,19 @@ function Timeline({
           <button
             key={item.sequence}
             onClick={() => seek(i)}
+            data-endpoint={start === null ? undefined : i === start ? 'A' : i === index ? 'B' : undefined}
+            data-in-range={(start !== null && i > start && i < index) || undefined}
             aria-current={index === i ? 'step' : undefined}
             className={phase(item) + (i === index ? ' current' : '') + (hits.has(i) ? ' matched' : '')}
             title={'#' + item.sequence + ' · ' + eventTitle(item)}
           >
-            <span className="tm-number">{String(i + 1).padStart(2, '0')}</span>
+            <span className="tm-number">
+              {start !== null && i === start
+                ? 'A'
+                : start !== null && i === index
+                  ? 'B'
+                  : String(i + 1).padStart(2, '0')}
+            </span>
             <div>
               <b>{eventTitle(item)}</b>
               <code>{item.kind}</code>
@@ -332,6 +365,7 @@ function Timeline({
 }
 
 function Detail({
+  comparing,
   event,
   delta,
   previous,
@@ -339,6 +373,7 @@ function Detail({
   event: AuditEvent
   delta: ReturnType<typeof changes>
   previous?: AuditEvent
+  comparing: boolean
 }) {
   const [tab, select] = useState<'changes' | 'event' | 'proof'>('changes')
   return (
@@ -346,10 +381,13 @@ function Detail({
       <header>
         <div>
           <span className="eyebrow">
-            {tr('Event #')}
-            {event.sequence} · {event.actor}
+            {comparing ? tr('Event comparison') : tr('Event #') + event.sequence + ' · ' + event.actor}
           </span>
-          <h3>{eventTitle(event)}</h3>
+          <h3>
+            {comparing && previous
+              ? phrase('Event #{0} → #{1}', previous.sequence, event.sequence)
+              : eventTitle(event)}
+          </h3>
         </div>
         <span className="spacer" />
         <div className="segmented" role="group" aria-label={tr('Point in time')}>
@@ -367,9 +405,37 @@ function Detail({
         </div>
       </header>
       {tab === 'event' ? (
-        <Json label={tr('Event data at this point')} value={event.data} />
+        comparing && previous ? (
+          <div className="tm-pair-json">
+            {[previous, event].map((point, i) => (
+              <Json
+                key={point.sequence}
+                label={
+                  (i === 0 ? 'A' : 'B') +
+                  ' · #' +
+                  point.sequence +
+                  ' · ' +
+                  eventTitle(point) +
+                  ' · ' +
+                  point.actor
+                }
+                value={point.data}
+              />
+            ))}
+          </div>
+        ) : (
+          <Json label={tr('Event data at this point')} value={event.data} />
+        )
       ) : tab === 'proof' ? (
         <div className="tm-proof">
+          {comparing && previous && (
+            <div>
+              <a className="text-button" href={auditUrl(previous)}>
+                {phrase('Baseline event #{0}', previous.sequence)}
+              </a>
+              <code>{previous.hash}</code>
+            </div>
+          )}
           <span>
             {clock(event.at, true)} · {event.tenant} · {event.kind}
           </span>
@@ -395,12 +461,15 @@ function Detail({
         <div className="tm-diff">
           <div className="tm-diff-head">
             <span>{tr('Field')}</span>
-            <span>{previous ? tr('Previous event #') + previous.sequence : tr('Before run')}</span>
-            <span />
             <span>
-              {tr('Current · ')}
-              {clock(event.at)}
+              {previous
+                ? comparing
+                  ? phrase('A · #{0}', previous.sequence)
+                  : tr('Previous event #') + previous.sequence
+                : tr('Before run')}
             </span>
+            <span />
+            <span>{comparing ? phrase('B · #{0}', event.sequence) : tr('Current · ') + clock(event.at)}</span>
           </div>
           {delta.length ? (
             delta.map((change) => (
@@ -438,34 +507,75 @@ function SessionCanvas({ row }: { row: AgentSession }) {
 }
 
 function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEvent[]; onPrepare: LabelCase }) {
-  const { me, replay } = useWorkspace()
+  const { me, replay, notify } = useWorkspace()
   const { row, kind } = source
-  const [index, setIndex] = useState(() => requestedIndex(trace, 0))
+  const [selection, select] = useState(() =>
+    replaySelection(location.hash.includes('?') ? eventQuery() : null, trace[0]),
+  )
+  const resolved = resolveSelection(trace, selection, kind, row.id)
+  const index = resolved?.index ?? -1
+  const start = resolved?.start ?? null
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const event = trace[index]
   const branch = branchFrom(trace)
+  const selectedAddress =
+    event && (start === null ? atUrl(kind, row.id, event) : rangeUrl(kind, row.id, trace[start], event))
+  const address = useRef(location.hash)
+  const comparing = useRef(start !== null)
+  useEffect(() => {
+    // Persist an edited range in the current history entry. Never overwrite pending navigation
+    // or the URL of a normal scrub. On exit, leave the user at the last selected single event.
+    if (
+      !event ||
+      !selectedAddress ||
+      address.current !== location.hash ||
+      (start === null && !comparing.current)
+    )
+      return
+    comparing.current = start !== null
+    if (address.current === selectedAddress) return
+    try {
+      window.history.replaceState(window.history.state, '', selectedAddress)
+      address.current = selectedAddress
+    } catch {
+      // Embedded browsers can rate-limit history edits. Explicit copy always uses the selection.
+    }
+  }, [event, selectedAddress, start])
   const paused = () => setPlaying(false)
   function seek(i: number) {
     paused()
-    setIndex(Math.max(0, Math.min(trace.length - 1, i)))
+    const target = Math.max(0, Math.min(trace.length - 1, i))
+    const leave = start !== null && target <= start
+    if (leave) notify(tr('The playhead reached or passed the start. Comparison closed.'))
+    select({ start: leave ? null : (selection?.start ?? null), end: identity(trace[target]) })
+  }
+  function setStart(i: number) {
+    paused()
+    if (i >= 0 && i < index) select({ start: identity(trace[i]), end: identity(event) })
+  }
+  function compare() {
+    paused()
+    if (start !== null) select({ start: null, end: identity(event) })
+    else select({ start: identity(trace[0]), end: identity(index === 0 ? trace[trace.length - 1] : event) })
   }
   function toggle() {
-    if (index === trace.length - 1) setIndex(0)
+    if (index === trace.length - 1)
+      select({ start: selection?.start ?? null, end: identity(trace[start === null ? 0 : start + 1]) })
     setPlaying(!playing)
   }
   useEffect(() => {
     if (!playing) return
-    if (index >= trace.length - 1) {
+    if (index < 0 || index >= trace.length - 1) {
       setPlaying(false)
       return
     }
     const timer = window.setTimeout(() => {
       if (document.querySelector('dialog[open]') || document.hidden) setPlaying(false)
-      else setIndex(index + 1)
+      else select({ start: selection?.start ?? null, end: identity(trace[index + 1]) })
     }, 1350 / speed)
     return () => window.clearTimeout(timer)
-  }, [playing, index, trace.length, speed])
+  }, [playing, index, trace, selection, speed])
   if (!event)
     return (
       <Callout tone="warn">
@@ -476,7 +586,7 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
       </Callout>
     )
   const history = trace.slice(0, index + 1)
-  const previous = history.slice(0, -1)
+  const previous = history.slice(0, start === null ? -1 : start + 1)
   const point = source.kind === 'order' ? snapshotAt(history, index) : undefined
   const frame = source.kind === 'order' ? atEvent(source.row, history) : sessionAt(source.row, history)
   const anchor =
@@ -490,7 +600,7 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
         ? changes(index ? sessionSummary(sessionAt(source.row, previous)) : {}, sessionSummary(frame))
         : []
   const mayCreate = canSubmit(me.role)
-  const share = new URL(atUrl(kind, row.id, event), location.href).href
+  const share = new URL(selectedAddress, location.origin + location.pathname).href
   let canvas: ReactNode
   if ('intent' in frame) canvas = <TraceGraph run={frame} trace={history} animate={playing} />
   else canvas = <SessionCanvas row={frame} />
@@ -514,8 +624,8 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
         <span className="spacer" />
         <span className="tm-copy">
           <Link2 size={14} />
-          <span>{tr('Replay link')}</span>
-          <CopyButton value={share} label={tr('Copy replay link')} />
+          <span>{start === null ? tr('Replay link') : tr('Range link')}</span>
+          <CopyButton value={share} label={start === null ? tr('Copy replay link') : tr('Copy range link')} />
         </span>
         <button
           className="btn compact"
@@ -595,13 +705,22 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
             </button>
           )}
         </header>
-        <Controls {...{ trace, index, seek, playing, toggle, speed, setSpeed }} />
+        <Controls {...{ trace, index, seek, playing, toggle, speed, setSpeed, compare, start }} />
         <div className="tm-frame">
-          <Timeline trace={trace} index={index} seek={seek} pause={paused} />
+          <Timeline trace={trace} index={index} start={start} seek={seek} pause={paused} />
           <div className="tm-stage">
-            <div className="tm-scene" onClickCapture={paused}>
-              {canvas}
-            </div>
+            {start !== null ? (
+              <RangeView
+                {...{ trace, start, index, kind, seek, setStart }}
+                pause={paused}
+                id={row.id}
+                fields={delta.length}
+              />
+            ) : (
+              <div className="tm-scene" onClickCapture={paused}>
+                {canvas}
+              </div>
+            )}
             <div className="tm-anchor">
               <ShieldCheck size={14} />
               {anchor
@@ -612,7 +731,13 @@ function Player({ source, trace, onPrepare }: { source: Source; trace: AuditEven
               <span className="spacer" />
               <span>{clock(event.at, true)}</span>
             </div>
-            <Detail event={event} delta={delta} previous={trace[index - 1]} />
+            <Detail
+              key={String(start !== null)}
+              event={event}
+              delta={delta}
+              comparing={start !== null}
+              previous={trace[start ?? index - 1]}
+            />
           </div>
         </div>
       </section>
@@ -649,18 +774,20 @@ function Loaded({ kind, id, onPrepare }: { kind: BranchKind; id: string; onPrepa
       />
     )
   if (!row.data || !log.data) return <Loading />
+  if (row.data.id !== id)
+    return <Callout tone="warn">{tr('Sequence or hash in the link differs from history.')}</Callout>
   if (!log.data.length) return <Empty title={tr('No events to replay')} />
   const source: Source = kind === 'order' ? { kind, row: order.data! } : { kind, row: agent.data! }
   return <Player source={source} trace={log.data} onPrepare={onPrepare} />
 }
 
 export default function Machine({ onPrepare }: { onPrepare: LabelCase }) {
-  const [, path, child] = location.hash.split('?')[0].split('/')
+  const [, path, child, extra] = location.hash.split('?')[0].split('/')
   const alias = location.hash.startsWith('#runs/')
   const id = alias ? path : child
   const kind = alias ? 'order' : path
   if (!path) return <TimeHome />
-  if (!validId(id) || (kind !== 'order' && kind !== 'session'))
+  if (!validId(id) || extra !== undefined || (kind !== 'order' && kind !== 'session'))
     return (
       <Callout tone="warn">
         {tr('Invalid replay link.')}
