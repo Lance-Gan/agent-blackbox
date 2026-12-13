@@ -195,3 +195,27 @@ test('an experiment references the reviewed suite revision, even if a newer one 
   assert.throws(() => client.savedSuite('../other', 1))
   assert.throws(() => client.suites({ id: '' }))
 })
+
+test('paired experiments strip nested event payloads, keep keys and wait for the gate', async () => {
+  const point = { sequence: 8, hash: 'a'.repeat(64) }
+  const calls = []
+  const client = new Blackbox({ baseUrl, demo: true, fetch: async (url, options) => {
+    calls.push([url, options])
+    return Response.json(calls.length < 3 ? { id: 'trial_1', gate: null } : {
+      id: 'trial_1', gate: { passed: false }, report_hash: '4'.repeat(64)
+    })
+  }})
+  assert.throws(() => client.startExperiment({ cases: [] }, { key: 'trial' }))
+  assert.throws(() => client.startExperiment({ cases: [{ event: point, source: '../other' }] }, { key: 'trial' }))
+  assert.throws(() => client.cancelExperiment('../other'))
+  await assert.rejects(() => client.waitExperiment('trial', { timeoutMs: Number.NaN }))
+  const trial = await client.startExperiment({
+    cases: [{ source: 'ses_1', event: { ...point, data: { discard: true } } }]
+  }, { key: 'once' })
+  assert.equal(calls[0][1].headers['Idempotency-Key'], 'once')
+  assert.deepEqual(JSON.parse(calls[0][1].body), { cases: [{ source: 'ses_1', event: point }] })
+  assert.equal((await client.waitExperiment(trial.id, { intervalMs: 1 })).gate.passed, false)
+  assert.equal(calls.length, 3)
+  await client.cancelExperiment(trial.id)
+  assert.equal(calls[3][0], baseUrl + '/v1/runtime/experiments/trial_1/cancel')
+})

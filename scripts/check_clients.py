@@ -313,6 +313,65 @@ def check(directory: Path, python: Path, node: Path) -> None:
         print(
             "PASS · point-in-time scenario, lease recovery and stock simulation across CLI and SDKs"
         )
+        session_case = {
+            **session_test,
+            "source": row["id"],
+            "expected": "runtime.stock_insufficient",
+            "forbidden_tools": ["delivery.quote"],
+        }
+        evaluation = {
+            "name": "Fulfillment",
+            "cases": [
+                session_case,
+                {
+                    **session_case,
+                    "label": "Verified",
+                    "expected": "verified",
+                    "forbidden_tools": [],
+                    "available": 120,
+                    "output": {"remaining": 117},
+                },
+            ],
+        }
+        env["BB_TRIAL_SPEC"] = json.dumps(evaluation)
+        trial = js(
+            "console.log(JSON.stringify(await bb.startExperiment(JSON.parse(process.env.BB_TRIAL_SPEC),{key:'trial'})))"
+        )
+        env["BB_TRIAL"] = trial["id"]
+        finished = py("print(json.dumps(bb.wait_experiment(os.environ['BB_TRIAL'])))")
+        assert (
+            finished["completed"] == 4
+            and finished["gate"]["passed"]
+            and finished["gate"]["improvements"] == 1
+        )
+        assert cli("experiment", trial["id"], "--wait") == finished
+        assert (
+            js("console.log(JSON.stringify(await bb.waitExperiment(process.env.BB_TRIAL)))")
+            == finished
+        )
+        assert (
+            py(
+                "print(json.dumps(bb.start_experiment(json.loads(os.environ['BB_TRIAL_SPEC']),key='trial')))"
+            )
+            == finished
+        )
+        assert (
+            cli("experiments")
+            == js("console.log(JSON.stringify(await bb.experiments()))")
+            == py("print(json.dumps(bb.experiments()))")
+        )
+        (directory / "experiment.json").write_text(
+            json.dumps({**finished["spec"], "max_candidate_units": 1})
+        )
+        failed = cli(
+            "experiment-start", "experiment.json", "--wait", "--key", "fail-units", expected=3
+        )
+        assert failed["gate"]["reasons"] == ["total_units"]
+        assert cli("experiment", failed["id"], expected=3) == failed
+        assert cli("inventory")[0]["available"] == 117
+        print(
+            "PASS · paired historical session evaluation, measured gate and failing CLI exit code"
+        )
         cases = cli(
             "case-from-run",
             submitted["id"],

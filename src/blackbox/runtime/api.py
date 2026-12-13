@@ -10,6 +10,7 @@ from ..domain import Contract, DecisionInput, Problem, Slug, digest
 from ..identity import human
 from ..routes import Key, PageSize, Principal, config_for, db_for, router
 from ..schema import AgentSession, Event, Inventory
+from . import experiments
 from .catalog import catalog, update_profile
 from .commands import Runtime, present, session_for, visible
 from .contracts import (
@@ -210,3 +211,41 @@ def review_session(
 @runtime_router.post("/sessions/{session_id}/cancel")
 def cancel_session(request: Request, actor: Principal, session_id: Slug) -> SessionView:
     return runtime(request).cancel(actor, session_id)
+
+
+@runtime_router.post("/experiments", status_code=201, responses=views.duplicate(experiments.Report))
+def queue_experiment(
+    request: Request,
+    response: Response,
+    actor: Principal,
+    key: Key,
+    body: experiments.ExperimentSpec,
+) -> experiments.Report:
+    trial, created = experiments.enqueue(runtime(request), actor, body, key)
+    if not created:
+        response.status_code = 200
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return experiments.report(session, actor, trial)
+
+
+@runtime_router.get("/experiments")
+def experiments_history(
+    request: Request, actor: Principal, limit: PageSize = 20, offset: int = 0
+) -> list[experiments.Summary]:
+    if not 0 <= offset <= 1_000_000:
+        raise Problem("invalid_offset", "Offset outside permitted range", 422)
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return experiments.listing(session, actor, limit, offset)
+
+
+@runtime_router.get("/experiments/{experiment_id}")
+def read_experiment(request: Request, actor: Principal, experiment_id: Slug) -> experiments.Report:
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        return experiments.report(session, actor, experiment_id)
+
+
+@runtime_router.post("/experiments/{experiment_id}/cancel")
+def cancel_experiment(
+    request: Request, actor: Principal, experiment_id: Slug
+) -> experiments.Report:
+    return experiments.cancel(runtime(request), actor, experiment_id)

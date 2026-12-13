@@ -59,11 +59,15 @@ class OrderScenario(Scenario):
     agent_grant: AgentGrant | None = None
 
 
-class SessionScenario(Scenario):
+class SessionParameters(Contract):
     fault: SessionFault = "none"
     max_steps: int | None = Field(default=None, ge=1, le=16, strict=True)
     max_units: int | None = Field(default=None, ge=1, le=1000, strict=True)
     available: int | None = Field(default=None, ge=0, le=1_000_000, strict=True)
+
+
+class SessionScenario(Scenario, SessionParameters):
+    pass
 
 
 class BranchInfo(Contract):

@@ -2,6 +2,8 @@
 
 [通用 Agent 会话](../../docs/agent-runtime.md)支持 `runtimeCatalog`、`startSession`、`waitSession`、`propose` 和 `reviewSession`。参见[逐轮控制示例](../../examples/runtime/controller.mjs)。
 
+[会话回归评估](../../docs/session-experiments.md)使用 `startExperiment` 成对提交并通过 `waitExperiment` 获取最终判分。`RuntimeExperimentSpec` 和 `RuntimeExperimentReport` 包含场景、门槛和证据引用的完整类型。
+
 Node.js 22+ 或支持 Fetch、AbortSignal.timeout 和 Web Streams 的浏览器。无运行时依赖。仓库私有期间使用本地 npm 包。
 
 ```sh

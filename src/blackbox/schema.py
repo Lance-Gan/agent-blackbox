@@ -394,3 +394,23 @@ class SimulationBranch(Base):
     configuration: Mapped[Data] = mapped_column(JSON)
     fingerprint: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class RuntimeExperiment(Base):
+    """The pair manifest is immutable. Each child uses the existing execution queue."""
+
+    __tablename__ = "runtime_experiments"
+    __table_args__ = (
+        UniqueConstraint("tenant", "submitter", "request_key"),
+        ForeignKeyConstraint(["tenant", "event_sequence"], ["events.tenant", "events.sequence"]),
+        Index("ix_runtime_experiments_history", "tenant", "created_at", "id"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    submitter: Mapped[str]
+    request_key: Mapped[str]
+    request_hash: Mapped[str] = mapped_column(String(64))
+    manifest: Mapped[Data] = mapped_column(JSON)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    event_sequence: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[int] = mapped_column(BigInteger)

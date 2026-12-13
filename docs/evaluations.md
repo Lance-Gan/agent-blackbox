@@ -9,6 +9,8 @@
 - 本地模型外部调用成本为零，不包含主机成本。远程价格由 `BB_INPUT_PRICE_PER_MILLION`、`BB_OUTPUT_PRICE_PER_MILLION`、`BB_CANDIDATE_INPUT_PRICE_PER_MILLION` 及 `BB_CANDIDATE_OUTPUT_PRICE_PER_MILLION` 设置，单位为每百万 token 美元。不提供价格或用量时显示未知。成本是估算值。
 - 远程对比需要管理员权限，使用 `primary` 和 `candidate` 两个别名。详见[模型接入](integrations.md)。需要同时设置候选 `BB_CANDIDATE_MODEL`。数据会离开部署环境，应仅使用获准共享的测试输入。
 
+针对已完成的工具调用序列，可使用[会话回归评估](session-experiments.md)成对执行本地规划策略，并将故障恢复、禁止提议的工具和预算纳入同一份报告。
+
 ## 从历史任务建立回归集
 
 在本地环境用已经取得订单快照的任务建立回归样本。先记录正确业务规则，再与历史判定比较。历史行为可能就是需要修复的问题，因此平台不会用它自动填写预期结果。

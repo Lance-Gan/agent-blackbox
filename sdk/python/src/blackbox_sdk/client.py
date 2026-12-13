@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 from collections.abc import Iterator
@@ -494,6 +495,50 @@ class Blackbox:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("Simulation is still running")
+            time.sleep(min(remaining, interval))
+
+    def start_experiment(self, spec: Data, *, key: str) -> Data:
+        """Atomically enqueue both local policies on each pinned historical case."""
+        cases = spec.get("cases")
+        if (
+            not isinstance(cases, list)
+            or not 1 <= len(cases) <= 8
+            or not all(isinstance(c, dict) for c in cases)
+        ):
+            raise ValueError("Provide between one and eight historical scenarios")
+        body = {
+            **spec,
+            "cases": [{**_scenario(c), "source": _id(c.get("source", ""))} for c in cases],
+        }
+        return cast(Data, self._request("/runtime/experiments", "POST", body, key))
+
+    def experiments(self, *, limit: int = 20, offset: int = 0) -> list[Data]:
+        return cast(
+            list[Data],
+            self._request("/runtime/experiments?" + urlencode({"limit": limit, "offset": offset})),
+        )
+
+    def experiment(self, experiment_id: str) -> Data:
+        return cast(Data, self._request("/runtime/experiments/" + _id(experiment_id)))
+
+    def cancel_experiment(self, experiment_id: str) -> Data:
+        return cast(
+            Data, self._request("/runtime/experiments/" + _id(experiment_id) + "/cancel", "POST")
+        )
+
+    def wait_experiment(
+        self, experiment_id: str, *, timeout: float = 120, interval: float = 0.5
+    ) -> Data:
+        if not all(math.isfinite(t) and t > 0 for t in (timeout, interval)):
+            raise ValueError("Expected positive timeout and interval")
+        deadline = time.monotonic() + timeout
+        while True:
+            item = self.experiment(experiment_id)
+            if item["gate"] is not None and item["report_hash"]:
+                return item
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Session evaluation is still running")
             time.sleep(min(remaining, interval))
 
     def replay(

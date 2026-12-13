@@ -69,6 +69,7 @@ print(state["status"], state["approval_id"])
 | [TypeScript SDK](sdk/typescript/README.md) | 在服务端通过 Fetch 接入，使用事件流恢复进度 |
 | [REST 与 OpenAPI](docs/api.md) | 其他语言、错误处理、工作流状态及幂等语义 |
 | [HTTP、MCP、模型与签名 Webhook](docs/integrations.md) | 对接条件写入、业务回执、受约束模型提议与事件接收端 |
+| [会话回归评估](docs/session-experiments.md) | 成对运行多步工具场景，检查具体停止原因、调用顺序、输出字段和执行预算 |
 | [自定义评估](docs/evaluations.md) | 用经过授权的留出样本比较本地或远程模型 |
 | [模型上线检查](docs/evaluations.md#让评估结果约束远程模型) | 可要求在线远程模型匹配已审核的评估、策略、有效期和成本上限 |
 

@@ -86,3 +86,37 @@ def test_history_freezes_a_sparse_run_and_rejects_truncated_pages(monkeypatch):
     with pytest.raises(BlackboxError) as error:
         list(client.history("run_a"))
     assert error.value.code == "truncated_events"
+
+
+def test_paired_experiment_pins_only_identity_and_waits_for_a_final_score(monkeypatch):
+    client = Blackbox(demo=True)
+    saved = []
+
+    def send(*args):
+        saved.append(args)
+        if len(saved) < 3:
+            return {"id": "trial_1", "gate": None}
+        return {"id": "trial_1", "gate": {"passed": False}, "report_hash": "4" * 64}
+
+    monkeypatch.setattr(client, "_request", send)
+    with pytest.raises(ValueError):
+        client.start_experiment({"cases": []}, key="x")
+    with pytest.raises(ValueError):
+        client.start_experiment({"cases": [{"source": "ses", "event": None}]}, key="x")
+    with pytest.raises(ValueError):
+        client.wait_experiment("trial", interval=float("nan"))
+    with pytest.raises(ValueError):
+        client.cancel_experiment("../experiment")
+    point = {"sequence": 7, "hash": "7" * 64}
+    case = {"source": "ses_1", "event": {**point, "data": {"discard": "me"}}}
+    item = client.start_experiment({"cases": [case]}, key="pinned")
+    assert saved[0] == (
+        "/runtime/experiments",
+        "POST",
+        {"cases": [{"source": "ses_1", "event": point}]},
+        "pinned",
+    )
+    assert not client.wait_experiment(item["id"], interval=0.001)["gate"]["passed"]
+    assert len(saved) == 3
+    client.cancel_experiment(item["id"])
+    assert saved[-1] == ("/runtime/experiments/trial_1/cancel", "POST")

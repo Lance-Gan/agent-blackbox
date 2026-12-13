@@ -20,6 +20,8 @@
 
 [运行入口](images/agents.png) · [授权管理](images/profiles.png) · [移动端依赖图](images/runtime-mobile.png) · [移动端工具目录](images/catalog-mobile.png)
 
+可在[时间机](simulation-lab.md)核对已知事实并分支，也可将多个会话保存为[成对回归评估](session-experiments.md)的测试清单。
+
 ## 五分钟验证
 
 先按[启动说明](../README.md#快速启动)运行本地演示，再安装 `python -m pip install ./sdk/python`。在仓库根目录运行以下命令。

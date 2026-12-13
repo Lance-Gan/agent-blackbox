@@ -27,6 +27,7 @@ TENANT_TABLES = (
     "inventory",
     "reservations",
     "simulation_branches",
+    "runtime_experiments",
 )
 
 
@@ -95,7 +96,9 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
         "GRANT SELECT, INSERT, UPDATE (status, lease, lease_until, finished_at) "
         "ON evaluations TO blackbox_app"
     )
-    conn.execute("GRANT SELECT, INSERT ON suite_revisions, simulation_branches TO blackbox_app")
+    conn.execute(
+        "GRANT SELECT, INSERT ON suite_revisions, simulation_branches, runtime_experiments TO blackbox_app"
+    )
     conn.execute(
         'GRANT SELECT, INSERT, UPDATE (revision, "grant") ON agent_profiles TO blackbox_app'
     )

@@ -177,6 +177,24 @@ def arguments() -> argparse.ArgumentParser:
         if verb != "preview-order":
             action.add_argument("--key", required=True)
             action.add_argument("--wait", action="store_true")
+    trial = commands.add_parser(
+        "experiment-start", help="Evaluate up to eight paired historical session scenarios"
+    )
+    trial.add_argument("file", type=Path)
+    trial.add_argument("--key", required=True)
+    trial.add_argument(
+        "--wait", action="store_true", help="Wait for the gate and return 3 on unmet criteria"
+    )
+    history = commands.add_parser("experiments", help="List historical session evaluations")
+    history.add_argument("--limit", type=int, default=20)
+    history.add_argument("--offset", type=int, default=0)
+    inspect = commands.add_parser("experiment", help="Show the paired scorecard and report digest")
+    inspect.add_argument("id")
+    inspect.add_argument("--wait", action="store_true")
+    stop = commands.add_parser(
+        "experiment-cancel", help="Cancel unfinished pairs except ongoing receipt checks"
+    )
+    stop.add_argument("id")
     branches = commands.add_parser("branches", help="List sandbox branches")
     branches.add_argument("--kind", choices=["order", "session"])
     branches.add_argument("--root")
@@ -326,6 +344,18 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.me()
     if verb == "operations":
         return client.operations(args.window)
+    if verb == "experiment-start":
+        spec = load_document(args.file)
+        if not isinstance(spec, dict):
+            raise ValueError("Expected a session evaluation object")
+        trial = client.start_experiment(spec, key=args.key)
+        return client.wait_experiment(trial["id"]) if args.wait else trial
+    if verb == "experiments":
+        return client.experiments(limit=args.limit, offset=args.offset)
+    if verb == "experiment":
+        return client.wait_experiment(args.id) if args.wait else client.experiment(args.id)
+    if verb == "experiment-cancel":
+        return client.cancel_experiment(args.id)
     if verb == "branches":
         return client.branches(
             kind=args.kind, root=args.root, source=args.source, limit=args.limit, offset=args.offset
@@ -575,6 +605,10 @@ def main() -> int:
                 args.action == "model-release"
                 and result.get("required")
                 and not result.get("allowed")
+            )
+            or (
+                args.action in {"experiment", "experiment-start"}
+                and (result.get("gate") or {}).get("passed") is False
             )
             or result.get("valid") is False
             or result.get("passed") is False

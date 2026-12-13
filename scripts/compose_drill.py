@@ -139,12 +139,44 @@ def agent_drill(client: httpx.Client) -> None:
         client, "sessions", sid, result["binding"]["profile"]["revision"], history[-1]
     )
     assert shadow["result"]["remaining"] == before - 2 and stock() == before - 2
+    sample = {
+        "source": sid,
+        "revision": result["binding"]["profile"]["revision"],
+        "event": {"sequence": history[-1]["sequence"], "hash": history[-1]["hash"]},
+    }
+    cases = [
+        {**sample, "label": "Receipt", "expected": "verified", "output": {"remaining": before - 2}},
+        {
+            **sample,
+            "label": "No stock",
+            "expected": "runtime.stock_insufficient",
+            "available": 0,
+            "forbidden_tools": ["delivery.quote"],
+        },
+    ]
+    route = "/v1/runtime/experiments"
+    trial = (
+        client.post(
+            route,
+            json={"name": "Paired queue drill", "cases": cases},
+            headers={"Idempotency-Key": uuid.uuid4().hex},
+        )
+        .raise_for_status()
+        .json()
+    )
+    scorecard = wait_for(client, route + "/" + trial["id"], "completed", 4, timeout=110)
+    assert scorecard["gate"]["passed"] and scorecard["gate"]["improvements"] == 1
+    assert scorecard["gate"]["candidate"]["total_units"] == 13
+    assert scorecard["gate"]["baseline"]["total_units"] == 15
+    assert scorecard["report_hash"] and stock() == before - 2
     assert client.get("/v1/audit/verify").raise_for_status().json()["valid"]
     print(
         json.dumps(
             {
                 "result": "PASS",
                 "agent_session": sid,
+                "paired_evaluation": trial["id"],
+                "report_hash": scorecard["report_hash"],
                 "stock_before": before,
                 "stock_after": stock(),
                 "events": names,

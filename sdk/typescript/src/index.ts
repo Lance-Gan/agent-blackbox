@@ -2,6 +2,8 @@ import type { AgentSession, RuntimeCatalog, RuntimeProfile, RuntimeGrant, Sessio
 export type * from './runtime.js'
 import type { OrderScenario, SessionScenario, OrderPreview, Branch, BranchDetail, BranchQuery } from './simulation.js'
 export type * from './simulation.js'
+import type { RuntimeExperimentSpec, RuntimeExperimentSummary, RuntimeExperimentReport } from './experiments.js'
+export type * from './experiments.js'
 
 export { verifyWebhook, WebhookError, type VerifiedWebhook, type WebhookOptions } from './webhook.js'
 
@@ -641,6 +643,34 @@ export class Blackbox {
       const state=await this.branch(child,combined)
       if(!['queued','running','retrying'].includes(state.status)) return state
       await pause(intervalMs,combined)
+    }
+  }
+  startExperiment(spec: RuntimeExperimentSpec, { key }: { key: string }) {
+    if (!Array.isArray(spec.cases) || spec.cases.length < 1 || spec.cases.length > 8)
+      throw new TypeError('Provide between one and eight historical scenarios')
+    const cases = spec.cases.map(item => ({ ...scenarioBody(item), source: resource(item.source) }))
+    return this.#request<RuntimeExperimentReport>('/runtime/experiments', 'POST', { ...spec, cases }, requestKey(key))
+  }
+  experiments({ limit = 20, offset = 0 }: { limit?: number; offset?: number } = {}) {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+    return this.#request<RuntimeExperimentSummary[]>('/runtime/experiments?' + query)
+  }
+  experiment(id: string, signal?: AbortSignal) {
+    return this.#request<RuntimeExperimentReport>('/runtime/experiments/' + resource(id), 'GET', undefined, undefined, signal)
+  }
+  cancelExperiment(id: string) {
+    return this.#request<RuntimeExperimentReport>('/runtime/experiments/' + resource(id) + '/cancel', 'POST')
+  }
+  async waitExperiment(id: string, {timeoutMs = 120_000, intervalMs = 500, signal}: {timeoutMs?: number; intervalMs?: number; signal?: AbortSignal} = {}) {
+    if (!Number.isFinite(timeoutMs) || !Number.isFinite(intervalMs) || timeoutMs <= 0 || intervalMs <= 0)
+      throw new RangeError('Positive timeout and interval required')
+    const timeout = AbortSignal.timeout(timeoutMs)
+    const combined = signal ? AbortSignal.any([timeout, signal]) : timeout
+    while (true) {
+      combined.throwIfAborted()
+      const state = await this.experiment(id, combined)
+      if (state.gate != null && state.report_hash) return state
+      await pause(intervalMs, combined)
     }
   }
   replay(

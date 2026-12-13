@@ -7,7 +7,7 @@ from ..config import Settings
 from ..db import Database, check_capacity, tenant_for
 from ..domain import Actor, DecisionInput, Problem, Role, digest, now_ms, scrub, uid
 from ..identity import DEMO_AGENT, active_role, human
-from ..schema import AgentSession, Event
+from ..schema import AgentSession, Event, Tenant
 from ..simulation import SessionScenario
 from . import sandbox
 from .catalog import bind, profiles
@@ -95,82 +95,106 @@ class Runtime:
         with self.db.transaction(write=True, tenant=actor.tenant) as session:
             workspace = tenant_for(session, actor.tenant, lock=True)
             current(session, actor, Role.OPERATOR, self.settings)
-            source = None
-            if scenario and source_id:
-                source = session_for(session, actor, source_id)
-                integrity(session, source)
-                request = sandbox.request_for(source, scenario)
-                request_hash = digest(["scenario-v1", source_id, scenario.model_dump()])
-            elif request:
-                request_hash = digest(request.model_dump())
-                request = request.model_copy(update={"objective": scrub(request.objective)})
-            else:
-                raise Problem("simulation.invalid_request", "Missing scenario input", 422)
-            if actor.agent and actor.agent != request.agent:
-                raise Problem("agent_scope", "Credential is bound to another agent", 403)
-            prior = session.scalar(
-                select(AgentSession).where(
-                    AgentSession.tenant == actor.tenant,
-                    AgentSession.submitter == actor.subject,
-                    AgentSession.request_key == key,
-                )
-            )
-            if prior:
-                if (
-                    prior.request_hash != request_hash
-                    or prior.agent != request.agent
-                    or prior.source != source_id
-                ):
-                    raise Problem("key_conflict", "Key already used for another session")
-                return present(prior, actor), False
-            if workspace.policy["suspended"]:
-                raise Problem("runtime.suspended", "Execution is paused")
-            profile = profiles(session, self.settings, actor.tenant).get(request.agent)
-            if not profile:
-                raise Problem("runtime.agent_denied", "No runtime grant for this agent", 403)
-            binding = bind(self.settings, actor.tenant, profile, request)
-            check_capacity(session, actor.tenant, self.settings.max_active_runs)
-            at = now_ms()
-            deadline = at + binding.limits.seconds * 1000
-            interactive = request.model == "sdk"
-            row = AgentSession(
-                id=uid("ses"),
-                tenant=actor.tenant,
-                submitter=actor.subject,
-                credential=actor.credential,
-                agent=request.agent,
-                source=source_id,
-                request_hash=request_hash,
-                request_key=key,
-                request=request.model_dump(),
-                binding=binding.model_dump(),
-                fingerprint=digest([request.model_dump(), binding.model_dump()]),
-                created_at=at,
-                updated_at=at,
-                due_at=deadline if interactive else at,
-                deadline=deadline,
-                step="plan",
-                status="awaiting_input" if interactive else "queued",
-            )
-            branch = (
-                sandbox.capture(session, row, source, binding, scenario)
-                if source and scenario
-                else None
-            )
-            session.add(row)
-            # Insert with the complete immutable manifest before its FK-dependent branch.
-            session.flush([row])
-            emit(
+            return self.enqueue_locked(
                 session,
-                row,
-                "started",
-                actor.subject,
-                request=row.request,
-                fingerprint=row.fingerprint,
-                limits=binding.limits.model_dump(),
-                **({"branch": branch.model_dump()} if branch else {}),
+                workspace,
+                actor,
+                key,
+                request=request,
+                source_id=source_id,
+                scenario=scenario,
             )
-            return present(row, actor), True
+
+    def enqueue_locked(
+        self,
+        session: Session,
+        workspace: Tenant,
+        actor: Actor,
+        key: str,
+        *,
+        request: SessionRequest | None = None,
+        source_id: str | None = None,
+        scenario: SessionScenario | None = None,
+    ) -> tuple[SessionView, bool]:
+        """Called within a tenant transaction after current operator validation."""
+        if actor.tenant != workspace.id:
+            raise Problem("runtime.agent_denied", "Workspace mismatch", 403)
+        source = None
+        if scenario and source_id:
+            source = session_for(session, actor, source_id)
+            integrity(session, source)
+            request = sandbox.request_for(source, scenario)
+            request_hash = digest(["scenario-v1", source_id, scenario.model_dump()])
+        elif request:
+            request_hash = digest(request.model_dump())
+            request = request.model_copy(update={"objective": scrub(request.objective)})
+        else:
+            raise Problem("simulation.invalid_request", "Missing scenario input", 422)
+        if actor.agent and actor.agent != request.agent:
+            raise Problem("agent_scope", "Credential is bound to another agent", 403)
+        prior = session.scalar(
+            select(AgentSession).where(
+                AgentSession.tenant == actor.tenant,
+                AgentSession.submitter == actor.subject,
+                AgentSession.request_key == key,
+            )
+        )
+        if prior:
+            if (
+                prior.request_hash != request_hash
+                or prior.agent != request.agent
+                or prior.source != source_id
+            ):
+                raise Problem("key_conflict", "Key already used for another session")
+            return present(prior, actor), False
+        if workspace.policy["suspended"]:
+            raise Problem("runtime.suspended", "Execution is paused")
+        profile = profiles(session, self.settings, actor.tenant).get(request.agent)
+        if not profile:
+            raise Problem("runtime.agent_denied", "No runtime grant for this agent", 403)
+        binding = bind(self.settings, actor.tenant, profile, request)
+        check_capacity(session, actor.tenant, self.settings.max_active_runs)
+        at = now_ms()
+        deadline = at + binding.limits.seconds * 1000
+        interactive = request.model == "sdk"
+        row = AgentSession(
+            id=uid("ses"),
+            tenant=actor.tenant,
+            submitter=actor.subject,
+            credential=actor.credential,
+            agent=request.agent,
+            source=source_id,
+            request_hash=request_hash,
+            request_key=key,
+            request=request.model_dump(),
+            binding=binding.model_dump(),
+            fingerprint=digest([request.model_dump(), binding.model_dump()]),
+            created_at=at,
+            updated_at=at,
+            due_at=deadline if interactive else at,
+            deadline=deadline,
+            step="plan",
+            status="awaiting_input" if interactive else "queued",
+        )
+        branch = (
+            sandbox.capture(session, row, source, binding, scenario)
+            if source and scenario
+            else None
+        )
+        session.add(row)
+        # Insert with the complete immutable manifest before its FK-dependent branch.
+        session.flush([row])
+        emit(
+            session,
+            row,
+            "started",
+            actor.subject,
+            request=row.request,
+            fingerprint=row.fingerprint,
+            limits=binding.limits.model_dump(),
+            **({"branch": branch.model_dump()} if branch else {}),
+        )
+        return present(row, actor), True
 
     def propose(self, actor: Actor, session_id: str, proposal: Proposal) -> SessionView:
         actor = self.operator(actor)
