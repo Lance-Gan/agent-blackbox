@@ -8,6 +8,7 @@ from .. import contracts as views
 from ..audit import event_body, serialize_event
 from ..domain import Contract, DecisionInput, Problem, Slug, digest
 from ..identity import human
+from ..operations import Window
 from ..routes import Key, PageSize, Principal, config_for, db_for, router
 from ..schema import AgentSession, Event, Inventory
 from . import experiments
@@ -15,6 +16,7 @@ from .catalog import catalog, update_profile
 from .commands import Runtime, present, session_for, visible
 from .contracts import (
     Catalog,
+    Controller,
     GrantChange,
     Profile,
     Proposal,
@@ -23,7 +25,9 @@ from .contracts import (
     SessionSummary,
     SessionView,
     Stock,
+    ToolName,
 )
+from .insights import SessionOperations, insights
 from .state import integrity, summary
 
 runtime_router = APIRouter(
@@ -36,6 +40,13 @@ runtime_router = APIRouter(
 
 def runtime(request: Request) -> Runtime:
     return Runtime(db_for(request), config_for(request))
+
+
+@runtime_router.get("/operations")
+def operations(
+    request: Request, actor: Principal, window: Window = "24h", sandbox: bool = False
+) -> SessionOperations:
+    return insights(db_for(request), actor, window, sandbox)
 
 
 @runtime_router.get("/catalog")
@@ -103,7 +114,10 @@ def list_sessions(
         ]
 
 
-class SessionSearch(Contract):
+class SessionSearch(views.CreationRange):
+    target: ToolName | None = None
+    model: Controller | None = None
+    source: Slug | None = None
     q: str | None = Field(
         default=None, min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$"
     )
@@ -130,6 +144,16 @@ def search(request: Request, actor: Principal, body: SessionSearch) -> SessionPa
         query = query.where(row.agent == body.agent)
     if body.sandbox is not None:
         query = query.where(row.source.is_not(None) if body.sandbox else row.source.is_(None))
+    if body.created_from is not None:
+        query = query.where(row.created_at >= body.created_from)
+    if body.created_before is not None:
+        query = query.where(row.created_at < body.created_before)
+    if body.target is not None:
+        query = query.where(row.request["target"].as_string() == body.target)
+    if body.model is not None:
+        query = query.where(row.request["model"].as_string() == body.model)
+    if body.source is not None:
+        query = query.where(row.source == body.source)
     if body.q:
         fields = (
             row.id,

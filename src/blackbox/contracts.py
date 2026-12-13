@@ -2,7 +2,7 @@
 
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .domain import (
     Contract,
@@ -129,6 +129,21 @@ class RunView(Contract):
     created_at: int
     updated_at: int
     finished_at: int | None
+
+
+class CreationRange(Contract):
+    created_from: int | None = Field(default=None, ge=0, lt=2**63, strict=True)
+    created_before: int | None = Field(default=None, gt=0, lt=2**63, strict=True)
+
+    @model_validator(mode="after")
+    def ordered_window(self) -> "CreationRange":
+        if (
+            self.created_from is not None
+            and self.created_before is not None
+            and self.created_from >= self.created_before
+        ):
+            raise ValueError("Expected a nonempty half-open time window")
+        return self
 
 
 class RunCursor(Contract):

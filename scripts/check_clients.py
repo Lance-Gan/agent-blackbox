@@ -91,7 +91,30 @@ def check(directory: Path, python: Path, node: Path) -> None:
             "console.log(JSON.stringify(await bb.searchSessions({q:'SKU-1001',sandbox:false})))"
         )
         assert search["items"][0]["id"] == row["id"] and search["next_cursor"] is None
-        print("PASS · typed tools, session, approval, receipt and events across both SDKs and CLI")
+        stats = cli("session-operations", "--window", "1h")
+        assert stats["counts"] == {"succeeded": 1} and stats["spent"] == 10
+        assert cli("session-operations", "--sandbox")["counts"] == {}
+        assert (
+            js("console.log(JSON.stringify(await bb.sessionOperations('1h')))")["targets"]
+            == stats["targets"]
+        )
+        assert py("print(json.dumps(bb.session_operations('1h')))")["targets"] == stats["targets"]
+        detail = cli(
+            "session-search",
+            "--model",
+            "local-v2",
+            "--target",
+            "inventory.reserve",
+            "--no-sandbox",
+            "--created-from",
+            str(stats["start"]),
+            "--created-before",
+            str(stats["end"]),
+        )
+        assert detail == search
+        print(
+            "PASS · tool sessions, approval, receipt, event history and cohort filters across SDKs and CLI"
+        )
         admission = cli("model-release")
         assert admission["state"] == "unconfigured" and not admission["allowed"]
         assert js("console.log(JSON.stringify(await bb.modelRelease()))") == admission

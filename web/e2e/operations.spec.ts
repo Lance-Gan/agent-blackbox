@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { scan } from './scan'
 
 test('operator can inspect latency, follow an attention item and drill into an exact cohort', async ({
   page,
@@ -39,4 +40,64 @@ test('operational drilldown fits a narrow viewport', async ({ page }) => {
   await page.getByRole('button', { name: '近 7 天' }).click()
   await expect(page.locator('.traffic-columns a')).toHaveCount(24)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('session charts drill into type, model, time and environment, preserving private terms in the body', async ({
+  page,
+}) => {
+  const calls: string[] = []
+  page.on('request', (r) => calls.push(r.url()))
+  await page.goto('/#agents')
+  await page.getByRole('button', { name: '运行 stock-reader' }).click()
+  await page.getByRole('dialog').getByLabel('规划方式').selectOption('sdk')
+  await page.getByRole('button', { name: '开始执行' }).click()
+  await expect(page.locator('.rt-gate.sdk')).toBeVisible()
+  const id = page.url().split('/').at(-1)!
+  await page.locator('nav a[href="#operations"]').click()
+  await page.getByRole('link', { name: '业务会话', exact: true }).click()
+  await page.getByRole('button', { name: '近 1 小时' }).click()
+  await expect(page.locator('.traffic-columns a')).toHaveCount(24)
+  await expect(page.locator('.ops-waits a[href="#agents/' + id + '"]')).toContainText('等待提议')
+  await expect(page.locator('.traffic-key')).toContainText('等待提议')
+  await expect(page.locator('.ops-planner')).toContainText('SDK 控制器')
+  await scan(page, 'ops-sessions')
+  for (const width of [1440, 1080, 920, 800, 390, 340]) {
+    await page.setViewportSize({ width, height: 824 })
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+      .toBeLessThanOrEqual(0)
+  }
+  await page.locator('.traffic-columns a').last().click()
+  await expect(page.getByLabel('会话环境')).toHaveValue('false')
+  await expect(page.locator('.period-filter')).toContainText('提交时间')
+  await expect(page.locator('.rt-table-row[href="#agents/' + id + '"]')).toBeVisible()
+  await page.getByLabel('搜索会话记录').fill('SKU-1001')
+  await expect(page.locator('.rt-table-row[href="#agents/' + id + '"]')).toBeVisible()
+  expect(calls.some((url) => url.includes('SKU-1001'))).toBe(false)
+  await page.getByRole('button', { name: '清除时间范围' }).click()
+  await expect(page.locator('.period-filter')).toHaveCount(0)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+    .toBeLessThanOrEqual(0)
+  await scan(page, 'ops-cohort-phone')
+  await page.getByRole('link', { name: '会话洞察', exact: true }).click()
+  await page.locator('.ops-target').filter({ hasText: 'stock-reader' }).first().click()
+  await expect(page.getByLabel('筛选目标工具')).toHaveValue('inventory.check')
+  await expect(page.getByLabel('筛选 Agent')).toHaveValue('stock-reader')
+  await page.getByRole('link', { name: '会话洞察', exact: true }).click()
+  await page.locator('.ops-planner a').filter({ hasText: 'SDK 控制器' }).click()
+  await expect(page.getByLabel('筛选规划方式')).toHaveValue('sdk')
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(page.getByLabel('会话环境')).toHaveValue('')
+  await page.goto('/#operations/sandbox')
+  await expect(page.locator('.session-measures')).toContainText('沙箱会话')
+  await page.getByRole('link', { name: '查看明细', exact: true }).click()
+  await expect(page.getByLabel('会话环境')).toHaveValue('true')
+  await expect(page.locator('.rt-table-row[href="#agents/' + id + '"]')).toHaveCount(0)
+  await page.goto('/#operations/sessions')
+  await page.locator('.ops-waits a[href="#agents/' + id + '"]').click()
+  await expect(page.locator('.rt-gate.sdk')).toBeVisible()
+  await page.getByRole('button', { name: '取消会话', exact: true }).click()
+  await page.getByRole('button', { name: '确认取消', exact: true }).click()
+  await expect(page.locator('.rt-objective')).toContainText('已取消')
 })

@@ -9,7 +9,18 @@ type SessionResults = { items: SessionSummary[]; next_cursor: RunCursor | null }
 export function useSessionSearch(
   value: string,
   limit: number,
-  options: { agent?: string; status?: string; sandbox?: boolean; before?: RunCursor } = {},
+  options: {
+    agent?: string
+    status?: string
+    sandbox?: boolean
+    before?: RunCursor
+    created_from?: number
+    created_before?: number
+    model?: string
+    target?: string
+    source?: string
+  } = {},
+  interval?: number,
 ) {
   const text = value.trim()
   const [term, setTerm] = useState(text)
@@ -27,6 +38,7 @@ export function useSessionSearch(
     queryFn: ({ signal }) => request<SessionResults>(path, 'POST', body, undefined, signal),
     enabled: !pending,
     gcTime: 0,
+    refetchInterval: interval ?? false,
   })
   return {
     data: pending ? undefined : result.data,

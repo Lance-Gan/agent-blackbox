@@ -1,5 +1,23 @@
 # 运行监控与告警处置
 
+## 从会话图表进入单次运行
+
+打开[业务会话洞察](http://127.0.0.1:8787/#operations/sessions)或[沙箱会话洞察](http://127.0.0.1:8787/#operations/sandbox)。前者包括多步工具任务，后者包括会话模拟与回归评估分支。订单任务仍然单独展示。普通人员身份只能查看自己的工作区。绑定 Agent 的机器令牌不能查询人员汇总页。
+
+![按业务会话查看运行趋势、工具、规划方式与执行队列](images/workload.png)
+
+- 选择近 1 小时、24 小时或 7 天。24 个分段按创建时间统计，颜色表示当前状态。点击柱形、图例、工具与 Agent 的组合或规划方式，可下钻到[明细](images/cohort.png)。[手机视图](images/workload-mobile.png)也支持这些入口。
+- 完成平均耗时只计算成功会话，从创建至完成，包含排队、等待与重试。工具单位是清单配置的消耗。远程规划轮次在发起请求前计数，中途网络错误也可能占用一次。估算金额与 token 数据仅在服务提供用量统计时显示在提议详情。
+- 当前可领取数与最长延迟覆盖所有时间的待执行步骤，包括到期的 SDK 或审批等待。未到期的业务等待不记为队列延迟。待处理列表优先列出即将到期的提议和审批，再排列重试，最多展示 12 项。可通过下方状态链接查看全部。
+- API 为 `GET /v1/runtime/operations?window=24h&sandbox=false`。筛选条件用 `POST /v1/runtime/sessions/search` 传递，创建时间区间为 `[created_from, created_before)`。统计与搜索是两次独立请求，期间状态可能变化。获取下页时保留过滤条件并回传 `next_cursor`。统计不含业务参数和任务正文。
+
+```sh
+blackbox --demo session-operations --window 1h
+blackbox --demo session-operations --window 7d --sandbox
+blackbox --demo session-search --no-sandbox --agent fulfillment --target inventory.reserve
+blackbox --demo session-search --status awaiting_input --model sdk
+```
+
 ## 接入
 
 `/livez` 响应表示 API 可以处理请求，`/readyz` 同时访问数据库。队列是否有 worker 处理需单独观察。默认 `/metrics` 关闭，返回 404。向 API 注入独立的随机 `BB_METRICS_TOKEN` 后，抓取请求需要 `Authorization: Bearer …`。普通工作区管理员令牌不能用于监控。请只允许可信采集器访问该路径，避免代理记录认证头。
@@ -23,6 +41,11 @@
 | `blackbox_overdue_approvals` | 已过期、worker 尚未清理的待审批记录数 |
 | `blackbox_webhooks{state}` | 处于 pending、sending、delivered、dead 的发件箱记录数 |
 | `blackbox_outbox_lag_seconds` | 已到期的待投递记录或已超出发送租约的记录中最大延迟 |
+| `blackbox_sessions{status}`、`blackbox_sandbox_sessions{status}` | 分别统计业务会话和模拟会话的当前状态，包含会话评估子任务 |
+| `blackbox_due_sessions`、`blackbox_session_queue_lag_seconds` | 业务与沙箱共用的独立会话队列。统计当前可领取的任务及最早到期时间，排除活跃租约和正常等待。截止期早于下一步执行时间时按截止期计算 |
+| `blackbox_controller_wait_seconds` | 最早未到期的 SDK 回合自进入等待提议状态以来的秒数 |
+| `blackbox_session_approval_age_seconds`、`blackbox_overdue_session_waits` | 最早未到期的工具审批等待秒数。另一个指标统计已过期、待执行器清理的审批与 SDK 等待数 |
+| `blackbox_session_retries`、`blackbox_session_recoveries` | 保留的业务会话累计重试及租约接管次数。模拟注入不计入这两项 |
 | `blackbox_evaluation_queue_lag_seconds` | 最早未启动的评估任务已等待的秒数，不含已开始的实验 |
 
 独立运行与托管数据库角色使用同一份[聚合查询](../src/blackbox/metrics_query.py)。托管模式由迁移器安装受限函数。安装新版本后先运行对应的迁移以刷新定义。任务总量和累计重试需要扫描历史数据，大规模部署应在目标数据量下测试抓取时长和数据库开销，必要时降低抓取频率或使用汇总表。
@@ -42,6 +65,12 @@
 | `BlackboxWebhookDead` | 死信存在 1 分钟 | 检查接收方日志、签名与目的地址，修复后按原投递 ID 重新入队 |
 | `BlackboxOutboxDelayed` | 投递过期超过 60 秒持续 2 分钟 | 检查配置中的租户绑定、出口证书、接收端超时和重试队列 |
 | `BlackboxEvaluationDelayed` | 启动等待超过 5 分钟持续 2 分钟 | 查评估线程、候选版本路由、并发和模型服务配额 |
+| `BlackboxSessionQueueDelayed` | Agent 会话领取延迟超过 30 秒且持续 2 分钟 | 排查会话执行线程、租约与服务延迟。分开核对业务与沙箱提交量 |
+| `BlackboxSessionExpiryDelayed` | 存在待清理的过期会话审批或提议，持续 2 分钟 | 检查执行器是否领取到期记录、时钟是否一致以及数据库队列是否积压 |
+| `BlackboxControllerWait` | SDK 会话等待新提议已超过五分钟，持续 2 分钟 | 确认原提交者的控制器是否在线，检查回合和截止时间。不要代替其他主体提交提议 |
+| `BlackboxSessionApprovalAging` | Agent 工具审批等待已超过十分钟，持续 2 分钟 | 请独立审批人核对输入、版本与写入影响，按实际情况处理审批 |
+
+会话告警的时间阈值需按实际 SDK 响应周期、会话截止时间和工作区的审批有效期调整。若会话在阈值之前过期，请同步观察 `expired` 状态。注入租约丢失的实验会竞争真实队列容量。
 
 ## 本地验证
 

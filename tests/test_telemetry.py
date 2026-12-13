@@ -1,12 +1,13 @@
 from fastapi.testclient import TestClient
 from prometheus_client.parser import text_string_to_metric_families
+from test_agent_runtime import Harness
 
 from blackbox.api import create_app
 from blackbox.audit import record
 from blackbox.config import Settings
 from blackbox.domain import Status, now_ms
 from blackbox.evaluations import Experiment, queue
-from blackbox.schema import Approval, Delivery, Evaluation, Run, WorkerHeartbeat
+from blackbox.schema import AgentSession, Approval, Delivery, Evaluation, Run, WorkerHeartbeat
 
 
 def observe(platform):
@@ -100,3 +101,70 @@ def test_aggregate_only_counts_due_work_across_queues(platform, monkeypatch):
     assert updated["blackbox_evaluation_queue_lag_seconds:"] == 0
     assert updated["blackbox_runs:needs_reconciliation"] == 1
     assert updated["blackbox_webhooks:dead"] == 0
+
+
+def test_session_claims_expired_waits_and_sandbox_counts_are_separate(database, monkeypatch):
+    h = Harness(database)
+    review = h.drain(h.submit())
+    sdk = h.submit(key="proposal", model="sdk")
+    due = h.submit(key="due")
+    busy = h.submit(key="busy")
+    future = h.submit(key="future")
+    experiment = h.submit(key="experiment")
+    instant = now_ms()
+    monkeypatch.setattr("blackbox.telemetry.now_ms", lambda: instant)
+    with database.transaction(write=True) as s:
+        item = s.get(AgentSession, review.id)
+        item.updated_at, item.due_at = instant - 70000, instant + 1000
+        item = s.get(AgentSession, sdk.id)
+        item.updated_at, item.due_at, item.deadline = (
+            instant - 22000,
+            instant + 4000,
+            instant + 4000,
+        )
+        item = s.get(AgentSession, due.id)
+        item.due_at, item.retries, item.recoveries = instant - 15050, 2, 1
+        item = s.get(AgentSession, busy.id)
+        item.due_at, item.lease_until = instant - 60000, instant + 1000
+        item = s.get(AgentSession, future.id)
+        item.due_at, item.deadline = instant + 60000, instant + 400
+        item = s.get(AgentSession, experiment.id)
+        item.source, item.retries, item.recoveries = review.id, 7, 8
+        item.due_at = instant
+    now = observe(h)
+    assert (
+        now["blackbox_sessions:awaiting_input"] == now["blackbox_sessions:awaiting_approval"] == 1
+    )
+    assert now["blackbox_sessions:queued"] == 3
+    assert now["blackbox_sandbox_sessions:queued"] == 1
+    assert now["blackbox_sessions:expired"] == now["blackbox_sandbox_sessions:running"] == 0
+    assert now["blackbox_due_sessions:"] == 2 and now["blackbox_due_runs:"] == 0
+    assert now["blackbox_session_queue_lag_seconds:"] == 15.05
+    assert now["blackbox_session_retries:"] == 2 and now["blackbox_session_recoveries:"] == 1
+    assert now["blackbox_controller_wait_seconds:"] == 22
+    assert now["blackbox_session_approval_age_seconds:"] == 70
+    assert now["blackbox_overdue_session_waits:"] == 0
+    instant += 1000
+    overdue = observe(h)
+    assert (
+        overdue["blackbox_overdue_session_waits:"] == 1 and overdue["blackbox_due_sessions:"] == 5
+    )
+    assert overdue["blackbox_session_queue_lag_seconds:"] == 61
+    assert overdue["blackbox_session_approval_age_seconds:"] == 0
+    assert overdue["blackbox_controller_wait_seconds:"] == 23
+    instant += 3000
+    assert observe(h)["blackbox_overdue_session_waits:"] == 2
+    with database.transaction(write=True) as s:
+        for item in s.query(AgentSession):
+            item.status = "expired"
+    cleaned = observe(h)
+    assert cleaned["blackbox_due_sessions:"] == cleaned["blackbox_overdue_session_waits:"] == 0
+    assert (
+        cleaned["blackbox_controller_wait_seconds:"]
+        == cleaned["blackbox_session_queue_lag_seconds:"]
+        == 0
+    )
+    assert (
+        cleaned["blackbox_sessions:expired"] == 5
+        and cleaned["blackbox_sandbox_sessions:expired"] == 1
+    )

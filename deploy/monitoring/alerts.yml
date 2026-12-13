@@ -65,3 +65,31 @@ groups:
           severity: warning
         annotations:
           summary: "评估任务等待启动超过五分钟"
+      - alert: BlackboxSessionQueueDelayed
+        expr: max by (deployment, job) (blackbox_session_queue_lag_seconds{job="blackbox"}) > 30
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "可领取的 Agent 会话延迟持续超过 30 秒"
+      - alert: BlackboxSessionExpiryDelayed
+        expr: max by (deployment, job) (blackbox_overdue_session_waits{job="blackbox"}) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "存在待清理的过期会话审批或提议"
+      - alert: BlackboxControllerWait
+        expr: max by (deployment, job) (blackbox_controller_wait_seconds{job="blackbox"}) > 300
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SDK 会话等待新提议已超过五分钟"
+      - alert: BlackboxSessionApprovalAging
+        expr: max by (deployment, job) (blackbox_session_approval_age_seconds{job="blackbox"}) > 600
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Agent 工具审批等待已超过十分钟"

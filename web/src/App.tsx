@@ -561,7 +561,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
                 {page === 'agents' ? <Agents key={hash} id={id} /> : <Catalog id={id} />}
               </Suspense>
             ) : page === 'operations' ? (
-              <OperationsPage />
+              <OperationsPage scope={id} />
             ) : page === 'approvals' ? (
               <Approvals />
             ) : page === 'policies' ? (

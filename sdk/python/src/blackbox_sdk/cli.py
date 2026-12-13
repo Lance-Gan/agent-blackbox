@@ -73,6 +73,26 @@ def arguments() -> argparse.ArgumentParser:
     commands.add_parser("inventory", help="Inspect workspace stock")
     operations = commands.add_parser("operations", help="Business cohorts and attention queue")
     operations.add_argument("--window", choices=["1h", "24h", "7d"], default="24h")
+    insights = commands.add_parser(
+        "session-operations", help="Tool session cohorts and current SDK, approval and retry waits"
+    )
+    insights.add_argument("--window", choices=["1h", "24h", "7d"], default="24h")
+    insights.add_argument("--sandbox", action="store_true")
+    seek = commands.add_parser(
+        "session-search", help="Search sessions by cohort. Read optional free text on stdin."
+    )
+    seek.add_argument("--agent")
+    seek.add_argument("--target")
+    seek.add_argument("--status")
+    seek.add_argument("--source")
+    seek.add_argument("--model", choices=["local-v1", "local-v2", "remote", "sdk"])
+    seek.add_argument("--created-from", type=int)
+    seek.add_argument("--created-before", type=int)
+    seek.add_argument("--sandbox", action=argparse.BooleanOptionalAction, default=None)
+    seek.add_argument("--limit", type=int, default=40)
+    seek.add_argument("--query-stdin", action="store_true")
+    seek.add_argument("--before-id")
+    seek.add_argument("--before-time", type=int)
     grant = commands.add_parser("agent-grant", help="Apply a reviewed JSON grant")
     grant.add_argument("agent")
     grant.add_argument("file", type=Path)
@@ -342,6 +362,27 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
     verb = args.action
     if verb == "whoami":
         return client.me()
+    if verb == "session-operations":
+        return client.session_operations(args.window, sandbox=args.sandbox)
+    if verb == "session-search":
+        before = None
+        if (args.before_id is None) != (args.before_time is None):
+            raise ValueError("Provide both cursor fields --before-id and --before-time")
+        if args.before_id is not None:
+            before = {"id": args.before_id, "created_at": args.before_time}
+        return client.search_sessions(
+            sys.stdin.read(130).strip() if args.query_stdin else None,
+            agent=args.agent,
+            status=args.status,
+            source=args.source,
+            model=args.model,
+            target=args.target,
+            sandbox=args.sandbox,
+            created_from=args.created_from,
+            created_before=args.created_before,
+            limit=args.limit,
+            before=before,
+        )
     if verb == "operations":
         return client.operations(args.window)
     if verb == "experiment-start":

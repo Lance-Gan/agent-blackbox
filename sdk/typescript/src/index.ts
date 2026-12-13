@@ -1,4 +1,6 @@
-import type { AgentSession, RuntimeCatalog, RuntimeProfile, RuntimeGrant, SessionSummary, SessionRequest, SessionStatus, Stock, ProposalInput } from './runtime.js'
+import type { SessionOperations } from './insights.js'
+export type * from './insights.js'
+import type { AgentSession, Controller, RuntimeCatalog, RuntimeProfile, RuntimeGrant, SessionSummary, SessionRequest, SessionStatus, Stock, ProposalInput } from './runtime.js'
 export type * from './runtime.js'
 import type { OrderScenario, SessionScenario, OrderPreview, Branch, BranchDetail, BranchQuery } from './simulation.js'
 export type * from './simulation.js'
@@ -500,7 +502,11 @@ export class Blackbox {
     }
     return this.#request<SessionSummary[]>('/runtime/sessions?' + params)
   }
-  searchSessions(query: {q?: string; agent?: string; status?: SessionStatus; sandbox?: boolean; limit?:number; before?: RunCursor} = {}, signal?:AbortSignal) {
+  sessionOperations(window: OpsWindow = '24h', {sandbox = false,signal}:{sandbox?:boolean; signal?:AbortSignal}={}) {
+    const params = new URLSearchParams({window,sandbox:String(sandbox)})
+    return this.#request<SessionOperations>('/runtime/operations?'+params,'GET',undefined,undefined,signal)
+  }
+  searchSessions(query: {q?: string; agent?: string; status?: SessionStatus; sandbox?: boolean; source?: string; target?: string; model?: Controller; created_from?:number; created_before?:number; limit?:number; before?: RunCursor} = {}, signal?:AbortSignal) {
     return this.#request<{items:SessionSummary[];next_cursor:RunCursor|null}>('/runtime/sessions/search','POST',query,undefined,signal)
   }
   sessionEvents(id: string) {

@@ -93,7 +93,7 @@ class RunRequest(Contract):
     model: Literal["local-v2", "remote"] = "local-v2"
 
 
-class RunSearch(Contract):
+class RunSearch(views.CreationRange):
     q: str | None = Field(
         default=None, min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$"
     )
@@ -102,18 +102,6 @@ class RunSearch(Contract):
     tool: Tool | None = None
     limit: int = Field(default=50, ge=1, le=200, strict=True)
     before: views.RunCursor | None = None
-    created_from: int | None = Field(default=None, ge=0, lt=2**63, strict=True)
-    created_before: int | None = Field(default=None, gt=0, lt=2**63, strict=True)
-
-    @model_validator(mode="after")
-    def ordered_window(self) -> "RunSearch":
-        if (
-            self.created_from is not None
-            and self.created_before is not None
-            and self.created_from >= self.created_before
-        ):
-            raise ValueError("Expected a nonempty half-open time window")
-        return self
 
 
 class ReplayRequest(Contract):

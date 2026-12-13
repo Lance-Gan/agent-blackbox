@@ -163,7 +163,10 @@ def main() -> None:
             assert metrics_token not in metrics and "blackbox_due_runs " in metrics
             assert 'blackbox_runs{status="needs_reconciliation"}' in metrics
             assert 'blackbox_webhooks{state="dead"}' in metrics
-            print("PASS · protected aggregate metrics via API role")
+            assert 'blackbox_sessions{status="awaiting_input"}' in metrics
+            assert 'blackbox_sandbox_sessions{status="running"}' in metrics
+            assert "blackbox_session_queue_lag_seconds " in metrics
+            print("PASS · protected aggregate order, session and sandbox metrics via API role")
         original = bootstrap(tenant)
         admin.headers.update(original)
         previous = admin.get("/v1/tokens").raise_for_status().json()

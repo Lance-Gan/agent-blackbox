@@ -66,6 +66,8 @@ SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候�
 | `GET /inventory` | 人员查看本地示例库存。默认最多 100 条 |
 | `POST /sessions` | 操作员或管理员提交目标，必需 `Idempotency-Key`，首次 201，重复 200 |
 | `GET /sessions` | 支持 `status`、`agent`、`source`、`limit` 和 `offset`。机器令牌仅可见同一 Agent 且由其主体发起的会话 |
+| `POST /sessions/search` | 按创建时间、环境、目标、上游会话、规划方式和正文筛选，使用游标翻页 |
+| `GET /operations` | 人员查看[会话统计与待办](monitoring.md#从会话图表进入单次运行)，业务和沙箱分开 |
 | `GET /sessions/{id}` | 绑定清单、预算、历史观察、待执行提议、审批、回合、输出与恢复次数 |
 | `GET /sessions/{id}/events` | 人员查看此会话的有序审计事件。全局序号可能不连续 |
 | `POST /sessions/{id}/proposals` | 限原始 SDK 控制器，包含回合标识和精确候选 |

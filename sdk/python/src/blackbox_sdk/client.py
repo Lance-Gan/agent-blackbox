@@ -274,6 +274,13 @@ class Blackbox:
             params["agent"] = _id(agent)
         return cast(list[Data], self._request("/runtime/sessions?" + urlencode(params)))
 
+    def session_operations(
+        self, window: Literal["1h", "24h", "7d"] = "24h", *, sandbox: bool = False
+    ) -> Data:
+        """Submission cohorts plus all current SDK, approval and retry waits in one scope."""
+        params = urlencode({"window": window, "sandbox": str(sandbox).lower()})
+        return cast(Data, self._request("/runtime/operations?" + params))
+
     def search_sessions(
         self,
         q: str | None = None,
@@ -281,6 +288,11 @@ class Blackbox:
         status: str | None = None,
         agent: str | None = None,
         sandbox: bool | None = None,
+        source: str | None = None,
+        target: str | None = None,
+        model: str | None = None,
+        created_from: int | None = None,
+        created_before: int | None = None,
         before: Data | None = None,
         limit: int = 40,
     ) -> Data:
@@ -293,6 +305,15 @@ class Blackbox:
             "before": before,
             "limit": limit,
         }
+        for name, value in (
+            ("source", source),
+            ("target", target),
+            ("model", model),
+            ("created_from", created_from),
+            ("created_before", created_before),
+        ):
+            if value is not None:
+                body[name] = value
         return cast(Data, self._request("/runtime/sessions/search", "POST", body))
 
     def session_events(self, session_id: str) -> list[Data]:

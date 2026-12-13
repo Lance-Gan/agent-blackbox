@@ -224,3 +224,95 @@ tests:
       - eval_time: 5m
         alertname: BlackboxEvaluationDelayed
         exp_alerts: []
+  - name: BlackboxSessionQueueDelayed ignores a brief spike and resolves across replicas
+    interval: 30s
+    input_series:
+      - series: 'blackbox_session_queue_lag_seconds{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '30 31 30 31x5 30x2'
+      - series: 'blackbox_session_queue_lag_seconds{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '30x2 31x5 30x2'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxSessionQueueDelayed
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxSessionQueueDelayed
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "可领取的 Agent 会话延迟持续超过 30 秒"
+      - eval_time: 5m
+        alertname: BlackboxSessionQueueDelayed
+        exp_alerts: []
+  - name: BlackboxSessionExpiryDelayed ignores a brief spike and resolves across replicas
+    interval: 30s
+    input_series:
+      - series: 'blackbox_overdue_session_waits{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '0 1 0 1x5 0x2'
+      - series: 'blackbox_overdue_session_waits{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '0x2 1x5 0x2'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxSessionExpiryDelayed
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxSessionExpiryDelayed
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "存在待清理的过期会话审批或提议"
+      - eval_time: 5m
+        alertname: BlackboxSessionExpiryDelayed
+        exp_alerts: []
+  - name: BlackboxControllerWait ignores a brief spike and resolves across replicas
+    interval: 30s
+    input_series:
+      - series: 'blackbox_controller_wait_seconds{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '300 301 300 301x5 300x2'
+      - series: 'blackbox_controller_wait_seconds{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '300x2 301x5 300x2'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxControllerWait
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxControllerWait
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "SDK 会话等待新提议已超过五分钟"
+      - eval_time: 5m
+        alertname: BlackboxControllerWait
+        exp_alerts: []
+  - name: BlackboxSessionApprovalAging ignores a brief spike and resolves across replicas
+    interval: 30s
+    input_series:
+      - series: 'blackbox_session_approval_age_seconds{job="blackbox",deployment="staging",instance="api-a"}'
+        values: '600 601 600 601x5 600x2'
+      - series: 'blackbox_session_approval_age_seconds{job="blackbox",deployment="staging",instance="api-b"}'
+        values: '600x2 601x5 600x2'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BlackboxSessionApprovalAging
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: BlackboxSessionApprovalAging
+        exp_alerts:
+          - exp_labels:
+              job: blackbox
+              deployment: staging
+              severity: warning
+            exp_annotations:
+              summary: "Agent 工具审批等待已超过十分钟"
+      - eval_time: 5m
+        alertname: BlackboxSessionApprovalAging
+        exp_alerts: []

@@ -14,6 +14,8 @@ import {
   FileDown,
   Gauge,
   History,
+  Search,
+  ChartNoAxesCombined,
   KeyRound,
   ListChecks,
   Orbit,
@@ -37,8 +39,10 @@ import {
   exportJson,
   useWorkspace,
 } from '../ui'
-import type { AuditEvent } from '../types'
-import type { AgentSession, SessionSummary, SessionStatus } from '../../../sdk/typescript/src/runtime'
+import type { AuditEvent, RunCursor } from '../types'
+import { periodFrom, PeriodFilter } from '../Operations'
+import { useSessionSearch } from '../time/search'
+import type { AgentSession, SessionStatus } from '../../../sdk/typescript/src/runtime'
 import { SessionBadge } from './Inbox'
 import { atUrl, branchUrl, labError } from '../time/model'
 import { CancelSession, SessionControls, ValuesList } from './SessionControls'
@@ -77,82 +81,144 @@ const stepName = {
   done: '结束',
 }
 
-export function SessionList({
-  replay = false,
-  source,
-  limit = 12,
-}: {
-  replay?: boolean
-  source?: string
-  limit?: number
-}) {
+function SessionList() {
   const { launch, me, board } = useWorkspace()
-  const initial = new URLSearchParams(location.hash.split('?')[1]).get('status')
-  const [status, setStatus] = useState(initial && Object.hasOwn(states, initial) ? initial : '')
-  const [agent, setAgent] = useState('')
-  const [offset, page] = useState(0)
+  const initial = new URLSearchParams(location.hash.split('?')[1])
+  const fromQuery = (name: string, options: object) => {
+    const input = initial.get(name) ?? ''
+    return Object.hasOwn(options, input) ? input : ''
+  }
+  const [status, setStatus] = useState(() => fromQuery('status', states))
+  const [agent, setAgent] = useState(initial.get('agent') ?? '')
+  const [env, setEnv] = useState(() => fromQuery('sandbox', { true: 1, false: 1 }))
+  const [target, setTarget] = useState(initial.get('target') ?? '')
+  const [model, setModel] = useState(() => fromQuery('model', controllers))
+  const [period, setPeriod] = useState(() => periodFrom(initial))
+  const [text, search] = useState('')
+  const [history, page] = useState<RunCursor[]>([])
+  const limit = 12
   const catalog = useCatalog()
-  const query = new URLSearchParams({ limit: String(limit + 1), offset: String(offset) })
-  if (agent) query.set('agent', agent)
-  if (status) query.set('status', status)
-  if (source) query.set('source', source)
-  const list = useApi<SessionSummary[]>(sessions + '?' + query.toString(), true, 10000)
+  const list = useSessionSearch(
+    text,
+    limit,
+    {
+      before: history.at(-1),
+      agent: agent || undefined,
+      status: status || undefined,
+      target: target || undefined,
+      model: model || undefined,
+      sandbox: env ? env === 'true' : undefined,
+      created_from: period?.start,
+      created_before: period?.end,
+    },
+    10000,
+  )
+  const rows = list.data?.items ?? []
+  const next = list.data?.next_cursor
+  function change(fn: (v: string) => void, value: string) {
+    page([])
+    fn(value)
+  }
+  function clear() {
+    search('')
+    setStatus('')
+    setAgent('')
+    setTarget('')
+    setModel('')
+    setEnv('')
+    setPeriod(undefined)
+    page([])
+  }
+  const active = !!(agent || status || env || target || model || text || period)
+  const agents = new Set(catalog.data?.profiles.map((p) => p.agent))
+  if (agent) agents.add(agent)
+  const known = new Set(catalog.data?.tools.map((t) => t.manifest.name))
+  if (target) known.add(target)
   return (
     <section className="panel rt-sessions">
       <header className="panel-head wrap">
         <h2>
           <History size={17} />
-          {source ? '模拟分支' : '会话记录'}
+          会话记录
         </h2>
         <span className="spacer" />
-        {!source && (
-          <>
-            <select
-              aria-label="筛选 Agent"
-              value={agent}
-              onChange={(e) => {
-                setAgent(e.target.value)
-                page(0)
-              }}
-            >
-              <option value="">全部 Agent</option>
-              {catalog.data?.profiles.map((p) => (
-                <option key={p.agent} value={p.agent}>
-                  {p.agent}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="会话状态"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value)
-                page(0)
-              }}
-            >
-              <option value="">全部状态</option>
-              {Object.entries(states).map(([value, name]) => (
-                <option value={value} key={value}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </>
+        <div className="search-field">
+          <Search size={15} />
+          <input
+            type="search"
+            maxLength={128}
+            aria-label="搜索会话记录"
+            placeholder="目标、会话、SKU 或提交人"
+            value={text}
+            onChange={(e) => change(search, e.target.value)}
+          />
+        </div>
+        {active && (
+          <button className="text-button" onClick={clear}>
+            清除筛选
+          </button>
         )}
       </header>
+      <div className="rt-filters">
+        <select aria-label="会话环境" value={env} onChange={(e) => change(setEnv, e.target.value)}>
+          <option value="">全部环境</option>
+          <option value="false">业务会话</option>
+          <option value="true">沙箱会话</option>
+        </select>
+        <select aria-label="筛选 Agent" value={agent} onChange={(e) => change(setAgent, e.target.value)}>
+          <option value="">全部 Agent</option>
+          {[...agents].map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+        <select aria-label="筛选目标工具" value={target} onChange={(e) => change(setTarget, e.target.value)}>
+          <option value="">全部工具</option>
+          {[...known].map((value) => (
+            <option key={value} value={value}>
+              {title(value)}
+            </option>
+          ))}
+        </select>
+        <select aria-label="筛选规划方式" value={model} onChange={(e) => change(setModel, e.target.value)}>
+          <option value="">全部规划方式</option>
+          {Object.entries(controllers).map(([value, name]) => (
+            <option value={value} key={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select aria-label="会话状态" value={status} onChange={(e) => change(setStatus, e.target.value)}>
+          <option value="">全部状态</option>
+          {Object.entries(states).map(([value, name]) => (
+            <option value={value} key={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
+      {period && (
+        <PeriodFilter
+          period={period}
+          clear={() => {
+            page([])
+            setPeriod(undefined)
+          }}
+        />
+      )}
       {list.error ? (
         <ErrorNote error={list.error} retry={() => void list.refetch()} />
       ) : !list.data ? (
         <Loading />
-      ) : list.data.length === 0 ? (
-        <Empty
-          title={
-            source ? '还没有模拟分支' : status || agent || offset ? '没有符合筛选条件的会话' : '暂无执行记录'
-          }
-        >
-          {!status && !agent && !offset && !source && canSubmit(me.role) && (
+      ) : rows.length === 0 ? (
+        <Empty title={active || history.length ? '没有符合筛选条件的会话' : '暂无执行记录'}>
+          {!active && !history.length && canSubmit(me.role) && (
             <button className="btn" disabled={board.policy.suspended} onClick={() => launch()}>
               发起会话
+            </button>
+          )}
+          {active && (
+            <button className="btn compact" onClick={clear}>
+              显示所有会话
             </button>
           )}
         </Empty>
@@ -165,15 +231,10 @@ export function SessionList({
             <span>状态</span>
             <span>发起时间</span>
           </div>
-          {list.data.slice(0, limit).map((row) => {
+          {rows.map((row) => {
             const Icon = symbol(row.target)
             return (
-              <a
-                key={row.id}
-                href={(replay ? '#time/session/' : '#agents/') + row.id}
-                className="rt-table-row"
-                title={row.objective}
-              >
+              <a key={row.id} href={'#agents/' + row.id} className="rt-table-row" title={row.objective}>
                 <div>
                   <span className={'icon-tile ' + tone(row.target)}>
                     <Icon size={18} />
@@ -208,10 +269,13 @@ export function SessionList({
       {list.data && (
         <Pager
           size={limit}
-          count={list.data.length}
-          hasNext={list.data.length > limit}
-          offset={offset}
-          onPage={page}
+          count={rows.length}
+          hasNext={!!next}
+          offset={history.length * limit}
+          onPage={(n) => {
+            if (n < history.length * limit) page(history.slice(0, -1))
+            else if (next) page([...history, next])
+          }}
         />
       )}
     </section>
@@ -228,6 +292,10 @@ function Overview() {
         <h2>运行入口</h2>
         <span className="badge gray">近 24 小时 · {board.session_count} 次会话</span>
         <span className="spacer" />
+        <a href="#operations/sessions" className="btn compact">
+          <ChartNoAxesCombined size={15} />
+          会话洞察
+        </a>
         <a href="#tools" className="btn compact">
           <Blocks size={15} />
           工具目录
@@ -687,5 +755,28 @@ function SessionView({ id }: { id: string }) {
 }
 
 export default function Agents({ id }: { id?: string }) {
-  return id ? <SessionView id={id} /> : <Overview />
+  if (id) return <SessionView id={id} />
+  const params = new URLSearchParams(location.hash.split('?')[1])
+  if (params.get('view') === 'records' || params.has('status'))
+    return (
+      <>
+        <div className="section-toolbar sl-top">
+          <a
+            className="text-button muted"
+            href={params.get('sandbox') === 'true' ? '#operations/sandbox' : '#operations/sessions'}
+          >
+            <ArrowLeft size={14} />
+            会话洞察
+          </a>
+          <h2>会话明细</h2>
+          <span className="spacer" />
+          <a className="btn compact" href="#agents">
+            <Bot size={14} />
+            Agent 入口
+          </a>
+        </div>
+        <SessionList />
+      </>
+    )
+  return <Overview />
 }
