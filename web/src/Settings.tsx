@@ -1,4 +1,4 @@
-import { tr } from './i18n'
+import { tr, phrase } from './i18n'
 import { useState } from 'react'
 import type { RuntimeCatalog } from '../../sdk/typescript/src/runtime'
 import {
@@ -205,7 +205,7 @@ function ReleaseNotice() {
         <div title={state.pin.event_hash}>
           {tr('Evaluation ')}
           {shortId(state.pin.evaluation_id)}
-          {state.expires_at ? ' · ' + clock(state.expires_at, true) + tr(' expires at') : ''}
+          {state.expires_at ? ' · ' + phrase('Expires {0}', clock(state.expires_at, true)) : ''}
         </div>
       )}
       {!state.required && state.state === 'open' && (

@@ -3,13 +3,13 @@
 }
 :root {
   color-scheme: light;
-  --ink: #1a2136;
-  --soft: #596680;
-  --line: #dfe4ef;
-  --bg: #f4f6fa;
-  --accent: #5141ce;
-  --pale: #f0efff;
-  --ok: #08715c;
+  --ink: #192322;
+  --soft: #536461;
+  --line: #dbe2de;
+  --bg: #f7f8f5;
+  --accent: #05665b;
+  --pale: #eaf3f0;
+  --ok: #126653;
   font:
     15px/1.55 -apple-system,
     BlinkMacSystemFont,
@@ -48,16 +48,16 @@ a {
   text-decoration: none;
 }
 button {
-  border: 1px solid #d9dfeb;
-  border-radius: 8px;
+  border: 1px solid #c8d0cc;
+  border-radius: 4px;
   background: white;
   padding: 7px 12px;
   font-size: 14px;
   font-weight: 550;
 }
 button:hover:not(:disabled) {
-  border-color: #bab5ff;
-  background: #f5f4ff;
+  border-color: #8ca79f;
+  background: #edf4f0;
   color: var(--accent);
 }
 button:disabled {
@@ -68,7 +68,7 @@ a:hover {
   text-decoration: underline;
 }
 :focus-visible {
-  outline: 3px solid #8c79ff;
+  outline: 3px solid #087668;
   outline-offset: 3px;
 }
 code,
@@ -102,11 +102,11 @@ footer {
   gap: 16px;
 }
 header .wrap {
-  min-height: 70px;
+  min-height: 58px;
 }
 .brand {
-  font-size: 22px;
-  font-weight: 730;
+  font-size: 19px;
+  font-weight: 690;
   letter-spacing: -0.85px;
   gap: 10px;
 }
@@ -115,16 +115,16 @@ header .wrap {
   padding-left: 18px;
   margin-left: 8px;
   font-size: 15px;
-  color: #58627b;
+  color: #586764;
   font-weight: 500;
   letter-spacing: 0;
 }
 #integrity {
-  background: #ecf9f5;
+  background: #e7f4ee;
   color: var(--ok);
   font-size: 13px;
   font-weight: 600;
-  border-radius: 99px;
+  border-radius: 4px;
   padding: 6px 13px;
 }
 #integrity::before {
@@ -155,7 +155,7 @@ header .wrap {
   margin-bottom: 24px;
 }
 h1 {
-  font-size: clamp(23px, 2.3vw, 36px);
+  font-size: clamp(22px, 2vw, 30px);
   letter-spacing: -0.5px;
   line-height: 1.25;
   scroll-margin-top: 32px;
@@ -180,9 +180,9 @@ h3 {
   gap: 6px;
 }
 .switch {
-  background: #e8ecf5;
+  background: #e9edea;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 5px;
 }
 .switch button {
   border: 0;
@@ -196,28 +196,31 @@ h3 {
   margin-left: 4px;
 }
 .switch button[aria-pressed='true'] {
-  color: var(--accent);
-  background: white;
-  box-shadow: 0 1px 4px #1621391f;
+  color: white;
+  background: var(--ink);
 }
 .stage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(344px, 31%, 410px);
   align-items: start;
-  gap: 20px;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: white;
 }
 .player {
-  border-radius: 14px;
-  border: 1px solid #182136;
+  border-radius: 0;
+  border: 0;
   overflow: hidden;
-  background: #161b32;
-  color: #f8faff;
+  background: #1b2221;
+  color: #f8f9f7;
 }
 video {
   display: block;
   scroll-margin-top: 16px;
   aspect-ratio: 3/2;
-  background: #1c2540;
+  background: #192321;
   width: 100%;
 }
 .caption {
@@ -228,14 +231,14 @@ video {
 .caption button {
   font-size: 13px;
   flex-shrink: 0;
-  border-color: #494d74;
-  color: #eeedff;
-  background: #303551;
+  border-color: #71817c;
+  color: #eff4f0;
+  background: #2a3c38;
 }
 .panel,
 aside {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 6px;
   background: white;
   padding: 24px;
   scroll-margin-top: 16px;
@@ -274,7 +277,7 @@ footer {
 .chapters button[aria-current='true'],
 .events button[aria-current='true'] {
   background: var(--pale);
-  border-color: #cdc7ff;
+  border-color: #bfd1ca;
   color: var(--accent);
   font-weight: 600;
 }
@@ -325,7 +328,7 @@ aside .muted {
 }
 .verdict {
   padding: 13px 16px;
-  border-radius: 10px;
+  border-radius: 5px;
   color: var(--ok);
   background: #eaf8f3;
   font-weight: 550;
@@ -346,7 +349,7 @@ aside .muted {
 }
 .facts article {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 5px;
   padding: 17px;
   display: flex;
   flex-direction: column;
@@ -384,15 +387,15 @@ input,
 select {
   color: var(--ink);
   background: white;
-  border: 1px solid #cbd2e2;
+  border: 1px solid #ccd3ce;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: 4px;
   height: 40px;
   font-size: 14px;
   min-width: 0;
 }
 input::placeholder {
-  color: #69738b;
+  color: #5f6d69;
 }
 #count {
   color: var(--soft);
@@ -448,11 +451,11 @@ input::placeholder {
   min-height: 180px;
   overflow: auto;
   white-space: pre-wrap;
-  background: #191f35;
-  color: #e9eeff;
+  background: #192221;
+  color: #e2f1eb;
   line-height: 1.7;
   padding: 18px;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 #verified {
   font-size: 14px;
@@ -647,20 +650,20 @@ dialog {
   width: min(840px, 94%);
   padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 6px;
   color: var(--ink);
-  box-shadow: 0 12px 70px #12163033;
+  box-shadow: 0 12px 70px #182d2a33;
 }
 dialog::backdrop {
-  background: #10152e99;
+  background: #14201e99;
 }
 dialog pre {
   max-height: 66vh;
   white-space: pre-wrap;
   line-height: 1.7;
-  color: #fafbff;
-  background: #191f35;
-  border-radius: 8px;
+  color: #f6fbf8;
+  background: #192221;
+  border-radius: 4px;
   padding: 16px;
   margin-top: 16px;
 }
@@ -677,4 +680,69 @@ dialog pre {
 .facts .buttons button {
   font-size: 13px;
   padding: 7px 9px;
+}
+
+#language {
+  margin-left: auto;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.switch b {
+  font-weight: inherit;
+}
+.chapters button > span,
+.events button,
+.line h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 510px) {
+  header .wrap {
+    gap: 8px;
+    padding: 10px 0;
+    flex-wrap: wrap;
+  }
+  #integrity {
+    width: 100%;
+    text-align: center;
+  }
+  #language {
+    padding: 6px 10px;
+  }
+  .switch button span {
+    display: block;
+    margin-left: 0;
+  }
+  .chapters button {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+  }
+}
+
+.stage aside {
+  border: 0;
+  border-radius: 0;
+}
+.chapters button[aria-current='true'],
+.events button[aria-current='true'] {
+  box-shadow: inset 3px 0 #fa571e;
+  border-color: transparent;
+}
+.eyebrow {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-weight: 540;
+}
+.eyebrow::before {
+  display: inline-block;
+  background: #f35921;
+  width: 7px;
+  height: 7px;
+  content: '';
+  flex: none;
+}
+@media (min-width: 1101px) {
+  .stage aside {
+    padding-block: 18px;
+  }
 }

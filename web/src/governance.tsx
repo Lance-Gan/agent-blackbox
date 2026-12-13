@@ -1,4 +1,4 @@
-import { counted, tr } from './i18n'
+import { counted, tr, phrase } from './i18n'
 import { AuditIndex } from './monitoring/AuditIndex'
 import { Identifier, Fingerprint } from './design/Identifier'
 import { ApplicationHistory, ApprovalEvidence } from './monitoring/ApprovalEvidence'
@@ -112,8 +112,8 @@ function ApprovalRow({
           <ApprovalState state={item.state} />
           <small title={clock(pending ? item.expires_at : item.created_at, true)}>
             {pending
-              ? timeLabel(item.expires_at) + tr(' expires at')
-              : timeLabel(item.created_at) + tr(' requested')}
+              ? phrase('Expires {0}', timeLabel(item.expires_at))
+              : phrase('Requested {0}', timeLabel(item.created_at))}
           </small>
         </div>
         <div className="queue-actions">

@@ -38,6 +38,16 @@ function preview(row: AgentSession, tool: Manifest, seen?: Observation) {
       return row.error === 'runtime.action_declined' ? tr('Not applied') : tr('Inspect receipt')
     if (row.review?.state === 'approved' && activeSession(row.status)) return tr('Granted')
     if (!activeSession(row.status)) return tr('Not dispatched')
+    if (
+      row.review?.state === 'pending' &&
+      row.pending?.tool === 'inventory.reserve' &&
+      tool.name === row.pending.tool &&
+      tool.driver === 'native'
+    ) {
+      const { available, quantity } = row.pending.arguments
+      if (typeof available === 'number' && typeof quantity === 'number')
+        return available + ' → ' + (available - quantity)
+    }
     return tr('Independent review required')
   }
   if (!seen) return counted(tool.units, ' units')

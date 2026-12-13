@@ -194,13 +194,28 @@ def orders(request: Request, actor: Principal, limit: PageSize = 100) -> list[Da
     response_model_exclude_unset=True,
     responses=views.duplicate(views.RunView),
 )
-def demo_start(request: Request, response: Response, actor: Principal, key: Key) -> Data:
+def demo_start(
+    request: Request,
+    response: Response,
+    actor: Principal,
+    key: Key,
+    sample_language: Literal["en", "zh-CN"] = "zh-CN",
+) -> Data:
+    """Select the new demo request's wording. Omitted language preserves legacy retries."""
     if config_for(request).mode != "demo" or actor.tenant != "demo":
         raise Problem("demo_disabled", "Demo unavailable", 404)
     actor.require(Role.ADMIN)
     run, created = commands(request).submit(
         DEMO_AGENT,
-        Intent(order_id="sample", amount_cents=500_000, reason="客户申请原路退款，订单已完成支付"),
+        Intent(
+            order_id="sample",
+            amount_cents=500_000,
+            reason=(
+                "The customer requested a refund to the original payment method."
+                if sample_language == "en"
+                else "客户申请原路退款，订单已完成支付"
+            ),
+        ),
         key,
         fresh_demo_order=True,
     )

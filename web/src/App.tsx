@@ -34,9 +34,20 @@ import {
   Sun,
   Monitor,
 } from 'lucide-react'
-import { ApiError, hasBearer, queryClient, refresh, request, setBearer, useApi, useRealtime } from './api'
+import {
+  ApiError,
+  demoKey,
+  startDemo,
+  hasBearer,
+  queryClient,
+  refresh,
+  request,
+  setBearer,
+  useApi,
+  useRealtime,
+} from './api'
 import { canSubmit, roles, shortId } from './format'
-import type { Case, Me, Observation, Overview, Run } from './types'
+import type { Case, Me, Observation, Overview } from './types'
 import { Context, DialogSurface, ErrorNote, Fields, Loading, Logo, Modal, useAction } from './ui'
 import { CreateTask, ReplayDialog, ReviewDialog } from './actions'
 import { OverviewPage, RunPage, RunsPage } from './overview'
@@ -226,7 +237,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
     // The overview is bounded. Reuse the same key to recover this browser's
     // own sample even if it has moved beyond the most recent page.
     const existing = readPreference('bb:demo-key')
-    const key = existing || crypto.randomUUID()
+    const key = existing || demoKey()
     if (!existing && !savePreference('bb:demo-key', key)) {
       // Reloading without a persistent idempotency key would enqueue a fresh request each time.
       setDemoReady(true)
@@ -237,7 +248,7 @@ function WorkspaceApp({ me, logout }: { me: Me; logout: () => void }) {
       )
       return
     }
-    void request<Run>('/v1/demo/start', 'POST', undefined, key)
+    void startDemo(key)
       .then((run) => {
         savePreference('bb:demo-run', run.id)
         setPinned((current) => current ?? run.id)

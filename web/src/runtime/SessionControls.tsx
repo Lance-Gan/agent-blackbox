@@ -1,4 +1,4 @@
-import { counted, tr } from '../i18n'
+import { counted, tr, phrase } from '../i18n'
 import { useState } from 'react'
 import { isRecordChange, RecordImpact } from './RecordChange'
 import {
@@ -274,10 +274,7 @@ export function SessionControls({ row }: { row: AgentSession }) {
               </div>
             </>
           )}
-          <small>
-            {timeLabel(row.review.expires_at)}
-            {tr(' validity deadline')}
-          </small>
+          <small>{phrase('Valid until {0}', timeLabel(row.review.expires_at))}</small>
           {independent ? (
             <button className="btn primary" onClick={() => setReview(true)}>
               {external ? tr('Review external change') : tr('Review reservation')}

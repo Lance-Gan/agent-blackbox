@@ -1,5 +1,5 @@
-import { tr } from './i18n'
-import { useMemo, useState } from 'react'
+import { tr, phrase } from './i18n'
+import { useMemo, useState, useRef } from 'react'
 import {
   ArrowRight,
   Check,
@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { BudgetHint } from './Budgets'
-import { refresh, request, useApi, useRun } from './api'
+import { demoKey, startDemo, refresh, request, useApi, useRun } from './api'
 import { canReview, cents, clock, explain, faults, limitsFor, money, shortId, tools } from './format'
 import {
   ApprovalState,
@@ -56,6 +56,7 @@ export function CreateTask({ close }: { close: () => void }) {
     release.data?.allowed && !release.error && release.data.model === me.remote_model,
   )
   const [key] = useState(() => crypto.randomUUID())
+  const sampleKey = useRef<string | null>(null)
   const value = tool === 'payments.refund' ? cents(amount) : 0
   const snapshot = orders.data?.find((item) => item.order_id === order)
   const total = value + (snapshot?.refunded_cents ?? 0)
@@ -73,7 +74,7 @@ export function CreateTask({ close }: { close: () => void }) {
     if (model === 'remote' && !remoteReady) return
     void act(async () => {
       const result = sample
-        ? await request<Run>('/v1/demo/start', 'POST', undefined, key)
+        ? await startDemo((sampleKey.current ??= demoKey()))
         : await request<Run>(
             '/v1/runs',
             'POST',
@@ -447,8 +448,7 @@ export function ReviewDialog({ id, close }: { id: string; close: () => void }) {
             <div className="fingerprint">
               <span>
                 <Clock size={13} />
-                {clock(data.expires_at, true)}
-                {tr(' expires')}
+                {phrase('Expires at {0}', clock(data.expires_at, true))}
               </span>
               <span title={data.fingerprint}>
                 SHA-256 {data.fingerprint.slice(0, 10)}…<CopyButton value={data.fingerprint} />

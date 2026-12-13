@@ -1,0 +1,28 @@
+{
+  "format": "blackbox.replay-range.v1",
+  "source": {
+    "kind": "order",
+    "id": "run_d59ed559cde14edf9f802fe52ffe77ea"
+  },
+  "elapsed_ms": 10793,
+  "events": [
+    {
+      "sequence": 32,
+      "hash": "c2ff926067b1eb1ccef1e323a96695a86c70b86910ed08f2f712cc6ec4658868",
+      "kind": "approval.requested",
+      "at": 1797111320709
+    },
+    {
+      "sequence": 33,
+      "hash": "05f67249dc6aa1d234afe2f41869ddc394b4b428377dc781816eeef07fee4f30",
+      "kind": "approval.approved",
+      "at": 1797111331420
+    },
+    {
+      "sequence": 34,
+      "hash": "5147e72eceda2502a656c86fc05416b9f3f515737f2ff361788785b9acf11f20",
+      "kind": "gateway.executed",
+      "at": 1797111331502
+    }
+  ]
+}

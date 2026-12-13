@@ -1,4 +1,4 @@
-import { phrase, byLocale, tr } from './i18n'
+import { phrase, byLocale, tr, locale } from './i18n'
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { AuditEvent, Overview, Run, RunResults, RunCursor } from './types'
@@ -209,6 +209,17 @@ export async function request<T>(
     )
   }
   return result.status === 204 ? (undefined as T) : result.json()
+}
+
+// Store the sample wording and key together. A retry must send the original
+// request after a language change, including UUIDs saved by older consoles.
+export function demoKey() {
+  return (locale() === 'en' ? 'en:' : '') + crypto.randomUUID()
+}
+
+export function startDemo(key: string) {
+  const path = key.startsWith('en:') ? '/v1/demo/start?sample_language=en' : '/v1/demo/start'
+  return request<Run>(path, 'POST', undefined, key)
 }
 
 export function useApi<T>(path: string, enabled = true, interval?: number) {

@@ -34,6 +34,34 @@ def client(database):
         yield test
 
 
+def test_demo_sample_wording_is_bound_to_the_idempotency_key(database):
+    with database.transaction(write=True) as session:
+        provision(session, "demo", "Demo", demo_orders=True)
+    config = Settings(_env_file=None, mode="demo")
+    with TestClient(create_app(config, database), base_url=ORIGIN) as api:
+        path = "/v1/demo/start"
+        headers = {**HEADERS, "Idempotency-Key": "english-demo"}
+        legacy = {**HEADERS, "Idempotency-Key": "previous-console"}
+        # The original, unqualified request still resolves to its existing order.
+        previous = api.post(path, headers=legacy).raise_for_status().json()
+        assert previous["intent"]["reason"] == "客户申请原路退款，订单已完成支付"
+        assert (
+            api.post(path + "?sample_language=zh-CN", headers=legacy).json()["id"] == previous["id"]
+        )
+        assert api.post(path + "?sample_language=fr", headers=headers).status_code == 422
+        english = path + "?sample_language=en"
+        created = api.post(english, headers=headers)
+        assert created.status_code == 201
+        assert (
+            created.json()["intent"]["reason"]
+            == "The customer requested a refund to the original payment method."
+        )
+        assert api.post(path, headers=headers).status_code == 409
+        retry = api.post(english, headers=headers)
+        assert retry.status_code == 200
+        assert retry.json()["id"] == created.json()["id"] != previous["id"]
+
+
 def test_demo_session_origin_and_api_contract(database):
     with database.transaction(write=True) as session:
         provision(session, "demo", "Demo", demo_orders=True)
