@@ -4,7 +4,8 @@ COPY web/package*.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
-COPY sdk/typescript/src/runtime.ts sdk/typescript/src/simulation.ts /sdk/typescript/src/
+# Shared SDK contracts are type-only imports. Keep them in this build stage.
+COPY sdk/typescript/src/*.ts /sdk/typescript/src/
 RUN npm run build
 
 FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
