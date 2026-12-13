@@ -92,6 +92,10 @@ def verify() -> None:
             assert session.scalar(text("SELECT has_table_privilege('reservations','INSERT')")) is (
                 not is_api
             )
+            assert (
+                session.scalar(text("SELECT has_table_privilege('inventory','INSERT')")) is is_api
+            )
+            assert not session.scalar(text("SELECT has_table_privilege('inventory','DELETE')"))
             assert session.scalar(
                 text("SELECT has_column_privilege('inventory','available','UPDATE')")
             ) is (not is_api)

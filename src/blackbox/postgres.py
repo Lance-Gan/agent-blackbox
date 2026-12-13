@@ -98,7 +98,10 @@ def _grants(conn: psycopg.Connection[Any]) -> None:
     conn.execute(
         'GRANT SELECT, INSERT, UPDATE (revision, "grant") ON agent_profiles TO blackbox_app'
     )
-    conn.execute("GRANT SELECT ON inventory, reservations TO blackbox_app")
+    # Bootstrap may seed example orders and SKUs, but only a worker can change
+    # an existing balance or record the corresponding reservation.
+    conn.execute("GRANT SELECT, INSERT ON inventory TO blackbox_app")
+    conn.execute("GRANT SELECT ON reservations TO blackbox_app")
     conn.execute(
         "GRANT SELECT, INSERT, UPDATE (status, step, attempt, due_at, updated_at, finished_at, "
         "error, lease, lease_until, event_ids, pending, review, reviewer_credential) "
