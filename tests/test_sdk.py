@@ -199,3 +199,28 @@ def test_audit_pin_requires_a_positive_server_match(monkeypatch):
             client.verify_audit(event=point)
         assert err.value.code == "audit.event_unverified"
         assert client.verify_audit() == result
+
+
+def test_benchmark_accepts_full_graph_but_no_larger_batch_or_mismatched_consent(monkeypatch):
+    client = Blackbox(demo=True)
+    sent = []
+    monkeypatch.setattr(client, "_request", lambda *args: sent.append(args) or {})
+    cases = [
+        {
+            "source": "ses_1",
+            "expected": "catalog.lookup",
+            "event": {"sequence": i, "hash": f"{i:064x}"},
+        }
+        for i in range(1, 18)
+    ]
+    with pytest.raises(ValueError):
+        client.preview_benchmark({"cases": cases})
+    with pytest.raises(ValueError):
+        client.benchmark_release_pin("bench_1", min_cases=17)
+    spec = {"name": "sixteen", "mode": "remote", "cases": cases[:16]}
+    with pytest.raises(ValueError):
+        client.start_benchmark(spec, key="test", preview_hash="c" * 64)
+    assert not sent
+    client.preview_benchmark(spec)
+    client.benchmark_release_pin("bench_1", min_cases=16)
+    assert sent[0][2]["cases"] == cases[:16] and sent[1][2]["min_cases"] == 16

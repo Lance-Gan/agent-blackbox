@@ -1,6 +1,6 @@
 [project]
 name = "agent-blackbox"
-version = "0.3.1"
+version = "0.3.2"
 description = "Enterprise Agent Runtime — durable policy-gated tool execution and verification"
 requires-python = ">=3.12"
 dependencies = [

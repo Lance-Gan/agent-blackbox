@@ -133,6 +133,8 @@ def check(directory: Path, python: Path, node: Path) -> None:
             == js("console.log(JSON.stringify(await bb.sessionDecisions(process.env.BB_SESSION)))")
         )
         assert len(choices["points"]) == 4 and choices["remote"] is None
+        assert set(choices["scope"]["tools"]) == {p["original"] for p in choices["points"]}
+        assert choices["scope"]["observations"] == []
         spec = {
             "name": "Select the next tool",
             "mode": "local",

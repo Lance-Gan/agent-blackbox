@@ -12,6 +12,8 @@
 
 [通用模型发布检查](../../docs/runtime-release.md)使用 `await bb.runtimeReleases()`。管理员可用 `await bb.benchmarkReleasePin(id, { minCases: 4, maxAgeSeconds: 86400 })` 生成待审核的发布配置。导出配置不会修改部署。
 
+从 0.3.2 开始，单次固定输入对照允许 1–16 个不同的历史提议。`sessionDecisions` 的 `scope` 提供[工具覆盖提示](../../docs/model-benchmarks.md#提交前找出缺少的工具)，没有提议时为 `null`。先核对 `plan.model_requests`，管理员确认后才可能产生远程请求，最多 32 次。会话回归仍为 1–8 个场景。
+
 [固定输入模型对照](../../docs/model-benchmarks.md)支持 `sessionDecisions` 和 `previewBenchmark`。核对输入后使用 `await bb.startBenchmark(spec, {key: 'compare-1', previewHash: plan.preview_hash})`，再用 `waitBenchmark` 等待结果。远程预测还要求管理员明确设置 `allowRemote: true`。
 
 [会话回归评估](../../docs/session-experiments.md)使用 `startExperiment` 成对提交并通过 `waitExperiment` 获取最终判分。`RuntimeExperimentSpec` 和 `RuntimeExperimentReport` 包含场景、门槛和证据引用的完整类型。
@@ -24,7 +26,7 @@ npm ci
 npm pack
 ```
 
-在使用方项目执行 `npm install /path/to/agent-blackbox-sdk-0.3.1.tgz`。
+在使用方项目执行 `npm install /path/to/agent-blackbox-sdk-0.3.2.tgz`。
 
 ```ts
 import { Blackbox } from '@agent-blackbox/sdk'

@@ -55,6 +55,8 @@ Amounts are integer CNY cents. Reuse the same actor, body and idempotency key fo
 
 PostgreSQL stores the durable queue, leases, workflow checkpoints, review evidence, audit chain and webhook outbox. API transactions use tenant-scoped row policies in the managed Compose stack. Workers run under a distinct database role. External writes require a stable operation ID, conditional version checks, provider deduplication and independent receipt lookup. An unresolved dispatch enters manual reconciliation. The platform makes no cross-system exactly-once guarantee.
 
+A decision comparison accepts up to 16 historical proposals, enough to cover every tool in one maximum-size graph. Before contacting models, the editor identifies tools missing from the expected labels. Remote mode requires a reviewed preview and consent, with at most 32 model calls. Evaluation thresholds apply after predictions. The [full-graph check](tests/test_full_graph_review.py) uses isolated protocol fixtures.
+
 The default planner is a small offline bilingual classifier. Remote Responses-compatible models, HTTPS business adapters, MCP and signed webhooks are opt-in. The evaluation lab measures paired runs on captured snapshots without payment access. The built-in cases are regression examples. Run `uv run --locked python scripts/connector_drill.py` to reproduce a lost payment response on an isolated HTTPS merchant, over both REST and MCP.
 
 [Policy preview](docs/policy-preview.md) compares effective grants and reclassifies recent business inputs under both policies. It highlights new automatic refunds and missing evidence. Publication can check both the base revision and reviewed proposal hash.

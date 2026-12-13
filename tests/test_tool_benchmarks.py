@@ -535,3 +535,33 @@ def test_model_bridges_use_independent_prices_and_never_load_credentials_on_api(
         assert not benchmark_executor(
             database, cfg.model_copy(update={"model_key": None, "managed_api": True}), stack
         ).models
+
+
+@pytest.mark.parametrize("env", ["remote"], indirect=True)
+def test_decision_scope_exposes_graph_without_projecting_later_tool_results(env):
+    h = env
+    first = h.source["scope"]
+    assert set(first["tools"]) == {p["original"] for p in h.source["points"]}
+    assert first["observations"] == []
+    assert set(first) == {"tools", "observations", "fingerprint"}
+
+    def collect(key, **changes):
+        task = h.drain(h.submit(key=key, **changes))
+        return (
+            h.api.get("/v1/runtime/sessions/" + task.id + "/decisions", headers=h.auth)
+            .raise_for_status()
+            .json()
+        )
+
+    same = collect("same-graph", objective="Independent business input", max_steps=1)
+    assert len(same["points"]) == 1 and same["scope"] == first
+    assert same["points"][0]["observed"] == []
+    ordered = collect("extra-observation", observations=["inventory.check"])
+    assert ordered["scope"]["observations"] == ["inventory.check"]
+    assert ordered["scope"]["fingerprint"] != first["fingerprint"]
+    assert set(ordered["scope"]["tools"]) == set(first["tools"])
+    # The coverage hint is never a trusted input or sent to either planner.
+    plan = peek(h).raise_for_status().json()
+    assert "scope" not in plan and first["fingerprint"] not in json.dumps(plan)
+    assert peek(h, {**h.spec, "scope": first}).status_code == 422
+    assert not h.sent and h.receipts() == 0

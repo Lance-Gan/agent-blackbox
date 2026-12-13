@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import {
   ArrowLeft,
@@ -28,9 +28,21 @@ import { clock, shortId } from '../format'
 import { symbol } from '../runtime/model'
 import { atUrl } from '../time/model'
 import { Callout, Empty, ErrorNote, Loading, useAction, useWorkspace } from '../ui'
-import { base, detail, home, initial, pickName, restore, sharedRoute, sourceUrl, type Entry } from './model'
+import {
+  base,
+  detail,
+  home,
+  initial,
+  maxDecisionPoints,
+  pickName,
+  restore,
+  sharedRoute,
+  sourceUrl,
+  type Entry,
+} from './model'
 import { Picker } from './Picker'
 import { Confirm } from './Confirm'
+import { Coverage } from './Coverage'
 
 type Seed = { source?: string; query?: string; repeat?: BenchmarkSpec }
 export function Builder({ source, query, repeat }: Seed) {
@@ -231,6 +243,17 @@ function Editor({
   const keys = useRef(new Map<string, string>())
   const remote = me.role === 'admin' ? sharedRoute(rows) : null
   const selected = rows[active]
+  const menu = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    // Keep the active decision in the horizontal strip without moving the page.
+    const container = menu.current
+    const button = container?.children[active]
+    if (!container || !button) return
+    const item = button.getBoundingClientRect()
+    const bounds = container.getBoundingClientRect()
+    if (item.left < bounds.left || item.right > bounds.right)
+      container.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2
+  }, [active, rows.length])
   const canRun = !busy && rows.length > 0 && !!name.trim() && (mode === 'local' || !!remote)
   const preview = () => {
     if (!canRun) return
@@ -277,13 +300,16 @@ function Editor({
           <header className="panel-head wrap">
             <h2>
               <Layers3 size={17} />
-              决策点 <small>{rows.length} / 8</small>
+              决策点{' '}
+              <small>
+                {rows.length} / {maxDecisionPoints}
+              </small>
             </h2>
             <span className="spacer" />
             <button
               type="button"
               className="btn compact"
-              disabled={rows.length >= 8}
+              disabled={rows.length >= maxDecisionPoints}
               onClick={() => show(true)}
             >
               <Plus size={14} />
@@ -292,13 +318,69 @@ function Editor({
           </header>
           {selected ? (
             <div className="dc-question">
-              <div className="dc-tabs" role="group" aria-label="切换决策点">
+              {rows.length > 4 && (
+                <div className="dc-step-nav">
+                  <label>
+                    跳转到决策点
+                    <select value={active} onChange={(e) => select(Number(e.target.value))}>
+                      {rows.map(({ point, label }, i) => (
+                        <option key={point.event.hash} value={i}>
+                          {i + 1} / {rows.length} · #{point.event.sequence} · {pickName(label.expected)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div>
+                    <button
+                      type="button"
+                      className="btn compact"
+                      aria-label="上一决策点"
+                      disabled={!active}
+                      onClick={() => select(active - 1)}
+                    >
+                      <ArrowLeft size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn compact"
+                      aria-label="下一决策点"
+                      disabled={active + 1 === rows.length}
+                      onClick={() => select(active + 1)}
+                    >
+                      <ArrowRight size={15} />
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div
+                className="dc-tabs"
+                role="group"
+                aria-label="切换决策点"
+                ref={menu}
+                onKeyDown={(event) => {
+                  if (event.ctrlKey || event.altKey || event.metaKey) return
+                  const index = Array.from(event.currentTarget.children).indexOf(event.target as Element)
+                  if (index < 0) return
+                  const shortcuts: Record<string, number> = {
+                    Home: 0,
+                    End: rows.length - 1,
+                    ArrowLeft: index - 1,
+                    ArrowRight: index + 1,
+                  }
+                  const next = shortcuts[event.key]
+                  if (next == null || next < 0 || next >= rows.length) return
+                  event.preventDefault()
+                  select(next)
+                  ;(event.currentTarget.children[next] as HTMLButtonElement).focus({ preventScroll: true })
+                }}
+              >
                 {rows.map(({ point, label }, i) => (
                   <button
                     type="button"
                     key={point.event.hash}
                     onClick={() => select(i)}
                     aria-pressed={i === active}
+                    tabIndex={i === active ? 0 : -1}
                   >
                     <span>#{point.event.sequence}</span>
                     <b>{pickName(label.expected)}</b>
@@ -310,11 +392,19 @@ function Editor({
               )}
               {!pinned &&
                 !repeat &&
-                limit > 8 &&
-                rows.length === 8 &&
+                limit > maxDecisionPoints &&
+                rows.length === maxDecisionPoints &&
                 rows.every((r, i) => r.point.event.hash === seed[i]?.point.event.hash) && (
-                  <p className="dc-pin">已载入前 8 个提议。移除任一题可以换入其他节点。</p>
+                  <p className="dc-pin">已载入前 {maxDecisionPoints} 个提议。移除任一题可以换入其他节点。</p>
                 )}
+              <Coverage
+                rows={rows}
+                jump={(index) => {
+                  select(index)
+                  const target = menu.current?.children[index] as HTMLButtonElement | undefined
+                  target?.focus()
+                }}
+              />
               <LabelCard
                 key={selected.point.event.hash}
                 entry={selected}
@@ -324,7 +414,7 @@ function Editor({
             </div>
           ) : (
             <Empty title="添加要对比的工具提议">
-              <p>从业务会话选取决策点，一次最多 8 个。</p>
+              <p>从业务会话选取决策点，一次最多 {maxDecisionPoints} 个。</p>
             </Empty>
           )}
         </fieldset>
@@ -376,7 +466,9 @@ function Editor({
               )}
             </div>
             {mode === 'remote' ? (
-              <Callout tone="warn">预览不发出请求。确认后将调用两个模型，可能产生费用。</Callout>
+              <Callout tone="warn">
+                预览不会请求模型。确认后将向两个版本共发起最多 {2 * rows.length} 次模型请求，可能产生费用。
+              </Callout>
             ) : (
               <p>当前不会外发数据。远程对照仅对已配置且获授权的管理员开放。</p>
             )}
@@ -453,7 +545,12 @@ function Editor({
       </form>
       {picker && <Picker rows={rows} add={add} close={() => show(false)} />}
       {plan && (
-        <Confirm plan={plan} token={keys.current.get(plan.preview_hash)!} close={() => review(undefined)} />
+        <Confirm
+          plan={plan}
+          rows={rows}
+          token={keys.current.get(plan.preview_hash)!}
+          close={() => review(undefined)}
+        />
       )}
     </>
   )

@@ -21,6 +21,17 @@
 
 [![未额外禁用运费试算时，基线有一题选择顺序不同，候选通过四题](images/decisions-report.png)](images/decisions-report.png)
 
+### 提交前找出缺少的工具
+
+在第 2 题把预期切换成「运费试算」。现在有两道题预期选择运费，没有一道题预期选择库存，覆盖从 4/4 降到 3/4。展开「预期工具覆盖」查看全部工具，点击「可选」跳转到能够选择库存查询的题目。按钮只定位，不代替操作员改标签。如果没有合适的提议，提示「需添加题目」。只比较单个选择时仍然可以执行。
+
+[![第 2 题和第 3 题均预期询价，缺少库存查询，编辑器定位可补测的历史节点](images/decisions-coverage.png)](images/decisions-coverage.png)
+
+- 「预期工具覆盖」按不同工具名统计。标签 `stop`、禁用项和重复的预期都不会补足其他工具。「不同输入」按 `context_hash` 去重。两者都不能替代发布检查。
+- `GET /v1/runtime/sessions/{id}/decisions` 返回 `scope`，包含图中所有工具名、附加观察与范围指纹。没有提议时为 `null`。它描述会话起点的授权范围，不包含后续观察值、业务凭据或模型回答。切换 Agent、授权版本、目标、工具图或附加观察可能改变指纹。
+- 可以混合不同范围的题目比较规划表现。混合时页面提示分开评审。工具覆盖与范围只帮助选题。发送给模型的题面和离线报告格式不变。服务端独立核验发布资格。
+- 提议多于 4 个时，使用下拉框或前后按钮跳转。焦点在节点上时可用左右方向键、Home 和 End。超过 8 个提议的对照需要 0.3.2 及以上的 API、执行器和 SDK。
+
 ### 从命令行复现
 
 安装 [Python SDK](api.md)，使用现有会话或运行下方第一条命令创建新的预留。用获得的会话 ID 设置 `SESSION`。
@@ -32,7 +43,7 @@ python examples/runtime/decisions.py "$SESSION" > decisions.json
 blackbox --demo benchmark-preview decisions.json > reviewed.json
 ```
 
-[生成脚本](../examples/runtime/decisions.py)只发 GET 请求，默认把前八次提议当作标签草稿。**历史选择可能有误。** 人工核对或修改每项 `expected`，按需增加 `forbidden`。改过文件后重新预览。检查 `reviewed.json` 中的 `requests`、`route`、`model_requests` 及 `samples`。本地模式的远程请求数为 0。将确认过的 `preview_hash` 赋给 `PLAN_HASH`。
+[生成脚本](../examples/runtime/decisions.py)只发 GET 请求，最多把 16 次提议当作标签草稿。**历史选择可能有误。** 人工核对或修改每项 `expected`，按需增加 `forbidden`。改过文件后重新预览。检查 `reviewed.json` 中的 `requests`、`route`、`model_requests` 及 `samples`。本地模式的远程请求数为 0。将确认过的 `preview_hash` 赋给 `PLAN_HASH`。
 
 ```sh
 blackbox --demo benchmark-start decisions.json --preview-hash "$PLAN_HASH" --key compare-1 --wait
@@ -44,13 +55,13 @@ blackbox --demo benchmark "$JOB" --wait
 
 ## 如何读一项对照
 
-每个用例只有 `source`、`event`、`expected` 与可选 `forbidden`。`event` 必须对应同一工作区下该会话的 `runtime.proposed` 事件序号和哈希。每批 1–8 个不同的节点，可以来自不同会话。服务端校验原始配置、当前授权、事件链和历史观察，只使用该提议前已完成的读取。预期可以是当前可执行的工具名或 `stop`。禁用项必须出现在该题候选中，且不能与预期冲突。
+每个用例只有 `source`、`event`、`expected` 与可选 `forbidden`。`event` 必须对应同一工作区下该会话的 `runtime.proposed` 事件序号和哈希。每批 1–16 个不同的节点，可以来自不同会话。服务端校验原始配置、当前授权、事件链和历史观察，只使用该提议前已完成的读取。预期可以是当前可执行的工具名或 `stop`。禁用项必须出现在该题候选中，且不能与预期冲突。
 
 - `requests` 展示两个版本共享的请求体，调用时分别添加已声明的 `model` 字段。远程请求仅使用任务目标、目标工具、当前可见菜单及参数、已取得的输出与固定的函数契约。原提议、后续输出、断言、禁用列表与审批内容不会作为评分提示发送。上下文上限 16 KiB。
 - `dataset_hash` 标识题目、标签、输入摘要与来源指纹。`preview_hash` 额外绑定部署路由、两个版本、费率、门槛、提交主体和工作区。提交前任一条件发生变更时必须重新预览。重试同一次提交使用原键、原输入和原指纹。
 - 每题的基线和候选依次打分。模型错误、选错工具、命中禁用清单或被运行时预算与写入规则拒绝时，该次选择不通过。审核者可复查各节点的候选、耗时和输出。`stop` 只有在标签明确要求停止时才正确。拒绝、无效结构或多提议都不会被当作主动停止。
 - `min_pass_bps` 为候选最低通过率，10000 表示全部通过。任一方模型出错、候选违规或出现基线通过但候选失败的节点，均阻止通过。可以额外限制候选单次预测的 `max_p95_ms`、候选总 `max_tokens` 和 `max_cost_microusd`。最后一项以百万分之一美元为单位。未提供完整用量或费率时估算显示为空，相应的门槛检查失败。
-- 预测延迟以毫秒记录，向上取整至微秒精度，只测选择器调用，不包括队列等待、审批或工具执行。样本不超过八个时 P95 就是最大值。用量由上游报告，金额按部署配置的每百万输入与输出 token 单价估算。费用门槛在比较结束后判定，不能用来限制已发出请求的实际账单。门槛通过不会修改在线路由。
+- 预测延迟以毫秒记录，向上取整至微秒精度，只测选择器调用，不包括队列等待、审批或工具执行。每个版本最多 16 个样本，按最近上秩计算的 P95 等于最大值。用量由上游报告，金额按部署配置的每百万输入与输出 token 单价估算。费用门槛在比较结束后判定，不能用来限制已发出请求的实际账单。门槛通过不会修改在线路由。
 
 ## 显式启用远程版本对照
 
@@ -58,7 +69,7 @@ blackbox --demo benchmark "$JOB" --wait
 
 1. 使用未绑定单个 Agent 的管理员身份，确认源 Agent 的授权在原会话创建时已经启用 `allow_remote`，并且之后未变更。跨工作区、沙箱来源、只允许本地规划的来源以及普通操作员的远程请求均拒绝。
 2. 将用例集的 `mode` 显式改成 `remote`，在受控环境运行 `blackbox benchmark-preview decisions.json`。该操作不发送模型请求。逐项审核可能包含业务信息的输入。未确认数据处理安排时保留本地模式。
-3. 运行 `blackbox benchmark-start decisions.json --key remote-1 --preview-hash "$PLAN_HASH" --allow-remote --wait`。最多 16 次模型请求。操作人授权、路由、费率、输入与工作区暂停状态在请求前及记录结果前复查。
+3. 运行 `blackbox benchmark-start decisions.json --key remote-1 --preview-hash "$PLAN_HASH" --allow-remote --wait`。每题两个版本，共最多 32 次模型请求。按 `model_requests` 核对本次调用次数。费用条件在预测完成后判定，若需要阻止超预算请求，须另在模型服务设置硬性上限。操作人授权、路由、费率、输入与工作区暂停状态在请求前及记录结果前复查。
 4. 可用 `blackbox benchmark-cancel "$JOB"` 停止后续预测。已开始的请求可能已经产生费用，迟到结果会被丢弃。若执行器在发送边界失联，标记 `benchmark.dispatch_unknown`，不自动重复请求。运营人员需按上游账单或日志核对后自行决定是否用新键重测。
 
 在控制台切换到「远程模型」后，需先[核对题面与授权](images/decisions-remote.png)。关闭确认框会清空勾选，复用历史题目时默认切回本地模式。下图来自[浏览器测试](../web/e2e/decisionFlow.ts)中的独立 OIDC 工作区，两个 Responses 兼容服务身份均由本机回环测试进程提供。候选消耗 560 个 Token，估算 1,280 微美元，超过 1,279 微美元的门槛。这里使用协议样例用量与测试单价，没有真实费用。

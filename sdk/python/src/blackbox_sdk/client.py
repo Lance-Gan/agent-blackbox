@@ -12,6 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+MAX_DECISION_POINTS = 16
 Data = dict[str, Any]
 Tool = Literal["payments.refund", "orders.lookup", "records.delete", "data.export"]
 Fault = Literal[
@@ -64,10 +65,10 @@ def _benchmark_spec(spec: Data) -> Data:
     cases = spec.get("cases")
     if (
         not isinstance(cases, list)
-        or not 1 <= len(cases) <= 8
+        or not 1 <= len(cases) <= MAX_DECISION_POINTS
         or not all(isinstance(case, dict) for case in cases)
     ):
-        raise ValueError("Provide between one and eight decision points")
+        raise ValueError("Provide between one and sixteen decision points")
     return {
         **spec,
         "cases": [{**_scenario(case), "source": _id(case.get("source", ""))} for case in cases],
@@ -601,7 +602,7 @@ class Blackbox:
             type(max_age_seconds) is not int
             or not 60 <= max_age_seconds <= 7776000
             or type(min_cases) is not int
-            or not 1 <= min_cases <= 8
+            or not 1 <= min_cases <= MAX_DECISION_POINTS
         ):
             raise ValueError("Invalid release age or decision count")
         return cast(

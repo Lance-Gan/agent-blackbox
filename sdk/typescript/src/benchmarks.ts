@@ -38,7 +38,14 @@ export type ModelRoute = {
   fingerprint: string;
   rates: Record<"baseline" | "candidate", [number, number]> | null;
 };
+export type DecisionScope = {
+  fingerprint: string;
+  tools: string[];
+  observations: string[];
+};
 export type DecisionSource = {
+  /** Label coverage hint only. Older servers omit it. */
+  scope?: DecisionScope | null;
   id: string;
   local: ModelRoute;
   remote: ModelRoute | null;

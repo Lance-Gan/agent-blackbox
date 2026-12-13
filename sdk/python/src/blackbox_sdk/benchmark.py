@@ -18,7 +18,7 @@ from pathlib import Path
 from ._proof import _digest, _equal, _point, _require
 from .attestation import verify_signed_export
 from .audit import MAX_RECORD, AuditIntegrityError, _canonical, _parse, verify_export
-from .client import Data
+from .client import MAX_DECISION_POINTS, Data
 
 _SIDES = ("baseline", "candidate")
 _PREFIX = "runtime.benchmark_"
@@ -284,7 +284,7 @@ class _Evidence:
         _require(dataset is None or dataset == plan["dataset_hash"], "unexpected_dataset")
         n = len(spec["cases"])
         _require(
-            1 <= n <= 8
+            1 <= n <= MAX_DECISION_POINTS
             and n == len(plan["samples"]) == len(plan["requests"])
             and len(data["predictions"]) == 2 * n,
             "invalid_benchmark",

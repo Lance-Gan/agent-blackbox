@@ -29,6 +29,8 @@ SessionStatus = Literal[
     "cancelled",
 ]
 Step = Literal["plan", "invoke", "approval", "apply", "verify", "done"]
+# A reviewed model report must be able to cover every step in one allowed graph.
+MAX_GRAPH_STEPS = 16
 MAX_NUMBER = 2**53 - 1
 RESERVED = {
     "constructor",
@@ -187,7 +189,7 @@ class Grant(Contract):
     action_pins: dict[ToolName, Hash] = Field(
         default_factory=dict, max_length=16, exclude_if=lambda pins: not pins
     )
-    max_steps: int = Field(default=8, ge=1, le=16, strict=True)
+    max_steps: int = Field(default=8, ge=1, le=MAX_GRAPH_STEPS, strict=True)
     max_units: int = Field(default=30, ge=1, le=1000, strict=True)
     timeout_seconds: int = Field(default=1800, ge=10, le=86400, strict=True)
     max_reservation: int = Field(default=0, ge=0, le=10000, strict=True)
@@ -237,7 +239,7 @@ class RuntimeReleasePolicy(Contract):
     """Deployment constraints on an independently reviewed candidate report."""
 
     max_age_seconds: int = Field(default=604800, ge=60, le=7776000, strict=True)
-    min_cases: int = Field(default=1, ge=1, le=8, strict=True)
+    min_cases: int = Field(default=1, ge=1, le=MAX_GRAPH_STEPS, strict=True)
 
 
 class RuntimeReleasePin(RuntimeReleasePolicy):
@@ -269,7 +271,7 @@ class SessionRequest(Contract):
     observations: list[ToolName] = Field(default_factory=list, max_length=8)
     inputs: Values
     model: Controller = "local-v2"
-    max_steps: int | None = Field(default=None, ge=1, le=16, strict=True)
+    max_steps: int | None = Field(default=None, ge=1, le=MAX_GRAPH_STEPS, strict=True)
     max_units: int | None = Field(default=None, ge=1, le=1000, strict=True)
     timeout_seconds: int | None = Field(default=None, ge=10, le=86400, strict=True)
 

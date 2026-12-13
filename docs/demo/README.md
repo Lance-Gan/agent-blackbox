@@ -1,6 +1,6 @@
 # 复核一次 ¥5,000 的退款
 
-**[播放 47 秒实录](blackbox.mp4)** · [中文字幕](blackbox.zh-CN.srt) · [完整事件归档](events.ndjson) · [订单和账本快照](ledger.json)
+**[播放 47 秒实录](blackbox.mp4)** · [中文字幕](blackbox.zh-CN.srt) · [离线验收页](runtime/README.md#离线验收页) · [完整事件归档](events.ndjson) · [订单和账本快照](ledger.json)
 
 本次录制使用[提交 810e6ca](https://github.com/Lance-Gan/agent-blackbox/commit/810e6ca2b10f7a563c45dd7d5557a7abe328e12c) 构建的 Linux ARM64 离线包，在隔离的 Docker Compose 环境中禁用构建和拉取。订单 `ORD-7FE36ED5` 是自动生成的演示数据。所有退款只写入测试账本。
 

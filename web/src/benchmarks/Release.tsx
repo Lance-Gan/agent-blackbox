@@ -9,7 +9,7 @@ import { request, useApi } from '../api'
 import { clock } from '../format'
 import { explainRuntime, title } from '../runtime/model'
 import { Callout, ErrorNote, Fields, Json, Loading, Modal, exportJson, useAction, useWorkspace } from '../ui'
-import { base, reportUrl } from './model'
+import { base, maxDecisionPoints, reportUrl } from './model'
 import './release.css'
 
 const statuses = {
@@ -97,7 +97,7 @@ function Proposal({ row, close }: { row: BenchmarkReport; close: () => void }) {
   const count = new Set(row.preview.samples.map((p) => p.context_hash)).size
   const [min, threshold] = useState(String(count))
   const [days, period] = useState('7')
-  const valid = /^[1-8]$/.test(min)
+  const valid = /^[1-9][0-9]?$/.test(min) && Number(min) <= maxDecisionPoints
   const items = [...new Set(row.preview.samples.map((p) => p.agent + ' · ' + title(p.target)))]
   const prices = row.preview.route.rates?.candidate
   const generate = () =>
@@ -176,7 +176,7 @@ function Proposal({ row, close }: { row: BenchmarkReport; close: () => void }) {
                 <input
                   type="number"
                   min={1}
-                  max={8}
+                  max={maxDecisionPoints}
                   value={min}
                   disabled={busy}
                   onChange={(e) => threshold(e.target.value)}

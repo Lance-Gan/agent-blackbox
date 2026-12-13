@@ -147,7 +147,7 @@ SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候�
 
 选择器调用 [Responses 函数工具](https://developers.openai.com/api/docs/guides/function-calling/)，使用严格结构、单个 `select_tool` 提议和 `store: false`。输入包含任务目标、本轮候选参数与已经完成的工具输出，最多 16 KiB。任何对外传送前都需确认该工作区的数据处理安排。平台仅做有限的常见敏感文本过滤。
 
-需要确认模型在哪一步选错工具时，从已提交的提议创建[固定输入模型对照](model-benchmarks.md)。默认比较本地策略。两个远程版本需要额外配置、显式预览和管理员确认，预测结果不会送到业务网关。
+需要确认模型在哪一步选错工具时，从已提交的提议创建[固定输入模型对照](model-benchmarks.md)。[预期工具覆盖](model-benchmarks.md#提交前找出缺少的工具)提示缺少哪些工具，单次对照支持 16 个节点。默认比较本地策略。两个远程版本需要额外配置、显式预览和管理员确认，预测结果不会送到业务网关。
 
 ## 恢复和计量
 

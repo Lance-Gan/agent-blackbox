@@ -5,7 +5,7 @@ import { useApi } from '../api'
 import { clock, shortId } from '../format'
 import { SelectSession } from '../experiments/Source'
 import { Callout, ErrorNote, Loading, Modal } from '../ui'
-import { draft, pickName, sourceUrl, type Entry } from './model'
+import { draft, maxDecisionPoints, pickName, sourceUrl, type Entry } from './model'
 
 function Nodes({ data, rows, add }: { data: DecisionSource; rows: Entry[]; add: (items: Entry[]) => void }) {
   const ids = rows.map((r) => r.point.event.sequence)
@@ -13,7 +13,7 @@ function Nodes({ data, rows, add }: { data: DecisionSource; rows: Entry[]; add: 
     data.points
       .map((p) => p.event.sequence)
       .filter((seq) => !ids.includes(seq))
-      .slice(0, 8 - ids.length),
+      .slice(0, maxDecisionPoints - ids.length),
   )
   if (!data.points.length) return <Callout>这次会话还没有可用的工具提议。</Callout>
   return (
@@ -24,7 +24,7 @@ function Nodes({ data, rows, add }: { data: DecisionSource; rows: Entry[]; add: 
           {shortId(data.id)} · {data.points[0].agent}
         </span>
         <b>
-          已选 {selected.length} / {8 - rows.length}
+          已选 {selected.length} / {maxDecisionPoints - rows.length}
         </b>
       </div>
       <p>提议发生前的输入将作为题面。原选择只用来填写初始标签。</p>
@@ -38,7 +38,7 @@ function Nodes({ data, rows, add }: { data: DecisionSource; rows: Entry[]; add: 
               key={id}
               type="button"
               aria-pressed={active}
-              disabled={included || (!active && selected.length >= 8 - rows.length)}
+              disabled={included || (!active && selected.length >= maxDecisionPoints - rows.length)}
               onClick={() => pick(active ? selected.filter((v) => v !== id) : [...selected, id])}
             >
               <span className="dc-mark">{(active || included) && <Check size={14} />}</span>

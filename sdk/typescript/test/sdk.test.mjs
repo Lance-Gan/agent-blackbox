@@ -299,3 +299,25 @@ test('reviewing a model release is separate from activation and sends no API sec
   assert.throws(() => client.benchmarkReleasePin('../unsafe'))
   assert.equal((await client.benchmarkReleasePin('bench_1', {maxAgeSeconds: 7200, minCases: 2})).benchmark_id, 'bench_1')
 })
+
+test('one decision per authorized graph node, without widening paired scenarios or inferring consent', async () => {
+  const sent = []
+  const client = new Blackbox({baseUrl, demo: true, fetch: async (_url, options) => {
+    sent.push(JSON.parse(options.body))
+    return Response.json({})
+  }})
+  const cases = Array.from({length:17}, (_, i) => ({
+    source: 'ses_1', expected: 'catalog.lookup',
+    event: {sequence:i+1, hash:(i+1).toString(16).padStart(64, '0')},
+  }))
+  const spec = {name:'sixteen', mode:'remote', cases:cases.slice(0,16)}
+  assert.throws(() => client.previewBenchmark({cases}))
+  assert.throws(() => client.benchmarkReleasePin('bench_1', {minCases:17}))
+  assert.throws(() => client.startBenchmark(spec, {key:'test', previewHash:'a'.repeat(64)}))
+  assert.throws(() => client.startExperiment(spec, {key:'test'}), /eight historical scenarios/)
+  assert.equal(sent.length, 0)
+  await client.previewBenchmark(spec)
+  await client.benchmarkReleasePin('bench_1', {minCases:16})
+  assert.deepEqual(sent[0].cases, spec.cases)
+  assert.equal(sent[1].min_cases, 16)
+})

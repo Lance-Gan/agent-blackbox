@@ -3,14 +3,17 @@ import { ArrowLeft, CheckCircle2, FileDown, Fingerprint, LockKeyhole, Play, Scan
 import type { BenchmarkPreview, BenchmarkReport } from '../../../sdk/typescript/src/benchmarks'
 import { request, refresh } from '../api'
 import { Callout, CopyButton, ErrorNote, exportJson, Json, Modal, useAction, useWorkspace } from '../ui'
-import { base, pickName, reportUrl } from './model'
+import { base, pickName, reportUrl, type Entry } from './model'
+import { Coverage } from './Coverage'
 
 export function Confirm({
   plan,
+  rows,
   close,
   token,
 }: {
   plan: BenchmarkPreview
+  rows: Entry[]
   close: () => void
   token: string
 }) {
@@ -59,6 +62,7 @@ export function Confirm({
             <b>本地执行</b> · 0 次外部请求。仅比较工具选择，不创建审批，不调用业务工具。
           </Callout>
         )}
+        <Coverage rows={rows} />
         <div className="dc-confirm-nav">
           <label>
             核对节点

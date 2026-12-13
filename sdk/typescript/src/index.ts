@@ -371,9 +371,11 @@ function scenarioBody(scenario: OrderScenario | SessionScenario) {
   return {...scenario, event: observation(scenario.event).snapshot_event}
 }
 
+const MAX_DECISION_POINTS = 16
+
 function benchmarkBody(spec: BenchmarkSpec) {
-  if (!Array.isArray(spec.cases) || spec.cases.length < 1 || spec.cases.length > 8)
-    throw new TypeError('Provide between one and eight decision points')
+  if (!Array.isArray(spec.cases) || spec.cases.length < 1 || spec.cases.length > MAX_DECISION_POINTS)
+    throw new TypeError('Provide between one and sixteen decision points')
   const cases = spec.cases.map(c => {
     if (!c.event) throw new TypeError('Select a verified tool decision')
     return { ...c, event: observation(c.event).snapshot_event, source: resource(c.source) }
@@ -711,7 +713,7 @@ export class Blackbox {
     maxAgeSeconds?: number; minCases?: number
   } = {}) {
     if (!Number.isInteger(maxAgeSeconds) || maxAgeSeconds < 60 || maxAgeSeconds > 7776000 ||
-        !Number.isInteger(minCases) || minCases < 1 || minCases > 8)
+        !Number.isInteger(minCases) || minCases < 1 || minCases > MAX_DECISION_POINTS)
       throw new TypeError('Invalid release age or decision count')
     return this.#request<RuntimeReleasePin>('/runtime/benchmarks/' + resource(id) + '/release-pin', 'POST', {
       max_age_seconds: maxAgeSeconds, min_cases: minCases,

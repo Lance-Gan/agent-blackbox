@@ -161,6 +161,52 @@
   padding: 20px 22px;
   min-width: 0;
 }
+.dc-step-nav,
+.dc-step-nav label,
+.dc-step-nav div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dc-step-nav {
+  justify-content: space-between;
+  padding: 12px 20px 0;
+  background: #fafbfe;
+}
+.dc-step-nav label {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.dc-step-nav select {
+  max-width: 285px;
+  min-width: 0;
+  font-size: 13px;
+  flex: 1;
+}
+.dc-step-nav div {
+  flex-shrink: 0;
+  gap: 4px;
+}
+.dc-step-nav button {
+  padding: 8px;
+}
+@media (max-width: 540px) {
+  .dc-step-nav {
+    align-items: flex-end;
+    padding: 12px 12px 0;
+  }
+  .dc-step-nav label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .dc-step-nav select {
+    width: 100%;
+  }
+}
 .dc-tabs {
   overflow: auto;
   gap: 7px;
@@ -187,6 +233,7 @@
   color: var(--muted);
 }
 .dc-tabs button b {
+  min-width: 0;
   font-size: 13px;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -1030,5 +1077,117 @@
   }
   .dc-report > header > div:nth-child(2) {
     min-width: 0;
+  }
+}
+
+.dc-coverage {
+  font-size: 13px;
+  color: var(--text);
+  background: #f5f8fc;
+  border: 1px solid var(--hair);
+  border-radius: 9px;
+  min-width: 0;
+}
+.dc-question .dc-coverage {
+  margin: 16px 20px 0;
+}
+.dc-coverage.caution {
+  background: #fff8ed;
+  border-color: #f6d6a6;
+}
+.dc-cov-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  flex-wrap: wrap;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.dc-coverage summary {
+  cursor: pointer;
+}
+.dc-coverage summary::-webkit-details-marker {
+  display: none;
+}
+.dc-cov-summary > span {
+  color: var(--muted);
+}
+.dc-cov-summary > b {
+  font-weight: 590;
+}
+.dc-cov-summary > .dc-chevron {
+  margin-left: auto;
+}
+.dc-coverage[open] .dc-chevron {
+  transform: rotate(180deg);
+}
+.dc-coverage .lucide-list-checks {
+  color: var(--primary-hover);
+}
+.dc-coverage .lucide-circle-check {
+  color: #167059;
+}
+.dc-coverage.caution .lucide-list-checks,
+.dc-coverage .lucide-triangle-alert,
+.dc-coverage.caution .dc-cov-summary > span {
+  color: #874a06;
+}
+.dc-coverage p {
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 0 12px 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dc-cov-body ul {
+  list-style: none;
+  margin: 0 12px 10px;
+  padding: 0;
+  max-height: 230px;
+  overflow: auto;
+}
+.dc-cov-body li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-top: 1px solid var(--hair);
+}
+.dc-cov-body li > div {
+  display: grid;
+  margin-right: auto;
+  min-width: 0;
+  gap: 3px;
+}
+.dc-cov-body li b {
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.dc-cov-body li small,
+.dc-cov-body li > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.dc-cov-body li > span,
+.dc-cov-body li > button,
+.dc-cov-body li > svg {
+  flex-shrink: 0;
+}
+@media (max-width: 540px) {
+  .dc-question .dc-coverage {
+    margin: 12px 12px 0;
+  }
+  .dc-cov-summary {
+    display: grid;
+    grid-template-columns: 16px 1fr 16px;
+    row-gap: 5px;
+  }
+  .dc-cov-summary span {
+    grid-column: 2;
+  }
+  .dc-cov-summary > .dc-chevron {
+    grid-area: 1/3;
   }
 }

@@ -4,6 +4,7 @@ import type {
   DecisionCase,
   DecisionPoint,
   DecisionSource,
+  DecisionScope,
   Prediction,
   ModelRoute,
 } from '../../../sdk/typescript/src/benchmarks'
@@ -11,22 +12,29 @@ import { readPin, matchesPin } from '../eventPin'
 import { title } from '../runtime/model'
 import { labError } from '../time/model'
 
+export const maxDecisionPoints = 16
 export const home = '#lab/decisions'
 export const base = '/v1/runtime/benchmarks'
 export const reportUrl = (id: string) => home + '/report/' + id
 export const sourceUrl = (id: string) => '/v1/runtime/sessions/' + id + '/decisions'
 export const pickName = (name: string | null | undefined) =>
   name === 'stop' ? '主动停止' : name ? title(name) : '未选择'
-export type Entry = { point: DecisionPoint; label: DecisionCase; remote: ModelRoute | null }
+export type Entry = {
+  point: DecisionPoint
+  label: DecisionCase
+  remote: ModelRoute | null
+  scope: DecisionScope | null
+}
 export function draft(source: DecisionSource, point: DecisionPoint, label?: DecisionCase): Entry {
   return {
     point,
+    scope: source.scope ?? null,
     remote: source.remote,
     label: label ?? { source: source.id, event: point.event, expected: point.original, forbidden: [] },
   }
 }
 export function initial(source: DecisionSource, query: string) {
-  if (!query) return source.points.slice(0, 8).map((p) => draft(source, p))
+  if (!query) return source.points.slice(0, maxDecisionPoints).map((p) => draft(source, p))
   const pin = readPin(query)
   if (!pin) return null
   const p = source.points.find((p) => matchesPin(p.event, pin))

@@ -16,7 +16,15 @@ from ..schema import AgentSession, Event
 from .adapters import selection_payload
 from .catalog import bind, candidates, profiles, remote_model, same_object
 from .commands import session_for
-from .contracts import Binding, Candidate, Completed, Pending, SessionRequest, ToolName
+from .contracts import (
+    MAX_GRAPH_STEPS,
+    Binding,
+    Candidate,
+    Completed,
+    Pending,
+    SessionRequest,
+    ToolName,
+)
 from .state import authorize_proposal, integrity
 
 Mode = Literal["local", "remote"]
@@ -30,7 +38,7 @@ class DecisionCase(Contract):
     source: Slug
     event: SnapshotEvent
     expected: ExpectedChoice
-    forbidden: list[ToolName] = Field(default_factory=list, max_length=16)
+    forbidden: list[ToolName] = Field(default_factory=list, max_length=MAX_GRAPH_STEPS)
 
     @model_validator(mode="after")
     def distinct(self) -> Self:
@@ -42,7 +50,7 @@ class DecisionCase(Contract):
 class BenchmarkSpec(Contract):
     name: Label
     mode: Mode = "local"
-    cases: list[DecisionCase] = Field(min_length=1, max_length=8)
+    cases: list[DecisionCase] = Field(min_length=1, max_length=MAX_GRAPH_STEPS)
     min_pass_bps: int = Field(default=10000, ge=1, le=10000, strict=True)
     max_p95_ms: int | None = Field(default=None, ge=1, le=600000, strict=True)
     max_tokens: int | None = Field(default=None, ge=1, le=10000000, strict=True)
@@ -99,11 +107,20 @@ class DecisionPoint(Contract):
     context_hash: Hash
 
 
+class DecisionScope(Contract):
+    """The authorized graph at session start, independent of its later observations."""
+
+    fingerprint: Hash
+    tools: list[ToolName]
+    observations: list[ToolName]
+
+
 class DecisionSource(Contract):
     id: Slug
     local: ModelRoute
     remote: ModelRoute | None
     points: list[DecisionPoint]
+    scope: DecisionScope | None
 
 
 class BenchmarkPreview(Contract):
@@ -316,8 +333,30 @@ def decisions(session: Session, settings: Settings, actor: Actor, source: str) -
         and remote_model(settings, actor.tenant)
     ):
         remote = route(settings, actor.tenant, "remote")
+    # This is a planning hint for the label editor only. Do not put this
+    # metadata in a prediction request, a persisted preview or a release proof.
+    scope = None
+    if selected:
+        request, binding = selected[0].request, selected[0].binding
+        scope = DecisionScope(
+            tools=[tool.name for tool in binding.tools],
+            observations=request.observations,
+            fingerprint=digest(
+                [
+                    "decision-graph-v1",
+                    actor.tenant,
+                    request.agent,
+                    request.target,
+                    request.observations,
+                    binding.algorithm,
+                    binding.profile.model_dump(),
+                    [tool.model_dump() for tool in binding.tools],
+                ]
+            ),
+        )
     return DecisionSource(
         id=source,
+        scope=scope,
         local=route(settings, actor.tenant, "local"),
         remote=remote,
         points=[p.point for p in selected],

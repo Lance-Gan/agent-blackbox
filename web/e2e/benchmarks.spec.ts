@@ -59,6 +59,16 @@ test('compare every menu, inspect a difference and relabel one turn to prove reg
   await expect(page.getByLabel('预期 库存查询')).toBeChecked()
   await expect(page.locator('.dc-evidence')).toContainText('商品目录')
   await expect(page.getByLabel('远程模型', { exact: true })).toHaveCount(0)
+  const graph = page.locator('.dc-question .dc-coverage')
+  await expect(graph).toContainText('预期工具覆盖 4 / 4')
+  await page.getByLabel('预期 运费试算').check()
+  await expect(graph).toContainText('缺少 库存查询')
+  await graph.locator('summary').click()
+  await graph.getByRole('button', { name: '可选 #' + source.points[1].event.sequence }).click()
+  await expect(page.locator('.dc-tabs button').nth(1)).toBeFocused()
+  await page.getByLabel('预期 库存查询').check()
+  await expect(graph).toContainText('预期工具覆盖 4 / 4')
+  await graph.locator('summary').click()
   await page.getByLabel('禁用 运费试算').check()
   await page.getByLabel('对照名称').fill('逐项验收')
   await scan(page, 'model-editor')
@@ -162,6 +172,11 @@ test('pinned proposal only, malformed pins fail closed and the source chooser ex
   await expect(page.locator('.dc-tabs button')).toHaveCount(1)
   await expect(page.locator('.dc-tabs button')).toContainText('#' + source.points[1].event.sequence)
   await expect(page.locator('.dc-label')).not.toContainText('库存版本')
+  await expect(page.locator('.dc-question .dc-coverage')).toContainText('预期工具覆盖 1 / 4')
+  await page.locator('.dc-coverage summary').click()
+  await expect(page.locator('.dc-coverage')).toContainText('需添加题目')
+  await scan(page, 'decision-coverage-gaps')
+  await fit(page)
   await btn(page, '添加节点').click()
   await page.getByLabel('筛选评估来源').fill(source.id)
   await expect(page.locator('.ev-source')).toHaveCount(1)
@@ -184,4 +199,78 @@ test('pinned proposal only, malformed pins fail closed and the source chooser ex
     hint + '&extra=3',
   ])
     expect(initial(source, query)).toBeNull()
+})
+
+test('sixteen real decisions fit one review, including keyboard and narrow-screen navigation', async ({
+  page,
+}) => {
+  test.setTimeout(115000)
+  const sources: DecisionSource[] = []
+  for (let n = 1; n <= 4; n++) {
+    await page.goto('/#agents')
+    await btn(page, '运行 fulfillment').click()
+    await page.getByLabel('申请件数').fill(String(n))
+    await btn(page, '开始执行').click()
+    await expect(btn(page, '审核库存预留')).toBeVisible()
+    const id = page.url().split('/').at(-1)!
+    const source: DecisionSource = await (
+      await page.request.get('/v1/runtime/sessions/' + id + '/decisions')
+    ).json()
+    expect(source.points).toHaveLength(4)
+    sources.push(source)
+  }
+  await link(page, '模型对照').click()
+  await expect(page.locator('.dc-tabs button')).toHaveCount(4)
+  for (const source of sources.slice(0, 3)) {
+    await btn(page, '添加节点').click()
+    await page.getByLabel('筛选评估来源').fill(source.id)
+    await expect(page.locator('.ev-source')).toHaveCount(1)
+    await page.locator('.ev-source').click()
+    await btn(page, '添加 4 个节点').click()
+  }
+  const tabs = page.locator('.dc-tabs button')
+  await expect(tabs).toHaveCount(16)
+  await expect(page.locator('.dc-coverage')).toContainText('预期工具覆盖 4 / 4')
+  await expect(btn(page, '添加节点')).toBeDisabled()
+  const jump = page.getByLabel('跳转到决策点')
+  await jump.selectOption('15')
+  await expect(tabs.last()).toHaveAttribute('aria-pressed', 'true')
+  await expect(btn(page, '下一决策点')).toBeDisabled()
+  await fit(page)
+  await page.setViewportSize({ width: 340, height: 800 })
+  await btn(page, '上一决策点').click()
+  await expect(jump).toHaveValue('14')
+  await page.locator('.dc-tabs button[aria-pressed=true]').focus()
+  await page.keyboard.press('Home')
+  await expect(tabs.first()).toBeFocused()
+  await expect(btn(page, '上一决策点')).toBeDisabled()
+  await page.keyboard.press('ArrowRight')
+  await expect(tabs.nth(1)).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(tabs.last()).toBeFocused()
+  await expect
+    .poll(() =>
+      tabs.last().evaluate((node) => {
+        const item = node.getBoundingClientRect(),
+          group = node.parentElement!.getBoundingClientRect()
+        return item.left >= group.left - 1 && item.right <= group.right + 1
+      }),
+    )
+    .toBe(true)
+  await scan(page, 'full-decision-review')
+  await btn(page, '预览 16 个节点').click()
+  await page.getByLabel('核对节点').selectOption('15')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('0 次外部请求')
+  await expect(dialog).toContainText('3 个已知结果')
+  await fit(page)
+  await btn(page, '开始本地对照').click()
+  await expect(page.locator('.dc-report.pass')).toBeVisible({ timeout: 45000 })
+  const result = await report(page)
+  expect(result.completed).toBe(32)
+  expect(result.gate).toMatchObject({ passed: true, baseline: { passed: 12 }, candidate: { passed: 16 } })
+  expect(result.preview.spec.cases).toHaveLength(16)
+  await expect(page.locator('.dc-sample')).toHaveCount(16)
+  await link(page, '复用题目').click()
+  await expect(page.locator('.dc-tabs button')).toHaveCount(16)
 })

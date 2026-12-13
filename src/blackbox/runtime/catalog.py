@@ -12,6 +12,7 @@ from ..domain import Actor, Data, Problem, Role, canonical, digest
 from ..identity import active_role, human
 from ..schema import AgentProfile, Inventory
 from .contracts import (
+    MAX_GRAPH_STEPS,
     Binding,
     Candidate,
     Catalog,
@@ -347,7 +348,7 @@ def bind(settings: Settings, tenant: str, profile: Profile, request: SessionRequ
         raise Problem("runtime.agent_denied", "Agent is not enabled", 403)
     registry = manifests(settings, tenant)
     specs = resolve(registry, grant.tools, [*request.observations, request.target])
-    if len(specs) > 16 or any(
+    if len(specs) > MAX_GRAPH_STEPS or any(
         spec.effect == "write" and request.target != spec.name for spec in specs
     ):
         raise Problem("runtime.graph_scope", "Only the explicit target can have side effects", 422)

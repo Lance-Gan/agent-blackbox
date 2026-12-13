@@ -17,7 +17,7 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-install-project
 
 FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS runtime
-LABEL org.opencontainers.image.title="Agent Blackbox" org.opencontainers.image.version="0.3.1"
+LABEL org.opencontainers.image.title="Agent Blackbox" org.opencontainers.image.version="0.3.2"
 ENV PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH
 WORKDIR /app
 COPY --from=dependencies /app/.venv /app/.venv

@@ -1,4 +1,4 @@
-"""Draft local labels from at most eight recorded proposals. Review labels before evaluation."""
+"""Draft local labels from at most sixteen recorded proposals. Review labels before evaluation."""
 
 import argparse
 import json
@@ -14,7 +14,7 @@ if not source["points"]:
     raise SystemExit("Choose a session with at least one submitted tool proposal")
 cases = [
     {"source": source["id"], "event": point["event"], "expected": point["original"]}
-    for point in source["points"][:8]
+    for point in source["points"][:16]
 ]
 print(
     json.dumps(
