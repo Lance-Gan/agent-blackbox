@@ -1,8 +1,12 @@
 """Verify the kit installation path without access to a Docker daemon."""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
+import httpx
 import pytest
 import yaml
 
@@ -176,3 +180,80 @@ def test_viewer_must_match_checksums_and_release_when_present(kit, tmp_path, mod
     else:
         with pytest.raises(ValueError, match="offline viewer"):
             install.verify_files(tmp_path)
+
+
+@pytest.mark.parametrize("failure", ["timeout", "exit", "unavailable"])
+def test_temporary_tag_cleanup_is_bounded_and_continues(kit, monkeypatch, capsys, failure):
+    import package_offline
+
+    calls = []
+
+    def remove(args, **options):
+        assert args[:-1] == ["docker", "image", "rm", "--no-prune"]
+        assert options["check"] and 0 < options["timeout"] <= 30
+        calls.append(args[-1])
+        if len(calls) == 1:
+            if failure == "timeout":
+                raise subprocess.TimeoutExpired(args, options["timeout"])
+            if failure == "exit":
+                raise subprocess.CalledProcessError(1, args)
+            raise FileNotFoundError("Docker CLI unavailable")
+
+    monkeypatch.setattr(package_offline.subprocess, "run", remove)
+    package_offline.remove_temporary_tags(["first", "last"])
+    assert calls == ["last", "first"]
+    assert "temporary tag last" in capsys.readouterr().err
+
+
+def test_disposable_compose_is_bounded_even_before_health_checks_start(kit, tmp_path):
+    import check_offline
+
+    env = os.environ.copy()
+    with pytest.raises(subprocess.TimeoutExpired):
+        check_offline.run_compose(
+            [sys.executable, "-I", "-c", "import time; time.sleep(60)"], tmp_path, env, timeout=0.2
+        )
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        check_offline.run_compose(
+            [sys.executable, "-I", "-c", "raise SystemExit(3)"], tmp_path, env, timeout=10
+        )
+    assert error.value.returncode == 3
+    check_offline.run_compose([sys.executable, "-I", "-c", "pass"], tmp_path, env, timeout=10)
+
+
+@pytest.mark.parametrize("mode", ["complete", "stale", "missing", "language", "wrong-root", "link"])
+def test_kit_compares_served_files_including_lazy_chunks(kit, tmp_path, mode):
+    import check_offline
+
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    index = b'<html lang="en"><script src="/assets/main.js"></script><div id="root"></div>'
+    if mode == "language":
+        index = index.replace(b'lang="en"', b'lang="zh-CN"')
+    (web / "index.html").write_bytes(index)
+    if mode != "missing":
+        (web / "assets/main.js").write_bytes(b"entry point")
+    (web / "assets/drill.js").write_bytes(b"lazy import")
+    if mode == "link":
+        (web / "assets/alias.js").symlink_to(web / "assets/main.js")
+    seen = []
+
+    def reply(request):
+        seen.append(request.url.path)
+        path = request.url.path.removeprefix("/") or "index.html"
+        if mode == "stale" and path == "assets/drill.js":
+            return httpx.Response(200, content=index)
+        if mode == "wrong-root" and path == "index.html":
+            return httpx.Response(200, content=b"old deployment")
+        return httpx.Response(200, content=(web / path).read_bytes())
+
+    with httpx.Client(base_url="http://test", transport=httpx.MockTransport(reply)) as client:
+        if mode != "complete":
+            with pytest.raises(ValueError):
+                check_offline.verify_console(client, web)
+            return
+        count, digest = check_offline.verify_console(client, web)
+        assert count == 3 and len(digest) == 64
+        assert sorted(seen) == ["/", "/assets/drill.js", "/assets/main.js"]
+        (web / "assets/drill.js").write_bytes(b"new bundle")
+        assert check_offline.verify_console(client, web)[1] != digest

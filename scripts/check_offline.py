@@ -1,14 +1,18 @@
 """Exercise an offline bundle made by the current checkout in its own disposable project."""
 
 import argparse
+import hashlib
 import json
 import os
+import re
+import signal
 import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
 import uuid
+from contextlib import suppress
 from pathlib import Path
 
 import httpx
@@ -18,6 +22,57 @@ from runtime_sample import collect, verify
 from smoke import exercise
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def verify_console(client: httpx.Client, root: Path) -> tuple[int, str]:
+    """Compare every served asset with the one installed in the API image."""
+    index = root / "index.html"
+    if not index.is_file():
+        raise ValueError("Missing packaged console")
+    html = index.read_text(encoding="utf-8")
+    if '<html lang="en"' not in html or 'id="root"' not in html:
+        raise ValueError("Expected an English console entry point")
+    required = re.findall(r'(?:src|href)="/(assets/[^"]+)"', html)
+    manifest = {}
+    for file in root.rglob("*"):
+        if file.is_symlink():
+            raise ValueError("Unexpected link in console")
+        if not file.is_file():
+            continue
+        name = file.relative_to(root).as_posix()
+        if name != "index.html" and not re.fullmatch(r"assets/[\w.-]+", name):
+            raise ValueError("Unexpected asset path")
+        response = client.get("/" if name == "index.html" else "/" + name).raise_for_status()
+        digest = sha256(file)
+        if hashlib.sha256(response.content).hexdigest() != digest:
+            raise ValueError("Served content differs from image: " + name)
+        manifest[name] = digest
+    if not required or not set(required).issubset(manifest):
+        raise ValueError("Missing console dependency")
+    canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+    return len(manifest), hashlib.sha256(canonical).hexdigest()
+
+
+def run_compose(args: list[str], folder: Path, env: dict[str, str], timeout: float) -> None:
+    # The Compose health timeout starts after container creation. Bound the Docker
+    # CLI and its Compose plugin together if the daemon stalls before that point.
+    with subprocess.Popen(args, cwd=folder, env=env, start_new_session=os.name == "posix") as child:
+        try:
+            code = child.wait(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            if os.name == "posix":
+                with suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGTERM)
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    with suppress(ProcessLookupError):
+                        os.killpg(child.pid, signal.SIGKILL)
+            else:
+                child.kill()
+            raise
+        if code:
+            raise subprocess.CalledProcessError(code, args)
 
 
 def check(archive: Path) -> None:
@@ -57,7 +112,11 @@ def check(archive: Path) -> None:
             raise ValueError("This drill only runs a bundle from the current revision")
         if (folder / "review.html").read_bytes() != build_review():
             raise ValueError("The included viewer differs from the current evidence")
-        print("Verified offline viewer against both recording archives", flush=True)
+        if (folder / "README.md").read_bytes() != (
+            ROOT / "docs/offline-quickstart.md"
+        ).read_bytes():
+            raise ValueError("Offline instructions differ from the current revision")
+        print("Verified offline viewer against all three recording archives", flush=True)
         subprocess.run([sys.executable, "offline.py", "load"], cwd=folder, env=env, check=True)
         compose = [
             "docker",
@@ -80,7 +139,7 @@ def check(archive: Path) -> None:
             i["tag"] for i in record["images"].values()
         }
         try:
-            subprocess.run(
+            run_compose(
                 [
                     *compose,
                     "up",
@@ -92,16 +151,18 @@ def check(archive: Path) -> None:
                     "--wait-timeout",
                     "150",
                 ],
-                cwd=folder,
-                env=env,
-                check=True,
+                folder,
+                env,
+                timeout=180,
             )
+            dist = Path(tmp) / "console"
+            run_compose([*compose, "cp", "api:/app/web/dist", str(dist)], folder, env, timeout=45)
             with httpx.Client(base_url=url, timeout=15, trust_env=False) as client:
                 assert client.get("/openapi.json").raise_for_status().json() == json.loads(
                     (folder / "openapi.json").read_text()
                 )
-                page = client.get("/").raise_for_status()
-                assert 'id="root"' in page.text and "/assets/" in page.text
+                count, digest = verify_console(client, dist)
+                print(f"PASS · {count} console files match the image. SHA-256 {digest}", flush=True)
             evidence = Path(tmp) / "inventory-drill"
             evidence.mkdir(mode=0o700)
             collect(evidence, url)
@@ -119,7 +180,7 @@ def check(archive: Path) -> None:
                 record["platform"],
             )
         finally:
-            subprocess.run([*compose, "down", "--volumes"], cwd=folder, env=env, check=True)
+            run_compose([*compose, "down", "--volumes"], folder, env, timeout=90)
 
 
 if __name__ == "__main__":

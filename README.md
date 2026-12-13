@@ -71,7 +71,7 @@ The first command checks the refund receipt, worker takeover and tool choices sh
 | What survives a restart? | [Dispatch and receipt recovery](docs/integrations.md) · [Worker and database checks](docs/verification.md) |
 | What changed between two events? | [Time Machine walkthrough](docs/replay-verification.md) · [Simulation Lab](docs/simulation-lab.md) |
 | How can I evaluate a candidate? | [Paired scenarios](docs/session-experiments.md) · [Tool decisions](docs/model-benchmarks.md) · [Release checks](docs/runtime-release.md) |
-| How do I operate it? | [Team deployment](docs/self-hosting.md) · [Offline kits](docs/deployment.md#离线交付) · [Kubernetes](docs/kubernetes.md) · [Monitoring](docs/monitoring.md) · [Acceptance checklist](docs/acceptance.md) |
+| How do I operate it? | [Team deployment](docs/self-hosting.md) · [Offline kits](docs/offline-quickstart.md) · [Kubernetes](docs/kubernetes.md) · [Monitoring](docs/monitoring.md) · [Acceptance checklist](docs/acceptance.md) |
 
 The extended operations manuals and historical acceptance records are in Chinese. External writes depend on provider-side deduplication, version checks and receipt lookup. Uncertain outcomes require reconciliation. The sandbox reuses recorded data and does not execute arbitrary code. Paid models and business connectors require explicit configuration. Test your own identity, privacy, recovery and capacity requirements before production use.
 

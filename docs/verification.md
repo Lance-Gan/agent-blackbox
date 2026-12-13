@@ -2,6 +2,16 @@
 
 本页记录具体提交上的实验。最新代码是否通过可查看 [Actions 运行列表](https://github.com/Lance-Gan/agent-blackbox/actions/workflows/verify.yml)。历史结果对应表内注明的提交。下载构建产物时请检查其保留期限。
 
+## 2026-12-14 · 公开检出与离线交付复验
+
+[`7f336e3` 的工作流](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49165095681)完成了运行时、控制台与客户端、Compose 和 Kubernetes 四项验收。该次 Compose 验收的平台为 Linux AMD64。匿名 HTTPS 克隆与[该提交的源码归档](https://api.github.com/repos/Lance-Gan/agent-blackbox/tarball/7f336e3d99462b301b0f6353f70986109c7d00a4)各核对 559 个文件。两份干净副本都重建了与客户端产物一致的离线页。Python 3.10.22 也通过了样本与重建检查。
+
+本机 Chrome、WebKit 和 Firefox 分别通过 80 个流程及 336 次界面扫描，覆盖英文与简体中文、深浅主题和三档宽度。三套临时服务分配独立端口，前端构建产物逐文件一致。额外的审批检查见下节。
+
+同一提交的本机 Linux ARM64 归档通过了清单、三份 Docker 镜像导入及内容核对。镜像中的 75 个运行时文件和 23 个前端文件与当次检出及构建一致。本机 Docker Desktop 在清理临时构建标签时长时间等待，另一次验收中 5 个新容器都停在 `Created`。停止等待后确认该临时项目的容器、网络和卷已经回收。该次本机实验没有验证容器启动。
+
+由此补充的验收在[工作流](../.github/workflows/verify.yml)中为公开仓库单独运行原生 ARM64 安装测试。两种架构都检查 [API 镜像里的全部前端文件与实际 HTTP 响应](../scripts/check_offline.py)，并在日志中打印按相对路径排序的文件摘要清单的 SHA-256。镜像包只在各自的执行环境内构建。不同运行的完整镜像层或压缩包摘要不要求相同。
+
 ## 2026-12-14 · 窄屏审批复查
 
 [`f09ae60` 的四项远端检查](https://github.com/Lance-Gan/agent-blackbox/actions/runs/49162870322)通过。额外运行 Firefox 全量用例时，独立审核员打开外部变更弹窗，长提交人标识挤出了关闭按钮。继续检查英文库存审批，320 像素宽度下，拒绝按钮左侧越界 43 像素，弹窗的滚动宽度与可见宽度却相同。数字还可能在行内断开。

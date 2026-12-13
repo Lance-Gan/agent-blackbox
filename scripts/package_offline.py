@@ -86,6 +86,26 @@ def build_clients(source: Path, destination: Path, env: dict[str, str]) -> None:
         shutil.copyfile(item, destination / item.name)
 
 
+def remove_temporary_tags(added: list[str]) -> None:
+    """Only remove aliases allocated by this invocation. Never prune or force."""
+    for name in reversed(added):
+        try:
+            subprocess.run(
+                ["docker", "image", "rm", "--no-prune", name],
+                stdout=subprocess.DEVNULL,
+                check=True,
+                timeout=20,
+            )
+        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            # Docker Desktop can stall after exporting the layers. Keep the archive
+            # and make any outstanding aliases visible without masking a build error.
+            print(
+                f"Warning: could not remove temporary tag {name} ({type(error).__name__}). "
+                "Inspect this tag on the build host.",
+                file=sys.stderr,
+            )
+
+
 def pack_images(source: Path, bundle: Path, release: dict[str, Any], env: dict[str, str]) -> None:
     spec = yaml.safe_load((source / "compose.yaml").read_text(encoding="utf-8"))
     platform = release["platform"]
@@ -157,13 +177,7 @@ def pack_images(source: Path, bundle: Path, release: dict[str, Any], env: dict[s
             if sorted(names) != sorted(tags):
                 raise ValueError("Archive contains unexpected image names")
     finally:
-        # Only aliases allocated by this invocation. No pruning and no force.
-        for name in reversed(added):
-            subprocess.run(
-                ["docker", "image", "rm", "--no-prune", name],
-                stdout=subprocess.DEVNULL,
-                check=False,
-            )
+        remove_temporary_tags(added)
 
 
 def pack(out: Path) -> Path:
