@@ -11,7 +11,7 @@ from ..db import Database, tenant_for
 from ..domain import Data, Problem, now_ms, uid
 from ..ports import Refused, Transient
 from ..schema import AgentSession, Tenant
-from . import gateway
+from . import gateway, sandbox
 from .adapters import Planner, Reader, local_choice
 from .catalog import validate_values
 from .contracts import Choice, Completed, Review, Values
@@ -134,6 +134,9 @@ class Executor:
                 raise Problem("runtime.stale_turn", "SDK session expects a proposal")
             return Prepared(choice=local_choice(state.request, options, state.history))
         spec, proposal = state.operation()
+        if claim.source is not None or claim.replay is not None:
+            # Never reach a deployment adapter, even for historical HTTPS tools.
+            return Prepared()
         if spec.driver == "https":
             if not self.reader or spec.effect != "read":
                 raise Problem("runtime.tool_denied", "Read-only adapter required")
@@ -183,29 +186,61 @@ class Executor:
 
     def _apply(self, session: Session, workspace: Tenant, state: State, prepared: Prepared) -> None:
         row = state.row
+        replay = (
+            sandbox.checked(session, row)
+            if row.source is not None or row.replay is not None
+            else None
+        )
         if row.step == "verify":
             # Committed operations must be reconciled even after the deadline or token expiry.
             _, pending = state.operation()
-            if row.source or row.replay is not None:
-                raise Problem("runtime.sandbox_only", "No business receipt in a sandbox")
+            if replay:
+                expected = gateway.expected(row.id, pending.arguments)
+                self._observe(session, state, sandbox.receipt(session, row, expected, replay))
+                return
             self._observe(session, state, gateway.receipt(session, row, pending))
             return
         writing = row.step == "apply"
         state.check_access(session, self.config, workspace, approved=writing, lock=True)
         if row.step == "plan" and prepared.choice:
+            if (
+                replay
+                and replay.scenario.fault == "lease_loss"
+                and row.attempt == 1
+                and not row.history
+            ):
+                row.lease_until = min(row.lease_until, now_ms() + 500)
+                emit(session, row, "lease_lost", expires_at=row.lease_until)
+                return
             state.propose(session, prepared.choice, self.config.step_delay_ms, usage=prepared.usage)
             return
         spec, pending = state.operation()
         if row.step == "invoke":
             if spec.effect == "read":
                 output = prepared.output
-                if spec.driver == "native":
+                if replay:
+                    output = sandbox.read(
+                        replay, pending, first=not row.history, attempt=row.attempt
+                    )
+                elif spec.driver == "native":
                     output = gateway.read_native(
                         session, row.tenant, pending.tool, pending.arguments
                     )
                 if output is None:
                     raise Problem("runtime.response_mismatch", "Tool returned no observation")
                 self._observe(session, state, output)
+                return
+            if replay:
+                result = gateway.expected(row.id, pending.arguments)
+                schedule(row, "verify", self.config.step_delay_ms)
+                emit(
+                    session,
+                    row,
+                    "simulated",
+                    would_require_approval=True,
+                    receipt=result,
+                    proposal=row.pending,
+                )
                 return
             expires = min(row.deadline, now_ms() + workspace.policy["approval_ttl_seconds"] * 1000)
             row.review = Review(

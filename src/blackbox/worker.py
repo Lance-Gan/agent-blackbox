@@ -42,6 +42,7 @@ from .policy import decide, preflight, simulate
 from .ports import BusinessConnector, Planner, Refused, Transient, Uncertain
 from .release import inspect_release
 from .schema import Approval, Credential, Run, Tenant
+from .simulation import policy_for
 from .telemetry import heartbeat
 
 log = logging.getLogger(__name__)
@@ -204,7 +205,9 @@ class Worker:
         if run.step in (Step.OBSERVE, Step.EXECUTE) and external:
             obs.snapshot = self._connector(run).read(intent.order_id)
         elif run.step == Step.PLAN:
-            planner: Planner = LocalPlanner()
+            planner: Planner = LocalPlanner(
+                "local-v1" if run.sandbox and run.model == "local-v1" else "local-v2"
+            )
             if run.model == "remote":
                 if not self.planner or run.sandbox or self.config.integration_tenant != run.tenant:
                     raise Refused("model.unavailable")
@@ -271,6 +274,17 @@ class Worker:
                     self._event(session, run, "policy.blocked", rule=violation)
                     return
                 if not self._owns(run, claim):
+                    return
+                if (
+                    run.sandbox
+                    and run.fault == Fault.LEASE_LOSS
+                    and run.step == Step.PLAN
+                    and run.attempt == 1
+                ):
+                    # Simulate the loss of this lease only. The next worker must reclaim
+                    # through the regular expiry path while stale owners stay fenced.
+                    run.lease_until = min(run.lease_until, now_ms() + 500)
+                    self._event(session, run, "sandbox.lease_lost", expires_at=run.lease_until)
                     return
                 if obs.budget and obs.budget.rule:
                     self._budget_block(session, run, obs.budget)
@@ -351,7 +365,7 @@ class Worker:
     def _apply(self, session: Session, run: Run, workspace: Tenant, obs: Observation) -> bool:
         delay = self.config.step_delay_ms
         intent = Intent.model_validate(run.intent)
-        rules = Policy.model_validate(workspace.policy)
+        rules, revision = policy_for(session, run, workspace)
         if run.step == Step.OBSERVE:
             if run.target not in ("ledger", "sandbox") and not obs.snapshot:
                 raise Refused("order.missing")
@@ -377,7 +391,7 @@ class Worker:
                 Snapshot.model_validate(run.snapshot),
                 Proposal.model_validate(run.proposal),
                 rules,
-                workspace.revision,
+                revision,
                 run.target,
                 run.id,
                 refund_reference_hash=run.refund_reference_hash,
@@ -392,7 +406,11 @@ class Worker:
             else:
                 advance(run, Step.SIMULATE, delay)
                 self._event(
-                    session, run, "policy.checked", output=run.decision, rules=workspace.policy
+                    session,
+                    run,
+                    "policy.checked",
+                    output=run.decision,
+                    rules=rules.model_dump(mode="json"),
                 )
         elif run.step == Step.SIMULATE:
             snap = Snapshot.model_validate(run.snapshot)

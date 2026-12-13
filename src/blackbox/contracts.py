@@ -108,7 +108,7 @@ class RunView(Contract):
     refund_reference_hash: Hash | None
     intent: Intent
     target: str
-    model: Literal["local-v2", "remote"]
+    model: Literal["local-v1", "local-v2", "remote"]
     sandbox: bool
     source_run: Slug | None
     fault: Fault

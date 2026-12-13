@@ -299,3 +299,4 @@ class Fault(StrEnum):
     TIMEOUT_ALWAYS = "timeout_always"
     VERIFY_MISMATCH = "verify_mismatch"
     ORDER_FROZEN = "order_frozen"
+    LEASE_LOSS = "lease_loss"

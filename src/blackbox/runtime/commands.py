@@ -8,6 +8,8 @@ from ..db import Database, check_capacity, tenant_for
 from ..domain import Actor, DecisionInput, Problem, Role, digest, now_ms, scrub, uid
 from ..identity import DEMO_AGENT, active_role, human
 from ..schema import AgentSession, Event
+from ..simulation import SessionScenario
+from . import sandbox
 from .catalog import bind, profiles
 from .contracts import Proposal, SessionRequest, SessionView
 from .state import ACTIVE, State, describe, emit, finish, integrity, schedule
@@ -17,7 +19,9 @@ def visible(actor: Actor) -> Select[tuple[AgentSession]]:
     query = select(AgentSession).where(AgentSession.tenant == actor.tenant)
     if actor.agent:
         query = query.where(
-            AgentSession.agent == actor.agent, AgentSession.submitter == actor.subject
+            AgentSession.agent == actor.agent,
+            AgentSession.submitter == actor.subject,
+            AgentSession.source.is_(None),
         )
     return query
 
@@ -68,15 +72,42 @@ class Runtime:
         return actor
 
     def submit(self, actor: Actor, request: SessionRequest, key: str) -> tuple[SessionView, bool]:
+        return self._start(actor, key, request=request)
+
+    def fork(
+        self, actor: Actor, source_id: str, scenario: SessionScenario, key: str
+    ) -> tuple[SessionView, bool]:
+        human(actor)
+        actor.require(Role.OPERATOR)
+        return self._start(actor, key, source_id=source_id, scenario=scenario)
+
+    def _start(
+        self,
+        actor: Actor,
+        key: str,
+        *,
+        request: SessionRequest | None = None,
+        source_id: str | None = None,
+        scenario: SessionScenario | None = None,
+    ) -> tuple[SessionView, bool]:
         actor = self.operator(actor)
         actor.require(Role.OPERATOR)
-        if actor.agent and actor.agent != request.agent:
-            raise Problem("agent_scope", "Credential is bound to another agent", 403)
-        request_hash = digest(request.model_dump())
-        request = request.model_copy(update={"objective": scrub(request.objective)})
         with self.db.transaction(write=True, tenant=actor.tenant) as session:
             workspace = tenant_for(session, actor.tenant, lock=True)
             current(session, actor, Role.OPERATOR, self.settings)
+            source = None
+            if scenario and source_id:
+                source = session_for(session, actor, source_id)
+                integrity(session, source)
+                request = sandbox.request_for(source, scenario)
+                request_hash = digest(["scenario-v1", source_id, scenario.model_dump()])
+            elif request:
+                request_hash = digest(request.model_dump())
+                request = request.model_copy(update={"objective": scrub(request.objective)})
+            else:
+                raise Problem("simulation.invalid_request", "Missing scenario input", 422)
+            if actor.agent and actor.agent != request.agent:
+                raise Problem("agent_scope", "Credential is bound to another agent", 403)
             prior = session.scalar(
                 select(AgentSession).where(
                     AgentSession.tenant == actor.tenant,
@@ -88,7 +119,7 @@ class Runtime:
                 if (
                     prior.request_hash != request_hash
                     or prior.agent != request.agent
-                    or prior.source
+                    or prior.source != source_id
                 ):
                     raise Problem("key_conflict", "Key already used for another session")
                 return present(prior, actor), False
@@ -108,6 +139,7 @@ class Runtime:
                 submitter=actor.subject,
                 credential=actor.credential,
                 agent=request.agent,
+                source=source_id,
                 request_hash=request_hash,
                 request_key=key,
                 request=request.model_dump(),
@@ -120,8 +152,14 @@ class Runtime:
                 step="plan",
                 status="awaiting_input" if interactive else "queued",
             )
+            branch = (
+                sandbox.capture(session, row, source, binding, scenario)
+                if source and scenario
+                else None
+            )
             session.add(row)
-            session.flush()
+            # Insert with the complete immutable manifest before its FK-dependent branch.
+            session.flush([row])
             emit(
                 session,
                 row,
@@ -130,6 +168,7 @@ class Runtime:
                 request=row.request,
                 fingerprint=row.fingerprint,
                 limits=binding.limits.model_dump(),
+                **({"branch": branch.model_dump()} if branch else {}),
             )
             return present(row, actor), True
 

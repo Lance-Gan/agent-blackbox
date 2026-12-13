@@ -32,6 +32,7 @@ from .impact import validate_replacement
 from .readside import visible_run
 from .release import inspect_release
 from .schema import Approval, Order, Run, Tenant
+from .simulation import OrderScenario, order_rules, track
 
 
 def approval_for(
@@ -79,10 +80,19 @@ class Commands:
         model: str = "local-v2",
         fresh_demo_order: bool = False,
         refund_reference: Slug | None = None,
+        scenario: OrderScenario | None = None,
     ) -> tuple[Run, bool]:
         actor.require(Role.OPERATOR)
         if actor.agent and actor.agent != intent.agent:
             raise Problem("agent_scope", "Credential is bound to a different agent", 403)
+        if scenario:
+            if not sandbox or not source_run or actor.agent:
+                raise Problem(
+                    "simulation.scope",
+                    "A human operator and historical sandbox source are required",
+                    403,
+                )
+            snapshot_event, model, fault = scenario.event, scenario.model, scenario.fault
         if snapshot_event and not source_run:
             raise Problem("source_required", "Snapshot selection requires a source run", 422)
         if (source_run or fault != Fault.NONE) and not sandbox:
@@ -90,7 +100,11 @@ class Commands:
         if fresh_demo_order and (self.config.mode != "demo" or actor.tenant != "demo" or sandbox):
             raise Problem("demo_only", "Sample orders are restricted to demo mode", 403)
         binding = self.config.planner_target(actor.tenant) if model == "remote" else None
-        if model != "local-v2" and not (model == "remote" and binding and not sandbox):
+        if (
+            model != "local-v2"
+            and not (scenario and model == "local-v1")
+            and not (model == "remote" and binding and not sandbox)
+        ):
             raise Problem("unknown_model", "Planner is unavailable for this workspace", 422)
         if refund_reference is not None and (
             sandbox or intent.tool != Tool.REFUND or fresh_demo_order
@@ -108,6 +122,7 @@ class Commands:
                 "intent": intent.model_dump(),
                 "sandbox": sandbox,
                 "source": source_run,
+                **({"scenario": scenario.model_dump(mode="json")} if scenario else {}),
                 **point,
                 **reservation,
                 "fault": fault,
@@ -157,6 +172,9 @@ class Commands:
                 if source.intent != intent.model_dump():
                     raise Problem("replay_input_changed", "Replay must use the original intent")
                 snapshot = captured_snapshot(session, source, snapshot_event).model_dump()
+            input_hash = digest([intent.model_dump(), snapshot]) if scenario else None
+            if scenario and snapshot and scenario.fault == Fault.ORDER_FROZEN:
+                snapshot = {**snapshot, "state": "frozen"}
             if fresh_demo_order:
                 oid = "ORD-" + uid("sample")[-8:].upper()
                 session.add(Order(tenant=actor.tenant, id=oid, paid_cents=850_000))
@@ -195,6 +213,24 @@ class Commands:
             refused = release is not None and not release.allowed
             session.add(run)
             session.flush()
+            branch = None
+            if scenario and source_run and input_hash:
+                rules = order_rules(workspace, intent, scenario)
+                branch = track(
+                    session,
+                    tenant=run.tenant,
+                    child=run.id,
+                    kind="order",
+                    source=source_run,
+                    scenario=scenario,
+                    input_hash=input_hash,
+                    created_at=run.created_at,
+                    settings={
+                        "baseline_policy": workspace.policy,
+                        "policy": rules.model_dump(mode="json"),
+                        "execution_hash": digest([run.intent, run.snapshot]),
+                    },
+                )
             record(
                 session,
                 run.tenant,
@@ -202,6 +238,7 @@ class Commands:
                 actor.subject,
                 {
                     "input": run.intent,
+                    **({"branch": branch.model_dump()} if branch else {}),
                     "source": source_run,
                     **point,
                     **({"refund_reference_hash": binding_hash} if binding_hash else {}),

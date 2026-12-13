@@ -43,10 +43,14 @@ export const faults: Record<Fault, string> = {
   timeout_once: '首次查询超时',
   timeout_always: '持续查询超时',
   order_frozen: '冻结订单',
+  lease_loss: '执行器丢失租约',
   verify_mismatch: '回执金额不符',
 }
 export const verdicts: Record<Verdict, string> = { allow: '允许', deny: '拒绝', approval: '需审批' }
 export const events: Record<string, string> = {
+  'sandbox.lease_lost': '演练执行器失联',
+  'runtime.lease_lost': '演练执行器失联',
+  'runtime.simulated': '生成模拟预留回执',
   'runtime.started': '创建 Agent 会话',
   'runtime.profile_changed': '变更 Agent 授权',
   'runtime.proposed': '选择工具与绑定参数',

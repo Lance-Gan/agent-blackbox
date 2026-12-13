@@ -27,6 +27,7 @@ from .routes import router
 from .runtime.api import runtime_router
 from .schema import Tenant
 from .service import serve_worker
+from .simulation_api import simulation_router
 from .telemetry import prometheus
 from .wire import DocumentError, decode_object
 
@@ -181,6 +182,7 @@ def create_app(
     app.add_middleware(HttpBoundary)
     app.include_router(router)
     app.include_router(runtime_router)
+    app.include_router(simulation_router)
     app.add_api_route("/metrics", prometheus, methods=["GET"], include_in_schema=False)
 
     @app.exception_handler(Problem)

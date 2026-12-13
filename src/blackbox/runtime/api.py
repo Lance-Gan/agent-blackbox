@@ -1,11 +1,12 @@
 """Tenant and machine scoped routes for tool discovery, grants and agent sessions."""
 
 from fastapi import APIRouter, Request, Response
-from sqlalchemy import select
+from pydantic import Field
+from sqlalchemy import or_, select
 
 from .. import contracts as views
-from ..audit import serialize_event
-from ..domain import DecisionInput, Problem, Slug
+from ..audit import event_body, serialize_event
+from ..domain import Contract, DecisionInput, Problem, Slug, digest
 from ..identity import human
 from ..routes import Key, PageSize, Principal, config_for, db_for, router
 from ..schema import AgentSession, Event, Inventory
@@ -101,6 +102,66 @@ def list_sessions(
         ]
 
 
+class SessionSearch(Contract):
+    q: str | None = Field(
+        default=None, min_length=1, max_length=128, pattern=r"^[^\x00-\x1f\x7f]+$"
+    )
+    status: SessionStatus | None = None
+    agent: Slug | None = None
+    sandbox: bool | None = Field(default=None, strict=True)
+    before: views.RunCursor | None = None
+    limit: int = Field(default=40, ge=1, le=100, strict=True)
+
+
+class SessionPage(Contract):
+    items: list[SessionSummary]
+    next_cursor: views.RunCursor | None
+
+
+@runtime_router.post("/sessions/search")
+def search(request: Request, actor: Principal, body: SessionSearch) -> SessionPage:
+    """Scope before matching. Never put objectives or internal SKU values into query strings."""
+    row = AgentSession
+    query = visible(actor)
+    if body.status:
+        query = query.where(row.status == body.status)
+    if body.agent:
+        query = query.where(row.agent == body.agent)
+    if body.sandbox is not None:
+        query = query.where(row.source.is_not(None) if body.sandbox else row.source.is_(None))
+    if body.q:
+        fields = (
+            row.id,
+            row.agent,
+            row.submitter,
+            row.request["target"].as_string(),
+            row.request["objective"].as_string(),
+            row.request["inputs"]["sku"].as_string(),
+        )
+        query = query.where(or_(*(field.icontains(body.q, autoescape=True) for field in fields)))
+    if body.before:
+        cursor = body.before
+        query = query.where(
+            or_(
+                row.created_at < cursor.created_at,
+                (row.created_at == cursor.created_at) & (row.id < cursor.id),
+            )
+        )
+    with db_for(request).transaction(tenant=actor.tenant) as session:
+        rows = list(
+            session.scalars(
+                query.order_by(row.created_at.desc(), row.id.desc()).limit(body.limit + 1)
+            )
+        )
+        items = [summary(item) for item in rows[: body.limit]]
+        return SessionPage(
+            items=items,
+            next_cursor=views.RunCursor(id=items[-1].id, created_at=items[-1].created_at)
+            if len(rows) > body.limit
+            else None,
+        )
+
+
 @runtime_router.get("/sessions/{session_id}")
 def get_session(request: Request, actor: Principal, session_id: Slug) -> SessionView:
     with db_for(request).transaction(tenant=actor.tenant) as session:
@@ -123,7 +184,10 @@ def session_events(request: Request, actor: Principal, session_id: Slug) -> list
             )
         )
         if [event.sequence for event in found] != row.event_ids or any(
-            e.data.get("session_id") != row.id for e in found
+            e.data.get("session_id") != row.id
+            or e.hash != digest(event_body(e))
+            or e.data.get("prior") != digest(row.event_ids[:i])
+            for i, e in enumerate(found)
         ):
             raise Problem("runtime.checkpoint_changed", "Session event list is incomplete")
         return [views.AuditEvent.model_validate(serialize_event(event)) for event in found]

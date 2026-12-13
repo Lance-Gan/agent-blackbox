@@ -13,7 +13,9 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 Data = dict[str, Any]
 Tool = Literal["payments.refund", "orders.lookup", "records.delete", "data.export"]
-Fault = Literal["none", "timeout_once", "timeout_always", "order_frozen", "verify_mismatch"]
+Fault = Literal[
+    "none", "timeout_once", "timeout_always", "order_frozen", "verify_mismatch", "lease_loss"
+]
 Action = Literal["approve", "reject"]
 Model = Literal["local-v1", "local-v2", "primary", "candidate"]
 DeliveryState = Literal["pending", "sending", "dead", "delivered"]
@@ -48,6 +50,13 @@ def _point(event: Data | None) -> Data:
     ):
         raise ValueError("Invalid order observation reference")
     return {"snapshot_event": {"sequence": sequence, "hash": value}}
+
+
+def _scenario(scenario: Data) -> Data:
+    event = scenario.get("event")
+    if not isinstance(event, dict):
+        raise ValueError("Select a verified source event")
+    return {**scenario, "event": _point(event)["snapshot_event"]}
 
 
 class Blackbox:
@@ -264,6 +273,27 @@ class Blackbox:
             params["agent"] = _id(agent)
         return cast(list[Data], self._request("/runtime/sessions?" + urlencode(params)))
 
+    def search_sessions(
+        self,
+        q: str | None = None,
+        *,
+        status: str | None = None,
+        agent: str | None = None,
+        sandbox: bool | None = None,
+        before: Data | None = None,
+        limit: int = 40,
+    ) -> Data:
+        """Seek through session history without including private terms in access URLs."""
+        body = {
+            "q": q,
+            "status": status,
+            "agent": _id(agent) if agent else None,
+            "sandbox": sandbox,
+            "before": before,
+            "limit": limit,
+        }
+        return cast(Data, self._request("/runtime/sessions/search", "POST", body))
+
     def session_events(self, session_id: str) -> list[Data]:
         return cast(list[Data], self._request("/runtime/sessions/" + _id(session_id) + "/events"))
 
@@ -410,6 +440,61 @@ class Blackbox:
                 {"decision": decision, "fingerprint": fingerprint, "comment": comment},
             ),
         )
+
+    def preview_order(self, source: str, scenario: Data) -> Data:
+        """Read-only policy comparison at a recorded order observation."""
+        return cast(
+            Data,
+            self._request(
+                "/simulations/orders/" + _id(source) + "/preview", "POST", _scenario(scenario)
+            ),
+        )
+
+    def fork_order(self, source: str, scenario: Data, *, key: str) -> Data:
+        return cast(
+            Data,
+            self._request("/simulations/orders/" + _id(source), "POST", _scenario(scenario), key),
+        )
+
+    def fork_session(self, source: str, scenario: Data, *, key: str) -> Data:
+        return cast(
+            Data,
+            self._request("/simulations/sessions/" + _id(source), "POST", _scenario(scenario), key),
+        )
+
+    def branch(self, child: str) -> Data:
+        return cast(Data, self._request("/simulations/" + _id(child)))
+
+    def branches(
+        self,
+        *,
+        kind: Literal["order", "session"] | None = None,
+        source: str | None = None,
+        root: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[Data]:
+        params: Data = {"limit": limit, "offset": offset}
+        if kind:
+            params["kind"] = kind
+        if source:
+            params["source"] = _id(source)
+        if root:
+            params["root"] = _id(root)
+        return cast(list[Data], self._request("/simulations?" + urlencode(params)))
+
+    def wait_branch(self, child: str, *, timeout: float = 60, interval: float = 0.4) -> Data:
+        if timeout <= 0 or interval <= 0:
+            raise ValueError("Expected positive timeout and interval")
+        deadline = time.monotonic() + timeout
+        while True:
+            item = self.branch(child)
+            if item["status"] not in ("queued", "running", "retrying"):
+                return item
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Simulation is still running")
+            time.sleep(min(remaining, interval))
 
     def replay(
         self, run_id: str, *, key: str, fault: Fault = "none", snapshot_event: Data | None = None

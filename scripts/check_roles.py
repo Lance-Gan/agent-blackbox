@@ -64,6 +64,14 @@ def verify() -> None:
                 session.scalar(text("SELECT has_table_privilege('suite_revisions','INSERT')"))
                 is is_api
             )
+            assert (
+                session.scalar(text("SELECT has_table_privilege('simulation_branches','INSERT')"))
+                is is_api
+            )
+            for op in ("UPDATE", "DELETE"):
+                assert not session.scalar(
+                    text("SELECT has_table_privilege('simulation_branches',:op)"), {"op": op}
+                )
             assert set(TENANT_TABLES) == {
                 t.name
                 for t in Base.metadata.tables.values()

@@ -34,7 +34,8 @@ export type Status =
   | 'needs_reconciliation'
 export type Step = 'observe' | 'plan' | 'policy' | 'simulate' | 'approval' | 'execute' | 'verify' | 'done'
 export type Tool = 'payments.refund' | 'orders.lookup' | 'records.delete' | 'data.export'
-export type Fault = 'none' | 'timeout_once' | 'timeout_always' | 'order_frozen' | 'verify_mismatch'
+export type Fault =
+  'none' | 'timeout_once' | 'timeout_always' | 'order_frozen' | 'verify_mismatch' | 'lease_loss'
 export type Verdict = 'allow' | 'approval' | 'deny'
 export type Data = Record<string, unknown>
 export type Me = {

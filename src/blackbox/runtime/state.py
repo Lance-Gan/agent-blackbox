@@ -9,6 +9,7 @@ from ..config import Settings
 from ..domain import Data, Problem, Role, digest, now_ms, scrub
 from ..identity import active_role
 from ..schema import AgentSession, Event, Tenant
+from . import sandbox
 from .catalog import bind, candidates, profiles, same_object
 from .contracts import (
     Binding,
@@ -215,7 +216,9 @@ class State:
     ) -> None:
         row = self.row
         if row.source is not None or row.replay is not None:
-            raise Problem("runtime.sandbox_only", "Sandbox sessions require the replay executor")
+            sandbox.checked(session, row)
+            if approved or row.step == "apply":
+                raise Problem("runtime.sandbox_only", "Live execution is not available in replay")
         if row.tenant != workspace.id or workspace.policy["suspended"]:
             raise Problem("runtime.suspended", "Workspace execution is paused")
         current = profiles(session, settings, row.tenant).get(row.agent)

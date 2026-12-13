@@ -1,10 +1,12 @@
 import type { AgentSession, RuntimeCatalog, RuntimeProfile, RuntimeGrant, SessionSummary, SessionRequest, SessionStatus, Stock, ProposalInput } from './runtime.js'
 export type * from './runtime.js'
+import type { OrderScenario, SessionScenario, OrderPreview, Branch, BranchDetail, BranchQuery } from './simulation.js'
+export type * from './simulation.js'
 
 export { verifyWebhook, WebhookError, type VerifiedWebhook, type WebhookOptions } from './webhook.js'
 
 export type Tool = 'payments.refund' | 'orders.lookup' | 'records.delete' | 'data.export'
-export type Fault = 'none' | 'timeout_once' | 'timeout_always' | 'order_frozen' | 'verify_mismatch'
+export type Fault = 'none' | 'timeout_once' | 'timeout_always' | 'order_frozen' | 'verify_mismatch' | 'lease_loss'
 export type Status =
   | 'queued'
   | 'running'
@@ -173,6 +175,7 @@ export type Run = {
   status: Status
   step: string
   intent: Intent
+  model: 'local-v1' | 'local-v2' | 'remote'
   error: string | null
   approval_id: string | null
   decision: Decision | null
@@ -357,6 +360,11 @@ function observation(event?: SnapshotEvent) {
   return { snapshot_event: { sequence, hash } }
 }
 
+function scenarioBody(scenario: OrderScenario | SessionScenario) {
+  if (!scenario.event) throw new TypeError('Select a verified source event')
+  return {...scenario, event: observation(scenario.event).snapshot_event}
+}
+
 function resource(value: string) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(value))
     throw new TypeError('Invalid resource ID')
@@ -490,6 +498,9 @@ export class Blackbox {
     }
     return this.#request<SessionSummary[]>('/runtime/sessions?' + params)
   }
+  searchSessions(query: {q?: string; agent?: string; status?: SessionStatus; sandbox?: boolean; limit?:number; before?: RunCursor} = {}, signal?:AbortSignal) {
+    return this.#request<{items:SessionSummary[];next_cursor:RunCursor|null}>('/runtime/sessions/search','POST',query,undefined,signal)
+  }
   sessionEvents(id: string) {
     return this.#request<AuditEvent[]>('/runtime/sessions/' + resource(id) + '/events')
   }
@@ -601,6 +612,36 @@ export class Blackbox {
   }
   reconcile(id: string) {
     return this.#request<Run>('/runs/' + resource(id) + '/reconcile', 'POST')
+  }
+  previewOrder(source: string, scenario: OrderScenario) {
+    return this.#request<OrderPreview>('/simulations/orders/' + resource(source) + '/preview', 'POST', scenarioBody(scenario))
+  }
+  forkOrder(source: string, scenario: OrderScenario, {key}: {key: string}) {
+    return this.#request<BranchDetail>('/simulations/orders/' + resource(source), 'POST', scenarioBody(scenario), requestKey(key))
+  }
+  forkSession(source: string, scenario: SessionScenario, {key}: {key: string}) {
+    return this.#request<BranchDetail>('/simulations/sessions/' + resource(source), 'POST', scenarioBody(scenario), requestKey(key))
+  }
+  branch(child: string, signal?: AbortSignal) {
+    return this.#request<BranchDetail>('/simulations/' + resource(child), 'GET', undefined, undefined, signal)
+  }
+  branches(filters: BranchQuery = {}) {
+    const params = new URLSearchParams()
+    for (const [name, value] of Object.entries(filters)) {
+      if (value !== undefined) params.set(name, String(value))
+    }
+    return this.#request<Branch[]>('/simulations?' + params)
+  }
+  async waitBranch(child: string, {timeoutMs=60_000, intervalMs=400, signal}: {timeoutMs?:number; intervalMs?:number; signal?:AbortSignal} = {}) {
+    if (timeoutMs<=0 || intervalMs<=0) throw new RangeError('Positive timeout and interval required')
+    const timeout=AbortSignal.timeout(timeoutMs)
+    const combined=signal ? AbortSignal.any([timeout, signal]) : timeout
+    while(true) {
+      combined.throwIfAborted()
+      const state=await this.branch(child,combined)
+      if(!['queued','running','retrying'].includes(state.status)) return state
+      await pause(intervalMs,combined)
+    }
   }
   replay(
     id: string,

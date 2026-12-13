@@ -9,7 +9,6 @@ from .domain import (
     Decision,
     Fault,
     Intent,
-    Policy,
     Proposal,
     Receipt,
     Role,
@@ -23,6 +22,7 @@ from .identity import active_role
 from .policy import decide
 from .ports import Refused
 from .schema import LedgerEntry, Order, Run, Tenant
+from .simulation import policy_for
 
 
 def snapshot_of(order: Order) -> Snapshot:
@@ -68,14 +68,14 @@ def authorize(
     """Called inside the fenced transaction. A changed snapshot cannot inherit an approval."""
     intent = Intent.model_validate(run.intent)
     snap = observed if observed else read_local(session, run, lock=True)
-    rules = Policy.model_validate(workspace.policy)
+    rules, revision = policy_for(session, run, workspace)
     previous = Decision.model_validate(run.decision)
     decision = decide(
         intent,
         snap,
         Proposal.model_validate(run.proposal),
         rules,
-        workspace.revision,
+        revision,
         run.target,
         run.id,
         refund_reference_hash=run.refund_reference_hash,

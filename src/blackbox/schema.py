@@ -361,3 +361,36 @@ class Reservation(Base):
     quantity: Mapped[int]
     remaining: Mapped[int]
     created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class SimulationBranch(Base):
+    """Immutable scenario metadata. Execution truth remains in the original leased queues."""
+
+    __tablename__ = "simulation_branches"
+    __table_args__ = (
+        CheckConstraint("depth BETWEEN 1 AND 32 AND id <> source"),
+        CheckConstraint(
+            "(kind = 'order' AND run_id IS NOT NULL AND run_id = id AND session_id IS NULL) OR (kind = 'session' AND session_id IS NOT NULL AND session_id = id AND run_id IS NULL)"
+        ),
+        ForeignKeyConstraint(["tenant", "event_sequence"], ["events.tenant", "events.sequence"]),
+        ForeignKeyConstraint(["tenant", "run_id"], ["runs.tenant", "runs.id"]),
+        ForeignKeyConstraint(
+            ["tenant", "session_id"], ["agent_sessions.tenant", "agent_sessions.id"]
+        ),
+        Index("ix_simulation_history", "tenant", "created_at", "id"),
+        Index("ix_simulation_root", "tenant", "root", "created_at", "id"),
+        Index("ix_simulation_source", "tenant", "source", "created_at", "id"),
+    )
+    id: Mapped[str] = mapped_column(primary_key=True)
+    tenant: Mapped[str] = mapped_column(ForeignKey("tenants.id"))
+    kind: Mapped[str]
+    run_id: Mapped[str | None]
+    session_id: Mapped[str | None]
+    source: Mapped[str]
+    root: Mapped[str]
+    depth: Mapped[int]
+    event_sequence: Mapped[int] = mapped_column(BigInteger)
+    event_hash: Mapped[str] = mapped_column(String(64))
+    configuration: Mapped[Data] = mapped_column(JSON)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[int] = mapped_column(BigInteger)

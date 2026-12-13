@@ -1,0 +1,7 @@
+{
+  "label": "模拟售罄后是否提前停止",
+  "revision": 0,
+  "model": "local-v2",
+  "available": 0,
+  "fault": "none"
+}

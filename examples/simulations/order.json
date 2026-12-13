@@ -1,0 +1,7 @@
+{
+  "label": "自动额度调至 5000 元",
+  "revision": 1,
+  "model": "local-v2",
+  "thresholds": { "auto_limit_cents": 500000, "hard_limit_cents": 1000000 },
+  "fault": "lease_loss"
+}

@@ -163,6 +163,29 @@ def arguments() -> argparse.ArgumentParser:
         command.add_argument("--sandbox", action="store_true")
         command.add_argument("--model", choices=["local-v2", "remote"], default="local-v2")
         command.add_argument("--wait", action="store_true")
+    for verb in ("simulate-order", "simulate-session", "preview-order"):
+        action = commands.add_parser(
+            verb, help="Use a recorded event and local simulation controls"
+        )
+        action.add_argument("run", help="Source run or session ID")
+        action.add_argument(
+            "file", type=Path, help="Scenario JSON with label and policy or grant revision"
+        )
+        action.add_argument(
+            "--sequence", type=int, help="Resolve this source event if omitted from the file"
+        )
+        if verb != "preview-order":
+            action.add_argument("--key", required=True)
+            action.add_argument("--wait", action="store_true")
+    branches = commands.add_parser("branches", help="List sandbox branches")
+    branches.add_argument("--kind", choices=["order", "session"])
+    branches.add_argument("--root")
+    branches.add_argument("--source")
+    branches.add_argument("--limit", type=int, default=20)
+    branches.add_argument("--offset", type=int, default=0)
+    branch = commands.add_parser("branch", help="Inspect branch configuration and result")
+    branch.add_argument("id")
+    branch.add_argument("--wait", action="store_true")
     for verb in ("get", "wait", "cancel", "reconcile", "replay"):
         command = commands.add_parser(verb)
         command.add_argument("run")
@@ -181,6 +204,7 @@ def arguments() -> argparse.ArgumentParser:
                     "timeout_always",
                     "verify_mismatch",
                     "order_frozen",
+                    "lease_loss",
                 ],
             )
     trace = commands.add_parser("trace", help="Read events or follow the workspace SSE stream")
@@ -302,6 +326,31 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.me()
     if verb == "operations":
         return client.operations(args.window)
+    if verb == "branches":
+        return client.branches(
+            kind=args.kind, root=args.root, source=args.source, limit=args.limit, offset=args.offset
+        )
+    if verb == "branch":
+        return client.wait_branch(args.id) if args.wait else client.branch(args.id)
+    if verb in ("simulate-order", "simulate-session", "preview-order"):
+        body = load_document(args.file)
+        if not isinstance(body, dict):
+            raise ValueError("Expected a JSON object")
+        if args.sequence is not None:
+            if "event" in body:
+                raise ValueError("Choose one event via the file or --sequence")
+            if verb == "simulate-session":
+                body["event"] = next(
+                    (e for e in client.session_events(args.run) if e["sequence"] == args.sequence),
+                    None,
+                )
+            else:
+                body["event"] = observation(client, args)
+        if verb == "preview-order":
+            return client.preview_order(args.run, body)
+        submit = client.fork_session if verb == "simulate-session" else client.fork_order
+        branch = submit(args.run, body, key=args.key)
+        return client.wait_branch(branch["id"]) if args.wait else branch
     if verb == "tools":
         return client.runtime_catalog()
     if verb == "inventory":

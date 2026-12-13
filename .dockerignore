@@ -12,6 +12,7 @@
 !sdk/typescript/
 !sdk/typescript/src/
 !sdk/typescript/src/runtime.ts
+!sdk/typescript/src/simulation.ts
 !migrations/
 !migrations/*.py
 !migrations/*.mako

@@ -127,13 +127,18 @@ def agent_drill(client: httpx.Client) -> None:
         compose("start", "worker")
     result = wait_for(client, endpoint, "status", "succeeded")
     assert result["result"]["remaining"] == before - 2 and stock() == before - 2
-    names = [e["kind"] for e in client.get(endpoint + "/events").raise_for_status().json()]
+    history = client.get(endpoint + "/events").raise_for_status().json()
+    names = [e["kind"] for e in history]
     assert (
         names.count("runtime.recovered")
         == names.count("runtime.committed")
         == names.count("runtime.succeeded")
         == 1
     )
+    shadow = simulate(
+        client, "sessions", sid, result["binding"]["profile"]["revision"], history[-1]
+    )
+    assert shadow["result"]["remaining"] == before - 2 and stock() == before - 2
     assert client.get("/v1/audit/verify").raise_for_status().json()["valid"]
     print(
         json.dumps(
@@ -146,6 +151,35 @@ def agent_drill(client: httpx.Client) -> None:
             }
         )
     )
+
+
+def simulate(client: httpx.Client, family: str, source: str, revision: int, event: dict) -> dict:
+    scenario = {
+        "label": "Isolated recovery drill",
+        "revision": revision,
+        "fault": "lease_loss",
+        "event": {"sequence": event["sequence"], "hash": event["hash"]},
+    }
+    path = "/v1/simulations"
+    branch = (
+        client.post(
+            f"{path}/{family}/{source}",
+            headers={"Idempotency-Key": uuid.uuid4().hex},
+            json=scenario,
+        )
+        .raise_for_status()
+        .json()
+    )
+    result = wait_for(client, path + "/" + branch["id"], "status", "succeeded")
+    assert result["recoveries"] == 1 and result["verified"] and result["verdict"] == "approval"
+    assert (
+        client.get(path, params={"source": source}).raise_for_status().json()[0]["id"]
+        == branch["id"]
+    )
+    print(
+        f"PASS · {family} historical branch recovered its lost lease and verified a sandbox receipt"
+    )
+    return result
 
 
 def main() -> None:
@@ -231,6 +265,14 @@ def main() -> None:
             == 1
         )
         assert client.get("/v1/audit/verify").raise_for_status().json()["valid"]
+        shadow = simulate(
+            client,
+            "orders",
+            rid,
+            client.get("/v1/policy").raise_for_status().json()["revision"],
+            next(e for e in events if e["kind"] == "order.read"),
+        )
+        assert shadow["result"]["writes"] == 0 and shadow["result"]["delta_cents"] == -500000
         agent_drill(client)
         print(
             json.dumps(

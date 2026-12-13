@@ -41,8 +41,21 @@ def check(directory: Path, python: Path, node: Path) -> None:
             "bb=Blackbox(os.environ['BB_URL'],demo=True); " + script,
         )
 
-    def cli(*arguments: str) -> Any:
-        return run(str(python / "bin/blackbox"), "--demo", "--compact", *arguments)
+    def cli(*arguments: str, expected: int = 0) -> Any:
+        process = subprocess.run(
+            [str(python / "bin/blackbox"), "--demo", "--compact", *arguments],
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=directory,
+            timeout=45,
+        )
+        assert process.returncode == expected, (
+            arguments[0],
+            process.returncode,
+            process.stderr[:512],
+        )
+        return json.loads(process.stdout)
 
     with demo_server() as url:
         import httpx
@@ -73,6 +86,11 @@ def check(directory: Path, python: Path, node: Path) -> None:
         assert cli("session-events", row["id"]) == js(
             "console.log(JSON.stringify(await bb.sessionEvents(process.env.BB_SESSION)))"
         )
+        search = py("print(json.dumps(bb.search_sessions('SKU-1001',sandbox=False)))")
+        assert search == js(
+            "console.log(JSON.stringify(await bb.searchSessions({q:'SKU-1001',sandbox:false})))"
+        )
+        assert search["items"][0]["id"] == row["id"] and search["next_cursor"] is None
         print("PASS · typed tools, session, approval, receipt and events across both SDKs and CLI")
         admission = cli("model-release")
         assert admission["state"] == "unconfigured" and not admission["allowed"]
@@ -204,6 +222,97 @@ def check(directory: Path, python: Path, node: Path) -> None:
             == earlier["id"]
         )
         print("PASS · one historical snapshot and idempotency key across CLI and both clients")
+        scenario = {
+            "label": "Refund replay",
+            "revision": cli("policy")["revision"],
+            "thresholds": {"auto_limit_cents": 500000, "hard_limit_cents": 800000},
+            "fault": "lease_loss",
+        }
+        (directory / "scenario.json").write_text(json.dumps(scenario))
+        env["BB_SCENARIO"] = json.dumps({**scenario, "event": point})
+        preview = cli(
+            "preview-order", submitted["id"], "scenario.json", "--sequence", str(point["sequence"])
+        )
+        assert (
+            preview["candidate"]["verdict"] == "allow"
+            and preview["baseline"]["verdict"] == "approval"
+        )
+        assert preview == js(
+            "console.log(JSON.stringify(await bb.previewOrder(process.env.BB_RUN,JSON.parse(process.env.BB_SCENARIO))))"
+        )
+        assert preview == py(
+            "print(json.dumps(bb.preview_order(os.environ['BB_RUN'],json.loads(os.environ['BB_SCENARIO']))))"
+        )
+        simulation = js(
+            "console.log(JSON.stringify(await bb.forkOrder(process.env.BB_RUN,JSON.parse(process.env.BB_SCENARIO),{key:'fork-order'})))"
+        )
+        env["BB_BRANCH"] = simulation["id"]
+        shadow = py("print(json.dumps(bb.wait_branch(os.environ['BB_BRANCH'])))")
+        assert shadow["verified"] and shadow["recoveries"] == 1 and shadow["verdict"] == "allow"
+        assert cli("branch", simulation["id"]) == shadow
+        assert (
+            cli(
+                "simulate-order",
+                submitted["id"],
+                "scenario.json",
+                "--sequence",
+                str(point["sequence"]),
+                "--key",
+                "fork-order",
+                "--wait",
+            )
+            == shadow
+        )
+        assert shadow == py(
+            "print(json.dumps(bb.fork_order(os.environ['BB_RUN'],json.loads(os.environ['BB_SCENARIO']),key='fork-order')))"
+        )
+        session_event = cli("session-events", row["id"])[-1]
+        session_test = {
+            "label": "Stock replay",
+            "revision": verified["binding"]["profile"]["revision"],
+            "available": 0,
+            "event": session_event,
+        }
+        env["BB_SCENARIO"] = json.dumps(session_test)
+        branch = py(
+            "print(json.dumps(bb.fork_session(os.environ['BB_SESSION'],json.loads(os.environ['BB_SCENARIO']),key='fork-session')))"
+        )
+        env["BB_BRANCH"] = branch["id"]
+        stock_preview = js(
+            "console.log(JSON.stringify(await bb.waitBranch(process.env.BB_BRANCH)))"
+        )
+        assert (
+            stock_preview["status"] == "blocked"
+            and stock_preview["reason"] == "runtime.stock_insufficient"
+        )
+        assert stock_preview == js(
+            "console.log(JSON.stringify(await bb.forkSession(process.env.BB_SESSION,JSON.parse(process.env.BB_SCENARIO),{key:'fork-session'})))"
+        )
+        (directory / "session-test.json").write_text(
+            json.dumps({k: v for k, v in session_test.items() if k != "event"})
+        )
+        assert (
+            cli(
+                "simulate-session",
+                row["id"],
+                "session-test.json",
+                "--sequence",
+                str(session_event["sequence"]),
+                "--key",
+                "fork-session",
+                expected=3,  # CLI makes an expected policy block visible to pipelines.
+            )
+            == stock_preview
+        )
+        branches = cli("branches", "--root", row["id"])
+        assert len(branches) == 1 and branches[0]["id"] == branch["id"]
+        assert branches == py("print(json.dumps(bb.branches(root=os.environ['BB_SESSION'])))")
+        assert branches == js(
+            "console.log(JSON.stringify(await bb.branches({root:process.env.BB_SESSION})))"
+        )
+        print(
+            "PASS · point-in-time scenario, lease recovery and stock simulation across CLI and SDKs"
+        )
         cases = cli(
             "case-from-run",
             submitted["id"],
