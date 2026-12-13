@@ -219,3 +219,27 @@ test('paired experiments strip nested event payloads, keep keys and wait for the
   await client.cancelExperiment(trial.id)
   assert.equal(calls[3][0], baseUrl + '/v1/runtime/experiments/trial_1/cancel')
 })
+
+
+test('preview pins only the selected session submission', async () => {
+  const seen = []
+  const client = new Blackbox({
+    baseUrl,
+    demo: true,
+    fetch: async (url, options) => {
+      seen.push([url, options.headers['X-Blackbox-Preview'], options.body])
+      return Response.json({})
+    },
+  })
+  const key = 'attempt'
+  for (const previewHash of ['bad', '', 'a'.repeat(64) + '\n'])
+    await assert.rejects(client.startSession({}, { key, previewHash }), /fingerprint/)
+  await client.previewSession({})
+  await client.startSession({}, { key, previewHash: 'a'.repeat(64) })
+  await client.startSession({}, { key: 'fresh' })
+  assert.deepEqual(seen, [
+    [baseUrl + '/v1/runtime/sessions/preview', undefined, '{}'],
+    [baseUrl + '/v1/runtime/sessions', 'a'.repeat(64), '{}'],
+    [baseUrl + '/v1/runtime/sessions', undefined, '{}'],
+  ])
+})

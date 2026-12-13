@@ -1,12 +1,14 @@
 """Tenant and machine scoped routes for tool discovery, grants and agent sessions."""
 
-from fastapi import APIRouter, Request, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Header, Request, Response
 from pydantic import Field
 from sqlalchemy import or_, select
 
 from .. import contracts as views
 from ..audit import event_body, serialize_event
-from ..domain import Contract, DecisionInput, Problem, Slug, digest
+from ..domain import Contract, DecisionInput, Hash, Problem, Slug, digest
 from ..identity import human
 from ..operations import Window
 from ..routes import Key, PageSize, Principal, config_for, db_for, router
@@ -20,6 +22,7 @@ from .contracts import (
     GrantChange,
     Profile,
     Proposal,
+    SessionPreview,
     SessionRequest,
     SessionStatus,
     SessionSummary,
@@ -74,11 +77,24 @@ def inventory(request: Request, actor: Principal, limit: PageSize = 100) -> list
         ]
 
 
+@runtime_router.post("/sessions/preview")
+def preview_session(request: Request, actor: Principal, body: SessionRequest) -> SessionPreview:
+    """Validate the plan without running any tools or reserving capacity."""
+    return runtime(request).preview(actor, body)
+
+
 @runtime_router.post("/sessions", status_code=201, responses=views.duplicate(SessionView))
 def start_session(
-    request: Request, response: Response, actor: Principal, key: Key, body: SessionRequest
+    request: Request,
+    response: Response,
+    actor: Principal,
+    key: Key,
+    body: SessionRequest,
+    preview_hash: Annotated[Hash | None, Header(alias="X-Blackbox-Preview")] = None,
 ) -> SessionView:
-    result, created = runtime(request).submit(actor, body, key)
+    if len(request.headers.getlist("X-Blackbox-Preview")) > 1:
+        raise Problem("runtime.duplicate_preview", "Provide a single preview fingerprint", 422)
+    result, created = runtime(request).submit(actor, body, key, preview_hash=preview_hash)
     if not created:
         response.status_code = 200
     return result

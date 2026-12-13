@@ -2,6 +2,8 @@
 
 [通用 Agent 会话](../../docs/agent-runtime.md)支持 `runtime_catalog`、`start_session`、`wait_session`、`propose` 和 `review_session`。参见[逐轮控制示例](../../examples/runtime/controller.py)。
 
+用 `plan = bb.preview_session(spec)` [预检](../../docs/agent-runtime.md#启动前预检)，确认工具、预算与数据外发范围后使用 `bb.start_session(spec, key="task-1", preview_hash=plan["fingerprint"])` 锁定执行计划。CLI 对应 `session-preview spec.json` 和 `session-start spec.json --key task-1 --preview-hash "$PLAN_HASH"`。
+
 [会话洞察](../../docs/monitoring.md#从会话图表进入单次运行)支持 `session_operations("1h", sandbox=False)`。使用 `search_sessions(created_from=stats["start"], created_before=stats["end"], sandbox=False)` 读取同一批会话。可选 `agent`、`target`、`model`、`source`、`status` 与 `before` 游标过滤。CLI 使用 `session-operations` 与 `session-search`。文本来自 `--query-stdin` 时请通过受控输入传入。
 
 [会话回归评估](../../docs/session-experiments.md)可用 `start_experiment` 成对提交、`wait_experiment` 读取最终判分、`cancel_experiment` 停止未完成的分支。CLI 使用 `experiment-start trial.json --key trial-1 --wait`，门槛未通过时退出码为 3。

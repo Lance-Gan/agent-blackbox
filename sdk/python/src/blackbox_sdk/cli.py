@@ -97,9 +97,12 @@ def arguments() -> argparse.ArgumentParser:
     grant.add_argument("agent")
     grant.add_argument("file", type=Path)
     grant.add_argument("--revision", type=int, required=True)
+    plan = commands.add_parser("session-preview", help="Resolve the tool plan without executing it")
+    plan.add_argument("file", type=Path)
     start = commands.add_parser("session-start", help="Start a typed tool graph from JSON")
     start.add_argument("file", type=Path)
     start.add_argument("--key", required=True)
+    start.add_argument("--preview-hash", help="Require this reviewed execution fingerprint")
     start.add_argument("--wait", action="store_true")
     sessions = commands.add_parser("sessions")
     sessions.add_argument("--agent")
@@ -426,7 +429,7 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
         return client.runtime_catalog()
     if verb == "inventory":
         return client.inventory()
-    if verb in ("session-start", "session-propose", "agent-grant"):
+    if verb in ("session-start", "session-preview", "session-propose", "agent-grant"):
         body = load_document(args.file)
         if not isinstance(body, dict):
             raise ValueError("Expected a JSON object")
@@ -436,7 +439,9 @@ def execute(client: Blackbox, args: argparse.Namespace) -> Any:
             if set(body) != {"turn", "tool", "arguments", "rationale"}:
                 raise ValueError("Expected turn, tool, arguments and rationale")
             return client.propose(args.session_id, **body)
-        row = client.start_session(body, key=args.key)
+        if verb == "session-preview":
+            return client.preview_session(body)
+        row = client.start_session(body, key=args.key, preview_hash=args.preview_hash)
         return client.wait_session(row["id"]) if args.wait else row
     if verb == "sessions":
         return client.sessions(

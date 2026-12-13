@@ -131,6 +131,15 @@ export type AgentSession = SessionSummary & {
   recoveries: number
   model_calls: number
 }
+export type PreviewWarning = 'runtime.step_limit' | 'runtime.unit_limit' | 'runtime.quantity_limit'
+export type SessionPreview = Pick<AgentSession, 'request' | 'binding' | 'fingerprint' | 'candidates'> & {
+  required: string[]
+  minimum_units: number
+  requires_approval: boolean
+  remote_model: string | null
+  external_reads: string[]
+  warnings: PreviewWarning[]
+}
 export type Stock = {
   sku: string
   name: string

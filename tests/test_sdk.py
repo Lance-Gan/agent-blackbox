@@ -120,3 +120,26 @@ def test_paired_experiment_pins_only_identity_and_waits_for_a_final_score(monkey
     assert len(saved) == 3
     client.cancel_experiment(item["id"])
     assert saved[-1] == ("/runtime/experiments/trial_1/cancel", "POST")
+
+
+def test_preview_hash_checked_before_io_and_never_reused(monkeypatch):
+    client = Blackbox(demo=True)
+    seen = []
+
+    def receive(req, timeout):
+        seen.append((req.full_url, req.get_header("X-blackbox-preview"), req.data))
+        return BytesIO(b"{}")
+
+    monkeypatch.setattr(client._client, "open", receive)
+    for value in ("invalid", "a" * 64 + "\n", ""):
+        with pytest.raises(ValueError):
+            client.start_session({}, key="test", preview_hash=value)
+    assert not seen
+    client.preview_session({})
+    client.start_session({}, key="test", preview_hash="a" * 64)
+    client.start_session({}, key="test2")
+    assert seen == [
+        (client.base_url + "/v1/runtime/sessions/preview", None, b"{}"),
+        (client.base_url + "/v1/runtime/sessions", "a" * 64, b"{}"),
+        (client.base_url + "/v1/runtime/sessions", None, b"{}"),
+    ]

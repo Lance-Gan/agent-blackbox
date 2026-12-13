@@ -237,6 +237,24 @@ class Binding(Contract):
     algorithm: str
 
 
+PreviewWarning = Literal["runtime.step_limit", "runtime.unit_limit", "runtime.quantity_limit"]
+
+
+class SessionPreview(Contract):
+    """Static execution envelope, without consulting a model or executing a tool."""
+
+    request: SessionRequest
+    binding: Binding
+    fingerprint: Hash
+    required: list[ToolName]
+    minimum_units: int
+    candidates: list[Candidate]
+    requires_approval: bool
+    remote_model: str | None
+    external_reads: list[ToolName]
+    warnings: list[PreviewWarning]
+
+
 class Review(Contract):
     fingerprint: Hash
     expires_at: int

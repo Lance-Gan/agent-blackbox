@@ -10,8 +10,15 @@ from ..identity import DEMO_AGENT, active_role, human
 from ..schema import AgentSession, Event, Tenant
 from ..simulation import SessionScenario
 from . import sandbox
-from .catalog import bind, profiles
-from .contracts import Proposal, SessionRequest, SessionView
+from .catalog import bind, candidates, profiles, remote_model, resolve
+from .contracts import (
+    Binding,
+    PreviewWarning,
+    Proposal,
+    SessionPreview,
+    SessionRequest,
+    SessionView,
+)
 from .state import ACTIVE, State, describe, emit, finish, integrity, schedule
 
 
@@ -61,6 +68,17 @@ def current(session: Session, actor: Actor, role: Role, settings: Settings) -> N
         raise Problem("runtime.actor_revoked", "Actor authorization expired", 403)
 
 
+def scoped_request(actor: Actor, request: SessionRequest) -> SessionRequest:
+    if actor.agent and actor.agent != request.agent:
+        raise Problem("agent_scope", "Credential is bound to another agent", 403)
+    return request.model_copy(update={"objective": scrub(request.objective)})
+
+
+def match_preview(expected: str | None, fingerprint: str) -> None:
+    if expected is not None and expected != fingerprint:
+        raise Problem("runtime.preview_changed", "Execution plan changed. Preview again.")
+
+
 class Runtime:
     def __init__(self, db: Database, settings: Settings):
         self.db = db
@@ -71,8 +89,58 @@ class Runtime:
             return DEMO_AGENT
         return actor
 
-    def submit(self, actor: Actor, request: SessionRequest, key: str) -> tuple[SessionView, bool]:
-        return self._start(actor, key, request=request)
+    def _bind(
+        self, session: Session, workspace: Tenant, request: SessionRequest
+    ) -> tuple[Binding, str]:
+        if workspace.policy["suspended"]:
+            raise Problem("runtime.suspended", "Execution is paused")
+        profile = profiles(session, self.settings, workspace.id).get(request.agent)
+        if not profile:
+            raise Problem("runtime.agent_denied", "No runtime grant for this agent", 403)
+        binding = bind(self.settings, workspace.id, profile, request)
+        return binding, digest([request.model_dump(), binding.model_dump()])
+
+    def preview(self, actor: Actor, request: SessionRequest) -> SessionPreview:
+        actor = self.operator(actor)
+        actor.require(Role.OPERATOR)
+        with self.db.transaction(write=True, tenant=actor.tenant) as session:
+            # Same lock order and fresh identity as submit. No session, event, tool or quota use.
+            workspace = tenant_for(session, actor.tenant, lock=True)
+            current(session, actor, Role.OPERATOR, self.settings)
+            request = scoped_request(actor, request)
+            binding, fingerprint = self._bind(session, workspace, request)
+        graph = {tool.name: tool for tool in binding.tools}
+        required = resolve(graph, binding.profile.grant.tools, [request.target])
+        units = sum(tool.units for tool in required)
+        warnings: list[PreviewWarning] = []
+        if len(required) > binding.limits.steps:
+            warnings.append("runtime.step_limit")
+        if units > binding.limits.units:
+            warnings.append("runtime.unit_limit")
+        if (
+            request.target == "inventory.reserve"
+            and int(request.inputs["quantity"]) > binding.profile.grant.max_reservation
+        ):
+            warnings.append("runtime.quantity_limit")
+        return SessionPreview(
+            request=request,
+            binding=binding,
+            fingerprint=fingerprint,
+            required=[tool.name for tool in required],
+            minimum_units=units,
+            candidates=candidates(request, binding, []),
+            requires_approval=graph[request.target].effect == "write",
+            remote_model=remote_model(self.settings, actor.tenant)
+            if request.model == "remote"
+            else None,
+            external_reads=[tool.name for tool in binding.tools if tool.driver != "native"],
+            warnings=warnings,
+        )
+
+    def submit(
+        self, actor: Actor, request: SessionRequest, key: str, *, preview_hash: str | None = None
+    ) -> tuple[SessionView, bool]:
+        return self._start(actor, key, request=request, preview_hash=preview_hash)
 
     def fork(
         self, actor: Actor, source_id: str, scenario: SessionScenario, key: str
@@ -89,6 +157,7 @@ class Runtime:
         request: SessionRequest | None = None,
         source_id: str | None = None,
         scenario: SessionScenario | None = None,
+        preview_hash: str | None = None,
     ) -> tuple[SessionView, bool]:
         actor = self.operator(actor)
         actor.require(Role.OPERATOR)
@@ -103,6 +172,7 @@ class Runtime:
                 request=request,
                 source_id=source_id,
                 scenario=scenario,
+                preview_hash=preview_hash,
             )
 
     def enqueue_locked(
@@ -115,6 +185,7 @@ class Runtime:
         request: SessionRequest | None = None,
         source_id: str | None = None,
         scenario: SessionScenario | None = None,
+        preview_hash: str | None = None,
     ) -> tuple[SessionView, bool]:
         """Called within a tenant transaction after current operator validation."""
         if actor.tenant != workspace.id:
@@ -123,15 +194,13 @@ class Runtime:
         if scenario and source_id:
             source = session_for(session, actor, source_id)
             integrity(session, source)
-            request = sandbox.request_for(source, scenario)
+            request = scoped_request(actor, sandbox.request_for(source, scenario))
             request_hash = digest(["scenario-v1", source_id, scenario.model_dump()])
         elif request:
             request_hash = digest(request.model_dump())
-            request = request.model_copy(update={"objective": scrub(request.objective)})
+            request = scoped_request(actor, request)
         else:
             raise Problem("simulation.invalid_request", "Missing scenario input", 422)
-        if actor.agent and actor.agent != request.agent:
-            raise Problem("agent_scope", "Credential is bound to another agent", 403)
         prior = session.scalar(
             select(AgentSession).where(
                 AgentSession.tenant == actor.tenant,
@@ -146,13 +215,10 @@ class Runtime:
                 or prior.source != source_id
             ):
                 raise Problem("key_conflict", "Key already used for another session")
+            match_preview(preview_hash, prior.fingerprint)
             return present(prior, actor), False
-        if workspace.policy["suspended"]:
-            raise Problem("runtime.suspended", "Execution is paused")
-        profile = profiles(session, self.settings, actor.tenant).get(request.agent)
-        if not profile:
-            raise Problem("runtime.agent_denied", "No runtime grant for this agent", 403)
-        binding = bind(self.settings, actor.tenant, profile, request)
+        binding, fingerprint = self._bind(session, workspace, request)
+        match_preview(preview_hash, fingerprint)
         check_capacity(session, actor.tenant, self.settings.max_active_runs)
         at = now_ms()
         deadline = at + binding.limits.seconds * 1000
@@ -168,7 +234,7 @@ class Runtime:
             request_key=key,
             request=request.model_dump(),
             binding=binding.model_dump(),
-            fingerprint=digest([request.model_dump(), binding.model_dump()]),
+            fingerprint=fingerprint,
             created_at=at,
             updated_at=at,
             due_at=deadline if interactive else at,

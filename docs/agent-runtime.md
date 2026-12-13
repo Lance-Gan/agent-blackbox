@@ -43,6 +43,20 @@ blackbox --demo inventory
 
 把 `SESSION` 和 `REVIEWED_FINGERPRINT` 换成已检查的值。示例库存初始为 120 时，首个申请成功后应为 117。重复提交同一请求和键只返回原会话。用 `SKU-1002` 请求 10 件可验证库存不足。`SKU-1003` 初始缺货。每次新实验使用独立幂等键。
 
+## 启动前预检
+
+`POST /v1/runtime/sessions/preview` 与启动共用输入、身份、授权和依赖校验。你能看到脱敏后的目标、首轮候选及参数、必经工具、最低执行单位、预算上限、审批要求和可能离开平台的只读调用。静态预检不调用工具或模型、不读取库存、不创建任务或预留容量。它无法预测库存、后续模型选择、审批结果或最终耗时。可选观察可能额外花费单位。`warnings` 指出完成目标必然超出步数、单位或预留上限的情况，允许有意测试拦截。
+
+```sh
+blackbox --demo session-preview examples/runtime/reserve.json
+# 核对计划，再将返回的 fingerprint 赋给 PLAN_HASH
+blackbox --demo session-start examples/runtime/reserve.json --key picking-43 --preview-hash "$PLAN_HASH"
+```
+
+正式提交可带 `X-Blackbox-Preview`，按执行时的脱敏请求、租户、授权版本、工具契约、有效预算及路由摘要核对。指纹不是授权秘密，不能代替登录、当前权限或独立审批。授权仍有效但执行计划发生变化时返回 409 `runtime.preview_changed`，需重新核对。权限撤销会直接拒绝。轮换同一路由的密钥不会使指纹变化。不带此头时保留直接启动方式。
+
+网络中断时用**完全相同的原始请求和幂等键**重试，已受理的任务会返回原记录。相同键加不同请求会冲突。`review.fingerprint` 绑定实际写入参数和当时观察，和静态预检指纹用途不同。
+
 ## 三种控制方式
 
 | 请求中的 model | 谁选择下一步 | 适用场景 |
@@ -64,6 +78,7 @@ SDK 收到 `awaiting_input` 时读取 `turn` 和 `candidates`。提交单个候�
 | `GET /catalog` | 列出工具、输入输出 JSON Schema、指纹及授权。绑定 Agent 的令牌仅见自己的范围 |
 | `PUT /agents/{agent}` | 管理员提交 `revision` 与完整 `grant`。新授权从 0 开始，旧版本不能覆盖并发修改 |
 | `GET /inventory` | 人员查看本地示例库存。默认最多 100 条 |
+| `POST /sessions/preview` | 操作员或管理员查看待执行计划。与会话启动使用同一套授权和输入校验 |
 | `POST /sessions` | 操作员或管理员提交目标，必需 `Idempotency-Key`，首次 201，重复 200 |
 | `GET /sessions` | 支持 `status`、`agent`、`source`、`limit` 和 `offset`。机器令牌仅可见同一 Agent 且由其主体发起的会话 |
 | `POST /sessions/search` | 按创建时间、环境、目标、上游会话、规划方式和正文筛选，使用游标翻页 |

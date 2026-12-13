@@ -1,6 +1,6 @@
 import type { SessionOperations } from './insights.js'
 export type * from './insights.js'
-import type { AgentSession, Controller, RuntimeCatalog, RuntimeProfile, RuntimeGrant, SessionSummary, SessionRequest, SessionStatus, Stock, ProposalInput } from './runtime.js'
+import type { AgentSession, Controller, RuntimeCatalog, RuntimeProfile, RuntimeGrant, SessionSummary, SessionPreview, SessionRequest, SessionStatus, Stock, ProposalInput } from './runtime.js'
 export type * from './runtime.js'
 import type { OrderScenario, SessionScenario, OrderPreview, Branch, BranchDetail, BranchQuery } from './simulation.js'
 export type * from './simulation.js'
@@ -429,6 +429,7 @@ export class Blackbox {
     key?: string,
     signal?: AbortSignal,
     stream = false,
+    previewHash?: string,
   ) {
     const headers: Record<string, string> = {
       ...this.#headers,
@@ -436,6 +437,10 @@ export class Blackbox {
     }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (key !== undefined) headers['Idempotency-Key'] = requestKey(key)
+    if (previewHash !== undefined) {
+      if (!/^[0-9a-f]{64}$/.test(previewHash)) throw new TypeError('Expected a preview fingerprint')
+      headers['X-Blackbox-Preview'] = previewHash
+    }
     const response = await this.#fetch(this.#url + path, {
       method,
       headers,
@@ -468,8 +473,9 @@ export class Blackbox {
     body?: unknown,
     key?: string,
     signal?: AbortSignal,
+    previewHash?: string,
   ): Promise<T> {
-    return (await this.#open(path, method, body, key, signal)).json()
+    return (await this.#open(path, method, body, key, signal, false, previewHash)).json()
   }
   me() {
     return this.#request<{
@@ -489,8 +495,11 @@ export class Blackbox {
   inventory() {
     return this.#request<Stock[]>('/runtime/inventory')
   }
-  startSession(request: SessionRequest, { key }: { key: string }) {
-    return this.#request<AgentSession>('/runtime/sessions', 'POST', request, requestKey(key))
+  previewSession(request: SessionRequest, signal?: AbortSignal) {
+    return this.#request<SessionPreview>('/runtime/sessions/preview', 'POST', request, undefined, signal)
+  }
+  startSession(request: SessionRequest, { key, previewHash }: { key: string; previewHash?: string }) {
+    return this.#request<AgentSession>('/runtime/sessions', 'POST', request, requestKey(key), undefined, previewHash)
   }
   getSession(id: string, signal?: AbortSignal) {
     return this.#request<AgentSession>('/runtime/sessions/' + resource(id), 'GET', undefined, undefined, signal)

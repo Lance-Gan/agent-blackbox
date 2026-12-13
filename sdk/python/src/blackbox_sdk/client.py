@@ -105,12 +105,17 @@ class Blackbox:
         key: str | None = None,
         *,
         stream: bool = False,
+        preview_hash: str | None = None,
     ) -> Any:
         headers = {**self._headers, "Accept": "text/event-stream" if stream else "application/json"}
         if key is not None:
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", key):
                 raise ValueError("Invalid idempotency key")
             headers["Idempotency-Key"] = key
+        if preview_hash is not None:
+            if not re.fullmatch("[0-9a-f]{64}", preview_hash):
+                raise ValueError("Expected a preview fingerprint")
+            headers["X-Blackbox-Preview"] = preview_hash
         data = None
         if body is not None:
             data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode()
@@ -138,9 +143,15 @@ class Blackbox:
             ) from exc
 
     def _request(
-        self, path: str, method: str = "GET", body: Data | None = None, key: str | None = None
+        self,
+        path: str,
+        method: str = "GET",
+        body: Data | None = None,
+        key: str | None = None,
+        *,
+        preview_hash: str | None = None,
     ) -> Any:
-        stream = self._open(path, method, body, key)
+        stream = self._open(path, method, body, key, preview_hash=preview_hash)
         try:
             with stream as response:
                 return json.load(response)
@@ -249,9 +260,16 @@ class Blackbox:
     def inventory(self) -> list[Data]:
         return cast(list[Data], self._request("/runtime/inventory"))
 
-    def start_session(self, request: Data, *, key: str) -> Data:
+    def preview_session(self, request: Data) -> Data:
+        """Resolve the plan without executing a tool, reserving quota, or starting a session."""
+        return cast(Data, self._request("/runtime/sessions/preview", "POST", request))
+
+    def start_session(self, request: Data, *, key: str, preview_hash: str | None = None) -> Data:
         """Start a bounded tool graph. Identity, inputs and graph stay pinned across retries."""
-        return cast(Data, self._request("/runtime/sessions", "POST", request, key))
+        return cast(
+            Data,
+            self._request("/runtime/sessions", "POST", request, key, preview_hash=preview_hash),
+        )
 
     def get_session(self, session_id: str) -> Data:
         return cast(Data, self._request("/runtime/sessions/" + _id(session_id)))

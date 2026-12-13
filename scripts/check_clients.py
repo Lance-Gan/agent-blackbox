@@ -67,8 +67,48 @@ def check(directory: Path, python: Path, node: Path) -> None:
         tools = cli("tools")
         assert tools == js("console.log(JSON.stringify(await bb.runtimeCatalog()))")
         assert tools == py("print(json.dumps(bb.runtime_catalog()))")
+        session_spec = {
+            "agent": "fulfillment",
+            "target": "inventory.reserve",
+            "objective": "Review reservation",
+            "inputs": {"sku": "SKU-1001", "quantity": 3, "region": "east"},
+        }
+        env["BB_SPEC"] = json.dumps(session_spec)
+        (directory / "session.json").write_text(env["BB_SPEC"])
+        preview = cli("session-preview", "session.json")
+        assert preview == py(
+            "print(json.dumps(bb.preview_session(json.loads(os.environ['BB_SPEC']))))"
+        )
+        assert preview == js(
+            "console.log(JSON.stringify(await bb.previewSession(JSON.parse(process.env.BB_SPEC))))"
+        )
+        assert (
+            preview["minimum_units"] == 10 and preview["requires_approval"] and not cli("sessions")
+        )
+        env["BB_PLAN_HASH"] = preview["fingerprint"]
         row = py(
-            "print(json.dumps(bb.start_session({'agent':'fulfillment','target':'inventory.reserve','objective':'Review reservation','inputs':{'sku':'SKU-1001','quantity':3,'region':'east'}},key='reserve-sdk')))"
+            "print(json.dumps(bb.start_session(json.loads(os.environ['BB_SPEC']),key='reserve-sdk',preview_hash=os.environ['BB_PLAN_HASH'])))"
+        )
+        assert row["fingerprint"] == preview["fingerprint"]
+        assert (
+            row["id"]
+            == js(
+                "console.log(JSON.stringify(await bb.startSession(JSON.parse(process.env.BB_SPEC),{key:'reserve-sdk',previewHash:process.env.BB_PLAN_HASH})))"
+            )["id"]
+        )
+        assert (
+            row["id"]
+            == cli(
+                "session-start",
+                "session.json",
+                "--key",
+                "reserve-sdk",
+                "--preview-hash",
+                preview["fingerprint"],
+            )["id"]
+        )
+        print(
+            "PASS · identical non-executing preview and pinned start with retries in both SDKs and CLI"
         )
         env["BB_SESSION"] = row["id"]
         review = js("console.log(JSON.stringify(await bb.waitSession(process.env.BB_SESSION)))")
