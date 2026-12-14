@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d1211" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; media-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Agent Blackbox · Product film and walkthrough</title>
+    <meta
+      name="description"
+      content="Watch an AI refund stop for review. Follow the demo receipt, worker takeover and planner comparison with English and Chinese captions."
+    />
+    <meta property="og:title" content="Agent Blackbox · A ¥5,000 decision" />
+    <meta property="og:description" content="Watch the product film and the 73-second console walkthrough." />
+    <meta property="og:image" content="https://lance-gan.github.io/agent-blackbox/trailer.webp" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='5' fill='%23151c1a'/%3E%3Cpath fill='%23f1f4ef' d='M4 6h7v24H4zm10 0h7v9h-7zm0 12h7v12h-7zm10-2h8v14h-8z'/%3E%3Cpath fill='%23FF7845' d='M24 6h8v7h-8z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="player.css" />
+    <script defer src="player.js"></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 18 6M7 6h11v11" /></symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <path d="m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2m-3 3-2 2a5 5 0 0 1-7-7l2-2" />
+      </symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></symbol>
+      <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="world" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="4" ry="9" />
+        <path d="M3 12h18" />
+      </symbol>
+    </svg>
+    <header>
+      <div class="mast wrap">
+        <a class="brand" href="https://github.com/Lance-Gan/agent-blackbox">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path fill="currentColor" d="M2 4h7v24H2zm10 0h7v9h-7zm0 12h7v12h-7zm10-2h8v14h-8z" />
+            <path fill="#ff7845" d="M22 4h8v7h-8z" />
+          </svg>
+          Agent Blackbox
+        </a>
+        <nav aria-label="Videos" id="videos">
+          <a data-film="trailer" href="?film=trailer"
+            ><span data-en="Product film" data-zh="宣传片">Product film</span> <small>00:52</small></a
+          >
+          <a data-film="demo" href="?film=demo"
+            ><span data-en="Walkthrough" data-zh="操作演示">Walkthrough</span> <small>01:13</small></a
+          >
+        </nav>
+        <div class="tools">
+          <button type="button" id="language">
+            <svg class="ic" aria-hidden="true"><use href="#world" /></svg
+            ><span data-en="中文" data-zh="English">中文</span>
+          </button>
+          <a href="https://github.com/Lance-Gan/agent-blackbox" class="source"
+            >GitHub<svg aria-hidden="true" class="ic"><use href="#external" /></svg
+          ></a>
+        </div>
+      </div>
+    </header>
+
+    <noscript>
+      <p class="wrap">
+        <a href="product-film.mp4">Product film · 宣传片</a> ·
+        <a href="walkthrough.mp4">Walkthrough · 操作演示</a>
+      </p>
+    </noscript>
+    <main class="wrap" hidden>
+      <div class="theater">
+        <section class="player" aria-labelledby="title">
+          <div class="picture">
+            <video id="screen" controls playsinline preload="metadata" aria-labelledby="title"></video>
+            <button id="cover" type="button" hidden>
+              <img alt="" width="1920" height="1080" />
+            </button>
+          </div>
+          <div class="subtitles">
+            <button type="button" id="cc" aria-pressed="true">CC</button>
+            <p id="caption"></p>
+            <label class="speed"
+              ><span class="sr" data-en="Playback speed" data-zh="播放速度">Playback speed</span>
+              <select id="speed">
+                <option value="0.75">0.75×</option>
+                <option selected value="1">1×</option>
+                <option value="1.25">1.25×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+              <svg class="ic" aria-hidden="true"><use href="#chevron" /></svg>
+            </label>
+          </div>
+          <p
+            id="error"
+            role="alert"
+            hidden
+            data-en="Playback unavailable. Download the MP4 or read the transcript."
+            data-zh="当前无法播放，请下载 MP4 或查看字幕全文。"
+          ></p>
+        </section>
+        <aside aria-labelledby="chapters-heading">
+          <div class="section-head">
+            <h2 id="chapters-heading" data-en="Chapters" data-zh="视频章节">Chapters</h2>
+            <span id="ordinal"></span>
+          </div>
+          <ol id="chapters"></ol>
+          <a id="next" href="?film=demo">
+            <span></span>
+            <svg class="ic" aria-hidden="true"><use href="#arrow" /></svg>
+          </a>
+        </aside>
+      </div>
+      <div class="details">
+        <div>
+          <h1 id="title"></h1>
+          <p id="description"></p>
+        </div>
+        <div class="actions">
+          <button type="button" id="share">
+            <svg class="ic" aria-hidden="true"><use href="#copy" /></svg
+            ><span data-en="Copy link at" data-zh="复制链接">Copy link at</span>
+            <time id="share-time">00:00</time>
+          </button>
+          <a download id="save" href="product-film.mp4"
+            ><svg class="ic" aria-hidden="true"><use href="#download" /></svg>
+            <span data-en="Download MP4" data-zh="下载 MP4">Download MP4</span></a
+          >
+        </div>
+      </div>
+      <p id="feedback" role="status"></p>
+      <input type="text" id="manual" readonly hidden />
+      <details>
+        <summary>
+          <span data-en="Transcript" data-zh="字幕全文">Transcript</span
+          ><svg class="ic" aria-hidden="true"><use href="#chevron" /></svg>
+        </summary>
+        <ol id="transcript"></ol>
+      </details>
+      <footer>
+        <span data-en="Local demo ledger · No live payments" data-zh="本地演示账本 · 不涉及真实支付"
+          >Local demo ledger · No live payments</span
+        >
+        <a id="guide" href="https://github.com/Lance-Gan/agent-blackbox#run-the-local-demo"
+          ><span data-en="Run the demo" data-zh="启动演示">Run the demo</span
+          ><svg class="ic" aria-hidden="true"><use href="#external" /></svg
+        ></a>
+      </footer>
+    </main>
+    <script id="captions" type="application/json">
+      {"trailer":[{"start":0,"end":4000,"en":"An AI agent proposes a ¥5,000 refund. Who decides?","zh":"AI 智能体提出退款 5,000 元。谁来决定？"},{"start":4000,"end":8000,"en":"This order has a ¥1,000 automatic refund limit.","zh":"这笔订单的累计自动退款额度是 1,000 元。"},{"start":8000,"end":12000,"en":"The worker pauses. The simulation makes no ledger entries.","zh":"执行器暂停。模拟过程没有写入账本。"},{"start":12000,"end":15000,"en":"A second person checks the order and payment.","zh":"另一位审核人核对订单和支付记录。"},{"start":15000,"end":18000,"en":"Approval would leave ¥3,500 refundable.","zh":"如果批准，剩余可退金额将是 3,500 元。"},{"start":18000,"end":22000,"en":"The worker rechecks access and the order, then verifies the receipt.","zh":"审批通过后，执行器复核权限和订单，再核验本地退款回执。"},{"start":22000,"end":26000,"en":"Now test an inventory reservation. What if the worker stops?","zh":"再看库存预留。如果执行器中途失联呢？"},{"start":26000,"end":30000,"en":"Two planners face three conditions. Stock stays at 120.","zh":"两种规划策略对照测试三种情形，库存保持 120 件。"},{"start":30000,"end":33000,"en":"In this drill, a second worker took over after 562 ms.","zh":"这次演练中，备用执行器在 562 毫秒后接管。"},{"start":33000,"end":36000,"en":"Compare events #55 and #62 in Time Machine.","zh":"在时间机中对比第 55 和第 62 条事件。"},{"start":36000,"end":40000,"en":"On a shortage, the candidate checks stock before quoting.","zh":"遇到缺货，候选策略优先查库存，省去运费报价。"},{"start":40000,"end":43500,"en":"The candidate passes all three tests and uses two fewer units.","zh":"候选策略通过全部三项测试，消耗 23 个执行单位，比基线少 2 个。"},{"start":43500,"end":46000,"en":"You can verify all 118 events offline.","zh":"全部 118 条事件都可以离线核验。"},{"start":46000,"end":49000,"en":"Agent Blackbox is a self-hosted runtime for AI agents.","zh":"Agent Blackbox 是一套可自托管的 AI 智能体运行平台。"},{"start":49000,"end":52000,"en":"Try the local demo without a model key.","zh":"无需模型密钥，即可在本机体验。"}],"demo":[{"start":0,"end":2620,"en":"A customer asks for ¥5,000 back on an ¥8,500 order.","zh":"客户为一笔 8,500 元的订单申请退款 5,000 元。"},{"start":2620,"end":5223,"en":"The request exceeds the ¥1,000 automatic limit. The worker pauses.","zh":"申请超过 1,000 元自动额度，执行器暂停。"},{"start":5223,"end":7910,"en":"Open the review node to see what the policy engine recorded.","zh":"打开审批节点，核对策略引擎记录的依据。"},{"start":7910,"end":13483,"en":"Return to the exact request and inspect the preceding policy decision.","zh":"回到申请发起的事件，并查看前一阶段的策略判定。"},{"start":13483,"end":17980,"en":"An independent reviewer checks the order version and the ¥3,500 balance after refund.","zh":"另一名审核人核对订单版本和预计剩余可退金额 3,500 元。"},{"start":17980,"end":19621,"en":"Approval binds this decision to the reviewed request.","zh":"这次批准绑定到已经核对的申请。"},{"start":19621,"end":23321,"en":"The worker rechecks the request and confirms the receipt in the local ledger.","zh":"执行器再次检查申请，并在本地演示账本核实回执。"},{"start":23321,"end":27240,"en":"The recovery drill starts with a stock reservation. Only three steps are allowed.","zh":"恢复演练从库存预留开始。采集阶段只允许执行三步。"},{"start":27240,"end":31189,"en":"The fourth step is blocked. Stock stays at 120.","zh":"第四步被拦截，库存仍为 120 件。"},{"start":31189,"end":35864,"en":"Two planners try the same three conditions in six isolated branches.","zh":"两个规划器在六条隔离分支上测试相同的三组条件。"},{"start":35864,"end":39116,"en":"The candidate passes all three cases using 23 units. The baseline uses 25.","zh":"候选版本用 23 个单位通过三项，基线消耗 25 个单位。"},{"start":39116,"end":42620,"en":"Follow the worker from lease loss at #55 to takeover at #62.","zh":"从 #55 租约失联追溯到 #62 接管。"},{"start":42620,"end":47253,"en":"Export the 562 ms interval to verify it against the full archive offline.","zh":"导出这段 562 毫秒的区间索引，用完整归档离线核验。"},{"start":47253,"end":51670,"en":"Widen the interval to compare the initial plan with the verified result.","zh":"扩大对比区间，核对最初计划和最终结果。"},{"start":51670,"end":53971,"en":"The completed branch retains one recorded recovery.","zh":"分支完成，并保留了一次恢复的记录。"},{"start":53971,"end":58959,"en":"Under shortage, checking stock before quoting saves two units.","zh":"缺货时先查库存再询价，可以节省两个执行单位。"},{"start":58959,"end":63390,"en":"Compare four historical proposals using identical inputs for both planners.","zh":"两种规划器使用相同输入，对照四个历史提议。"},{"start":63390,"end":67127,"en":"Eight local predictions use no business tools. The candidate gets four right.","zh":"八次本地预测不调用业务工具。候选版本四题全对。"},{"start":67127,"end":70520,"en":"At #65 the candidate checks stock. The baseline asks for a shipping quote.","zh":"在 #65，候选先查库存，基线先询运费。"},{"start":70520,"end":72680,"en":"Open event #118 to inspect the comparison report hash.","zh":"查看 #118，核对工具选择报告的摘要。"}]}
+    </script>
+  </body>
+</html>
