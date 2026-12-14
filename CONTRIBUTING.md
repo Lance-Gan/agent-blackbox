@@ -19,6 +19,8 @@ The UI defaults to English. Use the [typed catalogue](web/src/i18n/zh.ts) for Si
 
 `make sample` verifies the [English walkthrough](docs/demo/english/README.md) and the [inventory demonstration](docs/demo/runtime/README.md) offline. `make review` bundles all three recordings and their evidence in `dist/review.html`. When updating a recording, include captions and evidence from the same run, check all offline browser tests, and verify the complete offline deployment kit.
 
+The [two-film player](docs/films/README.md) has a separate static build. Use `make films` in a clean checkout, then run `node web/scripts/check-films.mjs dist/films` with Chrome installed. This tests real MP4 decoding, bilingual captions, chapter and transcript navigation, keyboard input, layout and accessibility. The build includes only the files in the [publication list](scripts/build_films.py). Keep application assets, review archives and runtime data out of the Pages source.
+
 To update the English guide, run `npm run screenshots:english` in `web` after building. The separate capture uses a fresh workspace. Only commit reviewed sample images. Never include credentials, personal data or private archives.
 
 ## 准备环境
@@ -41,6 +43,7 @@ uv run --locked python -m blackbox demo
 | [migrations](migrations) | Alembic 迁移历史 |
 | [web/src](web/src) | React 控制台、事件回放、监控、策略和审批 |
 | [web/review](web/review) | 离线验收页模板与本地交互，独立于在线控制台构建 |
+| [web/films](web/films) | 两支视频的独立静态播放器，含双语字幕和章节导航。见[构建和检查](docs/films/README.md) |
 | [sdk](sdk) | 可独立安装的 Python 与 TypeScript 客户端 |
 | [tests](tests) | 领域、权限、并发、接口、集成与 SDK 回归测试 |
 | [scripts](scripts) | 进程、HTTPS 商户、容器故障、恢复和负载实验 |

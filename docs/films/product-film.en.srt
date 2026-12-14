@@ -1,0 +1,59 @@
+1
+00:00:00,000 --> 00:00:04,000
+An AI agent proposes a ¥5,000 refund. Who decides?
+
+2
+00:00:04,000 --> 00:00:08,000
+This order has a ¥1,000 automatic refund limit.
+
+3
+00:00:08,000 --> 00:00:12,000
+The worker pauses. The simulation makes no ledger entries.
+
+4
+00:00:12,000 --> 00:00:15,000
+A second person checks the order and payment.
+
+5
+00:00:15,000 --> 00:00:18,000
+Approval would leave ¥3,500 refundable.
+
+6
+00:00:18,000 --> 00:00:22,000
+The worker rechecks access and the order, then verifies the receipt.
+
+7
+00:00:22,000 --> 00:00:26,000
+Now test an inventory reservation. What if the worker stops?
+
+8
+00:00:26,000 --> 00:00:30,000
+Two planners face three conditions. Stock stays at 120.
+
+9
+00:00:30,000 --> 00:00:33,000
+In this drill, a second worker took over after 562 ms.
+
+10
+00:00:33,000 --> 00:00:36,000
+Compare events #55 and #62 in Time Machine.
+
+11
+00:00:36,000 --> 00:00:40,000
+On a shortage, the candidate checks stock before quoting.
+
+12
+00:00:40,000 --> 00:00:43,500
+The candidate passes all three tests and uses two fewer units.
+
+13
+00:00:43,500 --> 00:00:46,000
+You can verify all 118 events offline.
+
+14
+00:00:46,000 --> 00:00:49,000
+Agent Blackbox is a self-hosted runtime for AI agents.
+
+15
+00:00:49,000 --> 00:00:52,000
+Try the local demo without a model key.

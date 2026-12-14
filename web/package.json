@@ -14,8 +14,8 @@
     "test:surfaces": "playwright test --config=surfaces.config.ts",
     "screenshots": "playwright test --config=capture.config.ts",
     "screenshots:english": "playwright test --config=capture.en.config.ts",
-    "format": "prettier --write src scripts e2e capture review/*.js review/*.css *.ts *.json index.html",
-    "check": "prettier --check src scripts e2e capture review/*.js review/*.css *.ts index.html && npm run typecheck && npm run check:i18n",
+    "format": "prettier --write src scripts e2e capture films review/*.js review/*.css *.ts *.json index.html",
+    "check": "prettier --check src scripts e2e capture films review/*.js review/*.css *.ts index.html && npm run typecheck && npm run check:i18n",
     "check:i18n": "node scripts/check-i18n.mjs"
   },
   "dependencies": {

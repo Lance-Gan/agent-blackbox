@@ -4,3 +4,8 @@ docs/demo/**/*.json -text
 docs/demo/**/*.srt -text
 docs/demo/**/*.mp4 binary
 docs/demo/**/*.png binary
+
+# Published film assets have a byte-exact checksum manifest.
+docs/films/*.mp4 binary
+docs/films/*.webp binary
+docs/films/*.srt -text

@@ -1,7 +1,7 @@
 UV ?= uv
 NODE ?= npm
 
-.PHONY: setup build demo test smoke connectors openapi check clients browser compose monitoring manifests dispatch model-release offline sample review
+.PHONY: setup build demo test smoke connectors openapi check clients browser compose monitoring manifests dispatch model-release offline sample review films
 setup:
 	$(UV) sync --locked
 	$(NODE) ci --prefix web
@@ -54,6 +54,9 @@ sample:
 
 review:
 	$(UV) run --locked python -I scripts/build_review.py
+
+films:
+	$(UV) run --locked python -I scripts/build_films.py
 
 monitoring:
 	sh scripts/check_prometheus.sh

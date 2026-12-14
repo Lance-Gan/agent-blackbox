@@ -88,7 +88,9 @@ jobs:
         with:
           python-version: '3.10'
       - name: Verify the recordings without installing the server
-        run: python -I scripts/build_review.py --output "$RUNNER_TEMP/review-minimum.html"
+        run: |
+          python -I scripts/build_review.py --output "$RUNNER_TEMP/review-minimum.html"
+          python -I scripts/build_films.py --output "$RUNNER_TEMP/films"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.13'
@@ -113,6 +115,8 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm test
+      - name: Play both films in Chrome and check chapters, captions and accessibility
+        run: node web/scripts/check-films.mjs "$RUNNER_TEMP/films"
       - name: Check English and Chinese workspaces, themes and responsive layouts
         working-directory: web
         run: npm run test:surfaces

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d1211" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; media-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Agent Blackbox · Product film and walkthrough</title>
+    <meta
+      name="description"
+      content="Watch an AI refund stop for review. Follow the demo receipt, worker takeover and planner comparison with English and Chinese captions."
+    />
+    <meta property="og:title" content="Agent Blackbox · A ¥5,000 decision" />
+    <meta property="og:description" content="Watch the product film and the 73-second console walkthrough." />
+    <meta property="og:image" content="https://lance-gan.github.io/agent-blackbox/trailer.webp" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='5' fill='%23151c1a'/%3E%3Cpath fill='%23f1f4ef' d='M4 6h7v24H4zm10 0h7v9h-7zm0 12h7v12h-7zm10-2h8v14h-8z'/%3E%3Cpath fill='%23FF7845' d='M24 6h8v7h-8z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="player.css" />
+    <script defer src="player.js"></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 18 6M7 6h11v11" /></symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <path d="m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2m-3 3-2 2a5 5 0 0 1-7-7l2-2" />
+      </symbol>
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></symbol>
+      <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="world" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="4" ry="9" />
+        <path d="M3 12h18" />
+      </symbol>
+    </svg>
+    <header>
+      <div class="mast wrap">
+        <a class="brand" href="https://github.com/Lance-Gan/agent-blackbox">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path fill="currentColor" d="M2 4h7v24H2zm10 0h7v9h-7zm0 12h7v12h-7zm10-2h8v14h-8z" />
+            <path fill="#ff7845" d="M22 4h8v7h-8z" />
+          </svg>
+          Agent Blackbox
+        </a>
+        <nav aria-label="Videos" id="videos">
+          <a data-film="trailer" href="?film=trailer"
+            ><span data-en="Product film" data-zh="宣传片">Product film</span> <small>00:52</small></a
+          >
+          <a data-film="demo" href="?film=demo"
+            ><span data-en="Walkthrough" data-zh="操作演示">Walkthrough</span> <small>01:13</small></a
+          >
+        </nav>
+        <div class="tools">
+          <button type="button" id="language">
+            <svg class="ic" aria-hidden="true"><use href="#world" /></svg
+            ><span data-en="中文" data-zh="English">中文</span>
+          </button>
+          <a href="https://github.com/Lance-Gan/agent-blackbox" class="source"
+            >GitHub<svg aria-hidden="true" class="ic"><use href="#external" /></svg
+          ></a>
+        </div>
+      </div>
+    </header>
+
+    <noscript>
+      <p class="wrap">
+        <a href="product-film.mp4">Product film · 宣传片</a> ·
+        <a href="walkthrough.mp4">Walkthrough · 操作演示</a>
+      </p>
+    </noscript>
+    <main class="wrap" hidden>
+      <div class="theater">
+        <section class="player" aria-labelledby="title">
+          <div class="picture">
+            <video id="screen" controls playsinline preload="metadata" aria-labelledby="title"></video>
+            <button id="cover" type="button" hidden>
+              <img alt="" width="1920" height="1080" />
+            </button>
+          </div>
+          <div class="subtitles">
+            <button type="button" id="cc" aria-pressed="true">CC</button>
+            <p id="caption"></p>
+            <label class="speed"
+              ><span class="sr" data-en="Playback speed" data-zh="播放速度">Playback speed</span>
+              <select id="speed">
+                <option value="0.75">0.75×</option>
+                <option selected value="1">1×</option>
+                <option value="1.25">1.25×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+              <svg class="ic" aria-hidden="true"><use href="#chevron" /></svg>
+            </label>
+          </div>
+          <p
+            id="error"
+            role="alert"
+            hidden
+            data-en="Playback unavailable. Download the MP4 or read the transcript."
+            data-zh="当前无法播放，请下载 MP4 或查看字幕全文。"
+          ></p>
+        </section>
+        <aside aria-labelledby="chapters-heading">
+          <div class="section-head">
+            <h2 id="chapters-heading" data-en="Chapters" data-zh="视频章节">Chapters</h2>
+            <span id="ordinal"></span>
+          </div>
+          <ol id="chapters"></ol>
+          <a id="next" href="?film=demo">
+            <span></span>
+            <svg class="ic" aria-hidden="true"><use href="#arrow" /></svg>
+          </a>
+        </aside>
+      </div>
+      <div class="details">
+        <div>
+          <h1 id="title"></h1>
+          <p id="description"></p>
+        </div>
+        <div class="actions">
+          <button type="button" id="share">
+            <svg class="ic" aria-hidden="true"><use href="#copy" /></svg
+            ><span data-en="Copy link at" data-zh="复制链接">Copy link at</span>
+            <time id="share-time">00:00</time>
+          </button>
+          <a download id="save" href="product-film.mp4"
+            ><svg class="ic" aria-hidden="true"><use href="#download" /></svg>
+            <span data-en="Download MP4" data-zh="下载 MP4">Download MP4</span></a
+          >
+        </div>
+      </div>
+      <p id="feedback" role="status"></p>
+      <input type="text" id="manual" readonly hidden />
+      <details>
+        <summary>
+          <span data-en="Transcript" data-zh="字幕全文">Transcript</span
+          ><svg class="ic" aria-hidden="true"><use href="#chevron" /></svg>
+        </summary>
+        <ol id="transcript"></ol>
+      </details>
+      <footer>
+        <span data-en="Local demo ledger · No live payments" data-zh="本地演示账本 · 不涉及真实支付"
+          >Local demo ledger · No live payments</span
+        >
+        <a id="guide" href="https://github.com/Lance-Gan/agent-blackbox#run-the-local-demo"
+          ><span data-en="Run the demo" data-zh="启动演示">Run the demo</span
+          ><svg class="ic" aria-hidden="true"><use href="#external" /></svg
+        ></a>
+      </footer>
+    </main>
+    <script id="captions" type="application/json">
+      "__FILM_CAPTIONS__"
+    </script>
+  </body>
+</html>
